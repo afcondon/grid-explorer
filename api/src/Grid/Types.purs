@@ -118,9 +118,9 @@ type BusState =
 -- | total order and does not pretend to be. `compare` on Number is
 -- | `unsafeCompare`, which tests `<`, then `==`, and otherwise answers `GT` —
 -- | so `nan > 100.0` is `true` wherever the comparison goes through the `Ord`
--- | dictionary. That is always under purepy on `main`; the JavaScript backend
--- | inlines a comparison at a concrete `Number` and answers `false`, so the
--- | backends disagree here. A de-energised branch reporting NaN loading
+-- | dictionary. The JavaScript backend inlines a comparison at a concrete
+-- | `Number` and answers `false`; purepy did not until Pythia#9 (29 November
+-- | 2026), which is how this exhibit met the bug and JavaScript would not have. A de-energised branch reporting NaN loading
 -- | therefore read as "over its thermal rating" and was tripped by the
 -- | cascade, which is how this exhibit came to claim seven lines lost from an
 -- | outage that actually loses three.

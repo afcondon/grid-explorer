@@ -138,9 +138,12 @@ purepy divergence, and it was verified as such". It is not, and it was not. A
 reviewer compiled the expression both ways on 29 November 2026: the JavaScript
 backend inlines `>` at a concrete `Number` to the native operator and answers
 `false`; only a comparison through the `Ord` dictionary reaches
-`unsafeCompare`. purepy on `main` does not inline, so it answered `true`. So
-the cascade bug would not have happened on JavaScript. It is a divergence in
-Pythia, of the same kind as its ledger's `NEGZERO`, and it is reported there.
+`unsafeCompare`. purepy did not inline then, so it answered `true`. So the
+cascade bug would not have happened on JavaScript: it was a divergence in
+Pythia. Pythia#9, merged the same day, gives purepy the same inlining, and a
+concrete comparison with NaN is now `false` on both. The `energised` flag
+stays: a comparison through a dictionary still answers `true`, on every
+backend.
 
 So every de-energised branch read as "over its thermal rating" and the cascade
 tripped it. The fix is in two places, both of which are now stated contracts:

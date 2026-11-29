@@ -88,10 +88,10 @@ simulate config name lf initial = do
 -- | The `energised` half of that (via `inServiceLines`) is load-bearing, and
 -- | its absence was a real and visible bug: once a round islands part of the
 -- | network, the closed branches inside the island report NaN loading, and
--- | `nan > 100.0` came out `true` under purepy: `Ord Number` is
--- | `unsafeCompare`, which answers `GT` for anything it cannot order. (The
--- | JavaScript backend inlines the comparison and answers `false`; see the
--- | README.) Every de-energised
+-- | `nan > 100.0` came out `true` under the purepy of the time: `Ord Number`
+-- | is `unsafeCompare`, which answers `GT` for anything it cannot order. (The
+-- | JavaScript backend inlines the comparison and answers `false`, and since
+-- | Pythia#9 so does purepy; see the README.) Every de-energised
 -- | branch therefore looked overloaded and was tripped, turning a
 -- | three-branch outage into a seven-branch one. The exhibit's README
 -- | documented the wrong number as a feature for months.
