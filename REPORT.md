@@ -453,3 +453,147 @@ the new codecs compiled and agreed with Node on the first build, again.
   `Attachment`, `DeviceId`, `Milliseconds`); `BranchId` and `BusId` are the
   same types `Grid.Types` exports.
 - `devices/INTEGRATION.md` section 5 is still the guide to drawing it.
+
+# Phases 3 and 4 of the rework: the page, connected (30 November 2026)
+
+By Claude (Opus 5.5), on the Mini. Phase 3 (branch `rework-page`, by another
+agent) redrew the page on HATS against committed fixtures, because the
+protection endpoint did not exist on its branch. Phase 4 (this section)
+merged it into `rework` and connected it. Nothing is pushed; the live
+service on 3033/3034 and Bosun were not touched.
+
+## What was done
+
+- **Merged `rework-page` into `rework`**, taking phase 3's page and page
+  check wholesale over phase 2's small deletions (the old cascade panel,
+  which phase 3 had also removed). Nothing in `api/` needed reconciling in
+  the page beyond imports: `BranchId` and `BusId` come from the devices
+  package and `Grid.Types` re-exports them, so the page's two spellings
+  became one type.
+- **The page reads real runs.** `GE.Data.Loader` posts to
+  `Grid.Api.protectionPath` with `protectionRequestCodec` and decodes
+  `protectionReportCodec`. The page's own codecs (`GE.Protection.Wire`), the
+  82 fixtures (2.5 MB), their generator (`fixtures/`) and its PureScript half
+  (`GE.Fixture.Generate`) are deleted. Runs work at every load factor.
+- **Settings on the page**, per machine: the overcurrent relay's pick-up,
+  trip delay, dead time and reclose attempts; under-voltage shedding on or
+  off, its pick-up and delay. Defaults and long labels come from the
+  artifacts in the answer. Only settings that differ from a default are
+  sent, as machine-wide settings. The run says what was changed.
+- **Timers use the run's settings.** NEEDS.md item 2 asked for each device's
+  settings in the answer; phase 2 had already put them there
+  (`DeviceLayout.settings`). `GE.Protection.Timeline.configuredWorld` applies
+  them to the artifact's defaults, as the simulation does, and the deadline
+  is rounded and floored as `Grid.Devices.Simulation.arm` does. Nothing was
+  added to `api/`.
+- **The three faults in the phase 3 screenshots.** An open line is thin and
+  dashed whatever its N-1 weight or focus; halos are drawn only on closed
+  lines, and focus on an open line darkens its dashes. How a run ends is its
+  own box ("How the run ends: At 9.000 s every device is at rest"), apart
+  from "At the event on the slider". The header names case30 as the MATPOWER
+  case, as the README and `reviews/TRIAGE.md` (O12, F10) do.
+- **Legibility, from the screenshots.** The legend is four drawings at their
+  own CSS-pixel size, in a row that wraps, so its text is 13 px at every
+  width (it was about 10 px at 1280: one SVG scaled to the diagram's width).
+  The diagram's labels are larger (line ids 12, bus ids 15, device words 14
+  in diagram units, about 9, 11 and 11 px at 1280). Device words moved to one
+  layer above everything and are placed so that none overlap: at load factor
+  1.0 two relays' words landed on one spot and a bus bar was drawn over them.
+- **Checks.** `check/page.mjs` keeps every assertion phase 3 had and adds:
+  the opening run (request, figures, ending, cursor at the end), the three
+  faults, the legend's text size at 1280, a run at load factor 1.0 scrubbed
+  event by event, a 4 s trip delay that is sent, answered as the API answers
+  the same request directly, and counted down from 4 s, and a static check
+  that the page has no foreign JavaScript and no D3. `check/api.py` names the
+  headline and asserts the page's sentence on where the relays act.
+- **Documents.** README (the page, the headline, the figures now asserted),
+  `columns/web/README.md`, `reviews/TRIAGE.md` (rows moved to Fixed; a
+  section on what remains), `HYLOGRAPH-GAPS.md` (new), and this section.
+  `columns/web/NEEDS.md` is removed: its integrator items are done and its
+  Hylograph items are `HYLOGRAPH-GAPS.md`.
+
+## The default story, and why
+
+At load factor 0.70 the network is quiet. Line 9 out is the only single
+outage that moves any relay but its own (asserted, shedding on and off). With
+shedding on, the API's default, bus 7 sheds its 21.00 MW at 1.0 s and
+nothing trips. With it off, line 39 trips at 2.0 s, recloses at 7.0 s onto
+the same overload, trips at 9.0 s and locks out, and bus 7 is lost.
+
+**The page opens on the second run, at its end**, with a sentence under the
+title: at 0.70 line 9 is the only outage that sets a relay going, with
+shedding on even that trips nothing, the run shown has shedding off, and the
+relays get busy from 0.90 (19 of 41 single outages, asserted) and at 1.00
+(line 9 trips with nothing out, asserted).
+
+Considered and not chosen:
+
+- **Opening on N-1 at 0.70**, as phase 3 did. Honest, but the visitor sees
+  no device do anything until they find the second tab; the protection
+  relays are the new half of the exhibit.
+- **Opening at 0.90 or 1.00**, where much happens. It would show the
+  devices at work by moving the operating point to where the network is
+  already over its limits, and make 0.70 look like the busy case it is not.
+- **Opening on the shedding run at 0.70.** True to the API's default, but
+  what the visitor sees is one load shed and nothing else; the reclose onto
+  an overload and the lockout are the story the relays tell.
+
+So the headline is **line 9 out at 0.70, shedding off**. `check/api.py`
+asserts it (trips at 2.0 s and 9.0 s, reclose at 7.0 s, `oc-39` locked out,
+bus 7 and 21.00 MW lost, at rest at 9.0 s), and `check/page.mjs` asserts the
+same figures from the answer the page received, then that the drawing shows
+them event by event.
+
+## What the screenshots showed
+
+Taken by `check/page.mjs` into `build/page-screenshots/` (gitignored) and
+read: `opening-1280.png`, `opening-1440.png`, `protection-tripped-1280.png`,
+`protection-tripped-1440.png` (mid-run, just after line 39 trips),
+`protection-end-1280.png`, `protection-end-1440.png`,
+`protection-at-1.0-1440.png`, and the N-1 views `analysis-*.png`.
+
+- Fixed: the wide pale band on a forced-out line (it was the focus halo,
+  13 units wide at 22 % opacity, drawn under an open line); "Settled" under
+  a mid-run clock; legend text at about 10 px at 1280; overlapping device
+  words at load factor 1.0, partly covered by a bus bar.
+- Left as they are: the number fields for settings show a decimal comma in
+  a browser set to a European locale (`2,0`), while the defaults beside them
+  read `2.0`; that is the browser's rendering of `<input type=number>`. Two
+  relays' words stacked one above the other near lines 21 and 29 at 1.0 do
+  not say which line each belongs to; pointing at a line says it in the
+  readout.
+
+## Decisions
+
+- **The page sends only machine-wide settings**, and only those that differ
+  from the default. Per-device settings stay an API feature; on the page
+  they would need a device picker for little gain.
+- **Times are shown in seconds, typed in seconds**, and sent in the
+  artifacts' milliseconds, rounded to whole milliseconds.
+- **A changed setting applies to the next run**, never to the run shown: the
+  run on screen always says the settings it ran with.
+- **A new load factor drops the run on screen** (it was for another
+  operating point) and does not start a new one: a run is asked for.
+- **`check/page.mjs` waits for the answer as well as the drawing.** The page
+  can draw a run before the check's own response listener has read the
+  body; without the wait the check compared the drawing with the previous
+  run's answer.
+
+## PUREPY_REVISION
+
+`make api` now writes, through `bin/purepy-revision.sh`, the Pythia
+checkout's HEAD, the binary's path and build time, and `stale-binary` with a
+warning when the binary predates HEAD's commit (the test
+`devices/bin/build.sh` already made). It still cannot say which commit the
+binary was built from: `purepy --version` prints a fixed `0.0.2`. Making it
+name its commit is a change to Pythia (embedding the git revision at build
+time, a new dependency); not done here, and on the ledger (O19, F20).
+
+## Pythia
+
+Nothing found wrong, nothing changed.
+
+## Not done
+
+- `/api/metrics` is still not drawn (ledger).
+- The Hylograph gaps are written up, not fixed (`HYLOGRAPH-GAPS.md`).

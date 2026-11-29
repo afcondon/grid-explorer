@@ -45,6 +45,12 @@ relays as Glassbox machines, simulated over time against pandapower
 (`POST /api/protection`), and deleted the cascade. Its rows are under Fixed,
 marked "Phase 2". By Claude (Opus 5.5).
 
+**Phases 3 and 4, 30 November 2026,** redrew the page on HATS with no D3
+(phase 3, branch `rework-page`), then merged it and connected it to the
+protection endpoint, with the relays' settings on the page (phase 4). Their
+rows are under Fixed, marked "Phase 3/4". What is left is under "What
+remains after the rework". By Claude (Opus 5.5).
+
 ## Fixed
 
 | Finding | What | Held by |
@@ -75,6 +81,11 @@ marked "Phase 2". By Claude (Opus 5.5).
 | O17 | `Server.*` lived in `core/`, so the package was not FFI-free and could not compile on JavaScript; nothing tested the analysis there. | Phase 1. `core/` has no foreign import; the solver is a record of functions. `columns/node` compiles the core with purs and replays a transcript of the solver recorded on Python; `make check-js` requires the same answers byte for byte (186 solver calls, every scenario). |
 | O11, F15 | The cascade was a threshold rule: every branch over its rating tripped at once, with no time, no balance in islands, no generator limits. | Phase 2. Deleted (`/api/simulate`, `Grid.Cascade`, the native cascade, the page's timeline). In its place, an overcurrent relay with auto-reclose on every branch and an under-voltage shedding relay on every loaded bus, as Glassbox artifacts (`devices/machines/`), stepped by a discrete-event simulation that re-solves pandapower after each wave of breaker operations (`POST /api/protection`). Held by: the machines' conformance vectors on Node and Python and the scenario differential (`make check-devices`); `compare.py`, which diffs every field of the timeline against a plain-Python reference whose own Glassbox interpreter is first held to those vectors, for 41 disturbances at six load factors and eleven variations; the JS replay of the same runs on recorded solver answers, byte for byte; and `check/api.py`, which asserts the headline and five other timelines. Still not modelled, and said in the README: no balance in islands (an island without the slack is lost), no generator limits on the slack, no redispatch, definite-time relays, no faults, steady state between events. |
 | F19 (part) | The page check pinned `#bdbdbd`. | Phase 2. The cascade step that pinned it is deleted with the cascade; `check/page.mjs` now checks loading, N-1 and the load factor. Phase 3's page check pins what it draws. |
+| O13, F18 (most) | The page showed three counts for 41 cases; the picture was clipped, the legend sat on the network, the voltage colour was constant, labels were 1-based and ids 0-based. | Phase 3/4. The 41 outages are listed worst first with their reasons and linked both ways to a single-line diagram at fixed coordinates; the legend is below the diagram; bus fill is voltage on a diverging scale; every label is the 0-based id the API uses. `check/page.mjs`: 30 buses inside the diagram and the legend below it at 1024, 1280, 1440 and 1920 wide; more than five distinct bus fills; the README's N-1 figures and reasons; pointing from list to diagram and back. `/api/metrics` is still not drawn (below). |
+| O20, F C, F22 (part) | 667 lines of D3 drawing logic behind foreign imports, with unused exports; selection state kept twice. | Phase 3/4. The page draws with Hylograph's HATS; there is no D3 dependency and no foreign drawing file (`columns/web/package.json` lists esbuild only). The selection is two fields in the Halogen component and nowhere else; the drawing has no handlers. Held by `check/page.mjs`: linked selection both ways, a click that persists, and a static check that `columns/web/src` has no `.js` file and the page depends on no `d3` package. |
+| O12, F10 (page) | The page's header still said "the IEEE 30-bus test network". | Phase 3/4. It says case30, the MATPOWER case as pandapower ships it; `check/page.mjs` asserts the phrase is gone. |
+| — (phase 3 screenshots) | A forced-out line drawn as a wide pale band; the run's final status ("Settled") shown while the slider was mid-run; legend text about 10 px at 1280 wide. | Phase 4. An open line is thin and dashed whatever its weight or focus; how a run ends is its own box, phrased as a statement about the end; the legend is drawn at CSS-pixel size. `check/page.mjs` asserts each: an open line's width, dash and halo; the ending box outside the moment, with different times; the legend's smallest text at 1280 (13 px). |
+| — (page protection) | The page played committed fixtures (82 files, 2.5 MB) through codecs of its own, at load factor 0.70 only, and assumed the relays' default settings for its timers. | Phase 4. It posts to `/api/protection` with `Grid.Api`'s codecs; the fixtures, their generator and the page's codecs are deleted. Settings are on the page; a timer uses the settings the answer reports for that device. `check/page.mjs`: a run at 1.0, scrubbed event by event; a 4 s trip delay sent, answered as the API answers it directly, and counted down from 4 s. |
 | O17, F10 | Comments that cited files deleted long ago, as history. | The modules were rewritten in phase 1; `git grep _foreign.py` finds only the seam's own files. |
 | O18, F22 (most) | Unused newtypes; `severity` and `busType` as strings; `inServiceLines` naming; `branchCount` and adjacency over different edge sets. | Phase 1. One codec per wire type in `api/`; `Severity`, `BusType` and `BranchKind` are ADTs with explicit labels; `BusId`, `BranchId`, `GeneratorId`, `CaseName` and `LoadFactor` are used throughout. `carryingFlow` replaces `inServiceLines`; `branchCount` is the closed branches, the same edges the degree is taken over. The Flask binding takes and returns text. `check/api.py` asserts no answer contains `null`. |
 
@@ -82,16 +93,34 @@ marked "Phase 2". By Claude (Opus 5.5).
 
 | Finding | What | Why not now, and where it goes |
 |---|---|---|
-| O13, F18 | The page shows three counts for 41 cases; the picture is clipped, the legend is on the network, the voltage colour is constant, labels are 1-based and ids 0-based, `/api/metrics` is never shown. | The rework. `REPORT.md` found the clipping, the legend and the three counts; the constant voltage colour and the label mismatch are new. |
-| O20, F C | 667 lines of D3 drawing logic behind foreign imports; selection state kept twice. | The rework redraws on HATS. `REPORT.md` finding 1; both reviewers reached it independently. |
-| F C | `Grid.Graph` reimplements what networkx does, at about three times the cost on the metrics scenario; its queue is quadratic. | Phase 2 decided what finds islands: the protection simulation's own search (`Grid.Devices.Simulation.energisedFrom`), so `Grid.Graph` now serves the metrics alone. Whether the metrics move to networkx (a library call, which the seam rule allows) is open; phase 3, or whoever next touches the metrics. |
+| O13, F18 (part) | `/api/metrics` is never shown on the page. | Phases 3 and 4 redrew the page around N-1 and protection; the metrics are still served and checked (`check/api.py`) but not drawn. With the `Grid.Graph` question below: if the metrics move to networkx, decide then what of them the page shows. |
+| O19, F20 | purepy is not pinned, and cannot say what it was built from. | Phase 4 made `PUREPY_REVISION` honest about it: the checkout's HEAD, the binary's path and build time, and `stale-binary` when the binary is older than HEAD (`bin/purepy-revision.sh`). Pinning still needs Pythia: a `purepy --version` that names its commit. |
+| F C | `Grid.Graph` reimplements what networkx does, at about three times the cost on the metrics scenario; its queue is quadratic. | Phase 2 decided what finds islands: the protection simulation's own search (`Grid.Devices.Simulation.energisedFrom`), so `Grid.Graph` now serves the metrics alone. Whether the metrics move to networkx (a library call, which the seam rule allows) is open; whoever next touches the metrics. |
 | F10 | The 1.85x history and "9.15 ms to 1.33 ms" cannot be verified from this repository. | Kept as the README's account of July; the implementation it measured is not here. |
-| O19, F20 | purepy is not pinned; `PUREPY_REVISION` records whatever checkout was used. | Pythia has no releases to pin to. Belongs with Pythia: a `purepy --version` that names its commit. |
 | O19 | The published timings were all taken without numba. | True and now stated in the comment at the solver. Both arms are on the same footing. |
 | F21 | No health endpoint that exercises a solve, no request log, no limit on concurrent N-1 runs. | Tailnet-only for now. Before anything is reachable from outside. |
-| F22 (part) | Unused JavaScript exports in the page's D3 foreigns. | Phase 3 replaces the drawing. |
 | F C | The Flask binding is byte-identical in the two apps. | One Pythia companion library. `REPORT.md` said the same. |
 | O15, F4 (part) | The malformed-URL fix has no committed check. | A page-server check, with F21. |
+
+## What remains after the rework
+
+The ledger above, in short, as of 30 November 2026:
+
+- **`/api/metrics` on the page**, and whether `Grid.Graph` gives way to
+  networkx (F C, O13 part).
+- **Pinning purepy** (O19, F20): needs a `purepy --version` that names its
+  commit; until then `PUREPY_REVISION` says when the binary is stale.
+- **Timings without numba** (O19): stated, both arms on the same footing.
+- **Before anything faces outside the tailnet** (F21, O15, F4 part): a
+  health endpoint that solves, a request log, a limit on concurrent N-1, and
+  a committed check of the page server's malformed-URL fix.
+- **The duplicated Flask binding** (F C): one Pythia companion library.
+- **The July history** (F10): kept as history, not verifiable here.
+- **The model's limits**, which the README lists and the page states in a
+  sentence: steady state between events, definite-time relays, no faults,
+  no balance in islands, shedding takes a bus's whole load.
+- **Hylograph's gaps** (`HYLOGRAPH-GAPS.md`): four library changes the page
+  works around; for the Hylograph libraries, not this repository.
 
 ## Rejected
 

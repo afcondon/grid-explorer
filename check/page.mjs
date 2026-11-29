@@ -36,7 +36,8 @@
 //   8. a new operating point redraws and drops answers for the old one:
 //      1.0 gives 189.20 MW and N-1 12 / 8 / 21; a run at 1.0 (line 27 out,
 //      shedding on) scrubs as in 6 and ends as check/api.py says;
-//   9. the browser logged no error.
+//   9. the browser logged no error; and the page's source has no foreign
+//      JavaScript and no D3 package.
 //
 // Screenshots go to build/page-screenshots/ (gitignored). Uses the Chrome
 // that is installed; set CHROME to point at another.
@@ -217,6 +218,13 @@ try {
       }).length,
     };
   }, id);
+
+  // The page has no D3 and no foreign drawing code: no .js beside its
+  // PureScript, and no d3 package among its dependencies.
+  const foreignFiles = fs.readdirSync(path.join(ROOT, 'columns/web/src'), { recursive: true }).filter((f) => f.endsWith('.js'));
+  const webPackage = JSON.parse(fs.readFileSync(path.join(ROOT, 'columns/web/package.json'), 'utf8'));
+  const d3 = Object.keys({ ...webPackage.dependencies, ...webPackage.devDependencies }).filter((d) => /^d3/.test(d));
+  check('the page has no foreign JavaScript and no D3', foreignFiles.length === 0 && d3.length === 0, [...foreignFiles, ...d3].join(' '));
 
   // 0. the page opens on the headline run, from the endpoint
   await page.goto(`${pageUrl}/`);

@@ -28,8 +28,9 @@ decodes them with `Glassbox.Codec.JSON.parseSpec`; a decode failure should stop
 the server, not degrade it. Use the `wt-pythia-main` purepy, or rebuild the
 `purescript-python` one: at the time of writing its binary predates ADR-0005
 and cannot import `Foreign_Object_ST_foreign` (README, "Check it"). The
-Makefile's `PUREPY_REVISION` has the same blind spot as the one described
-there: it records the checkout's HEAD, not the binary's.
+Makefile's `PUREPY_REVISION` records the checkout's HEAD, not the binary's,
+and since phase 4 also the binary's build time and `stale-binary` when the
+binary is older than HEAD (`bin/purepy-revision.sh`).
 
 ## 2. The real solver
 
