@@ -215,9 +215,72 @@ def check_independence():
                         "linesOut": [3], "loadsOut": [4]})
     checks.append(("survives interleaving with other cases/specs", fwd == inter))
 
+    # Several threads at once, as the server runs them. Each thread issues the
+    # sweep in its own order while others solve different load factors and
+    # cases; every answer must equal the single-threaded one. This is the case
+    # that failed in service on 29 November 2026, before the seam took a lock.
+    import threading
+
+    other = {i: json.dumps(SEAM.solveImpl(dict(base, loadFactor=0.5, linesOut=[i])), sort_keys=True)
+             for i in range(41)}
+    wrong = []
+
+    def worker(seed, load_factor, expected):
+        mine = list(range(41))
+        random.Random(seed).shuffle(mine)
+        for i in mine:
+            got = json.dumps(SEAM.solveImpl(dict(base, loadFactor=load_factor, linesOut=[i])),
+                             sort_keys=True)
+            if got != expected[i]:
+                wrong.append((seed, i))
+
+    threads = [threading.Thread(target=worker, args=(s, lf, exp))
+               for s, (lf, exp) in enumerate([(LOAD_FACTOR, fwd), (0.5, other)] * 3)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    checks.append((f"six threads, two load factors: every answer equals the serial one"
+                   f" ({len(wrong)} wrong of 246)", not wrong))
+
     for label, ok in checks:
         print(("  PASS  " if ok else "  FAIL  ") + label)
     return 0 if all(ok for _, ok in checks) else 1
+
+
+# ------------------------------------------------------------------- sweep
+
+
+def check_sweep():
+    """Agreement away from the one demo point.
+
+    The timed comparison runs at case30, 0.7, line 35. This runs the same
+    diff, every field, across load factors and from every branch: N-1 at five
+    load factors, and a cascade started from each of the 41 branches at two.
+    It says nothing about whether the model is right: both arms were written
+    to the same rules. It says the PureScript does what the Python does.
+    """
+    failures = 0
+    for lf in (0.5, 0.7, 0.9, 1.0, 1.2):
+        poly = PS_Contingency.analyse(PS_Severity.defaultLimits)(CASE)(lf)()
+        nat, _ = native.contingency(CASE, lf)
+        bad = diff("contingency", poly, nat, [])
+        failures += bool(bad)
+        print(("  PASS  " if not bad else "  FAIL  ")
+              + f"N-1 at {lf}: {len(poly['cases'])} cases, every field"
+              + (f" ({len(bad)} mismatches, first {bad[0]})" if bad else ""))
+    for lf in (0.7, 1.0):
+        bad_from = []
+        for line in range(41):
+            poly = PS_Cascade.simulate(PS_Cascade.defaultConfig)(CASE)(lf)([line])()
+            nat, _ = native.cascade(CASE, lf, (line,))
+            if diff("cascade", _strip(poly, {"finalNetwork"}), nat, []):
+                bad_from.append(line)
+        failures += bool(bad_from)
+        print(("  PASS  " if not bad_from else "  FAIL  ")
+              + f"cascade from each of 41 branches at {lf}"
+              + (f" (differs from {bad_from})" if bad_from else ""))
+    return 1 if failures else 0
 
 
 # ---------------------------------------------------------------------- main
@@ -227,16 +290,23 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--json", action="store_true", help="machine-readable output")
     ap.add_argument("--reps", type=int, default=3, help="timed repetitions (median)")
+    ap.add_argument("--sweep", action="store_true",
+                    help="correctness only, across load factors and from every branch")
     ap.add_argument("--check-independence", action="store_true",
                     help="prove the restore strategy equals the deepcopy one")
     args = ap.parse_args()
 
     if args.check_independence:
         return check_independence()
+    if args.sweep:
+        return check_sweep()
 
     scenarios = [
+        # Every case, every field. This scenario used to drop `cases` before
+        # comparing while the README said all 41 were diffed; a reviewer
+        # corrupted every case in the reference and it still printed IDENTICAL.
         ("contingency", poly_contingency, lambda: native.contingency(CASE, LOAD_FACTOR),
-         {"cases"}, None),
+         set(), None),
         ("metrics", poly_metrics, lambda: native.metrics(CASE, LOAD_FACTOR),
          set(), None),
         ("cascade", poly_cascade, lambda: native.cascade(CASE, LOAD_FACTOR, (INITIAL_FAILURE,)),
@@ -301,7 +371,7 @@ def main():
             print(f"  displaced compute      {ratios['displacedCompute']*100:6.1f} %"
                   "   (PureScript share of polyglot wall clock)")
             print(f"  seam cost              {ratios['seamCost']*100:6.1f} %"
-                  "   (deepcopy + marshalling)")
+                  "   (restore + marshalling)")
 
     if args.json:
         print(json.dumps(report, indent=2))

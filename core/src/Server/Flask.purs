@@ -1,84 +1,100 @@
--- | Flask web server FFI bindings
+-- | Flask, as far as this program uses it: routes, what a request carries,
+-- | and an answer with a status.
+-- |
+-- | The binding reads; it does not decide. A parameter is reported as absent,
+-- | malformed or present, and what to do about each is the caller's business
+-- | (`Grid.Request`). It used to fall back silently to a default on anything
+-- | it could not parse, which is how `loadFactor=nan` reached the solver.
 module Server.Flask
   ( Flask
   , Request
   , Response
+  , Param(..)
   , createApp
-  , route
   , get
   , getWith
   , post
   , jsonify
+  , jsonifyStatus
+  , paramNumber
+  , bodyIntArray
   , serve
-  , getRequestJson
-  , requestNumber
-  , requestArrayInt
+  , stopOnSignal
   ) where
 
 import Prelude
-import Effect (Effect)
-import Data.Function.Uncurried (Fn2, Fn3, runFn2, runFn3)
 
--- | Flask application handle
+import Data.Function.Uncurried (Fn2, Fn3, Fn5, runFn2, runFn3, runFn5)
+import Effect (Effect)
+
 foreign import data Flask :: Type
 
--- | Request object
 foreign import data Request :: Type
 
--- | Response object
 foreign import data Response :: Type
 
--- | Create a new Flask application
+-- | What a request says about one parameter.
+data Param a
+  = Absent
+  | Malformed String
+  | Present a
+
+-- | A new application. Every failure it answers itself (no such route, wrong
+-- | method, an exception in a handler) is JSON of the shape
+-- | `{ success: false, error }`, never an HTML page.
 foreign import createApp :: String -> Effect Flask
 
--- | Register a route with a handler
-foreign import routeImpl :: Fn3 Flask String (Effect Response) (Effect Unit)
-
-route :: Flask -> String -> Effect Response -> Effect Unit
-route app path handler = runFn3 routeImpl app path handler
-
--- | Register a GET route
 foreign import getImpl :: Fn3 Flask String (Effect Response) (Effect Unit)
 
 get :: Flask -> String -> Effect Response -> Effect Unit
 get app path handler = runFn3 getImpl app path handler
 
--- | Register a GET route whose handler sees the request, for query parameters.
 foreign import getWithImpl :: Fn3 Flask String (Request -> Effect Response) (Effect Unit)
 
+-- | A GET route whose handler sees the request.
 getWith :: Flask -> String -> (Request -> Effect Response) -> Effect Unit
 getWith app path handler = runFn3 getWithImpl app path handler
 
--- | Register a POST route
 foreign import postImpl :: Fn3 Flask String (Request -> Effect Response) (Effect Unit)
 
 post :: Flask -> String -> (Request -> Effect Response) -> Effect Unit
 post app path handler = runFn3 postImpl app path handler
 
--- | Convert a value to JSON response
+-- | Answer 200 with a value as JSON. A number that is not finite stops the
+-- | answer (it becomes a 500): NaN and Infinity are not JSON.
 foreign import jsonify :: forall a. a -> Response
 
--- | Get JSON body from request
-foreign import getRequestJson :: Request -> Effect (forall a. a)
+foreign import jsonifyStatusImpl :: forall a. Fn2 Int a Response
 
--- | Read a numeric query parameter, falling back to a default when it is
--- | absent or unparseable. Pure: the request is immutable for the lifetime of
--- | the handler, so reading a parameter twice cannot disagree.
-foreign import requestNumberImpl :: Fn3 Request String Number Number
+-- | Answer with a status of the caller's choosing.
+jsonifyStatus :: forall a. Int -> a -> Response
+jsonifyStatus status a = runFn2 jsonifyStatusImpl status a
 
-requestNumber :: Request -> String -> Number -> Number
-requestNumber req key fallback = runFn3 requestNumberImpl req key fallback
+foreign import paramNumberImpl
+  :: Fn5 (Param Number) (String -> Param Number) (Number -> Param Number) Request String (Param Number)
 
--- | Read an array of ints from the JSON body, empty when absent.
-foreign import requestArrayIntImpl :: Fn2 Request String (Array Int)
+-- | A number from the query string, or failing that from a field of a JSON
+-- | body. `Present` may carry NaN or an infinity if that is what was sent:
+-- | whether that is acceptable is not this module's decision.
+paramNumber :: Request -> String -> Param Number
+paramNumber req key = runFn5 paramNumberImpl Absent Malformed Present req key
 
-requestArrayInt :: Request -> String -> Array Int
-requestArrayInt req key = runFn2 requestArrayIntImpl req key
+foreign import bodyIntArrayImpl
+  :: Fn5 (Param (Array Int)) (String -> Param (Array Int)) (Array Int -> Param (Array Int)) Request String (Param (Array Int))
+
+-- | An array of whole numbers from a field of a JSON body. `3.0` is a whole
+-- | number; `3.5`, `"3"` and `true` are malformed.
+bodyIntArray :: Request -> String -> Param (Array Int)
+bodyIntArray req key = runFn5 bodyIntArrayImpl Absent Malformed Present req key
+
+foreign import serveImpl :: Fn3 Flask String Int (Effect Unit)
 
 -- | Serve the app on one interface and port, and block until the process is
 -- | told to stop. The server is a production WSGI server, not Flask's
 -- | development one.
-foreign import serveImpl :: Fn3 Flask String Int (Effect Unit)
-
 serve :: Flask -> String -> Int -> Effect Unit
 serve app host port = runFn3 serveImpl app host port
+
+-- | Exit 0 on SIGTERM or SIGINT, from now on. Call it first, so that a stop
+-- | during a slow start-up is still a clean one.
+foreign import stopOnSignal :: Effect Unit

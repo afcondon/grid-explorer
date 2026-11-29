@@ -7,6 +7,7 @@ package:
   dependencies:
     - arrays
     - effect
+    - either
     - foldable-traversable
     - functions
     - grid-explorer-api

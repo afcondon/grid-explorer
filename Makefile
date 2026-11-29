@@ -32,7 +32,9 @@ check: check-api check-page
 
 check-api:
 	.venv/bin/python native/compare.py
+	.venv/bin/python native/compare.py --sweep
 	.venv/bin/python native/compare.py --check-independence
+	.venv/bin/python check/api.py
 
 check-page:
 	cd check && npm ci --silent

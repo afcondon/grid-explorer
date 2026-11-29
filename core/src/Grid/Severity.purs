@@ -28,8 +28,8 @@ type Limits =
   , warningVoltagePu :: Number
   }
 
--- | Standard planning limits: 100 % of thermal rating, and the ±5 %/±10 %
--- | voltage band.
+-- | Planning limits: 100 % of thermal rating, and the lower edge of the
+-- | ±5 %/±10 % voltage band. Over-voltage is not checked.
 defaultLimits :: Limits
 defaultLimits =
   { criticalLoadingPercent: 100.0

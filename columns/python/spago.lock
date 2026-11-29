@@ -7,6 +7,7 @@
           "dependencies": [
             "console",
             "effect",
+            "either",
             "grid-explorer-api",
             "grid-explorer-core",
             "prelude"
@@ -906,6 +907,7 @@
       "dependencies": [
         "arrays",
         "effect",
+        "either",
         "foldable-traversable",
         "functions",
         "grid-explorer-api",

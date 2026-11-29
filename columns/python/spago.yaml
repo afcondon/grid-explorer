@@ -8,6 +8,7 @@ package:
   dependencies:
     - console
     - effect
+    - either
     - grid-explorer-api
     - grid-explorer-core
     - prelude

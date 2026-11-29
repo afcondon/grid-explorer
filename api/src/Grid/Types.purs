@@ -1,6 +1,7 @@
 -- | The vocabulary of the grid analysis.
 -- |
--- | FFI-free by construction: this module compiles under every backend, which
+-- | FFI-free by construction: this module compiles under every backend (the
+-- | page compiles it to JavaScript; the API to Python), which
 -- | is what keeps a JS parity column available for nothing (see the node
 -- | column). Nothing here knows that pandapower exists — the only thing that
 -- | does is `Grid.Solver`, the seam.
@@ -47,8 +48,10 @@ derive newtype instance eqBusId :: Eq BusId
 derive newtype instance ordBusId :: Ord BusId
 
 -- | Multiplier applied to every load before the solve. The knob that makes
--- | the exhibit an experiment rather than a fixture: at 0.7 the IEEE 30-bus
--- | case is comfortable, by 1.0 a line is over its thermal rating.
+-- | the exhibit an experiment rather than a fixture: at 0.7 N-1 on case30
+-- | finds four critical outages, by 1.0 the intact network has a line over
+-- | its thermal rating. It scales load only: see the README for what that
+-- | does to the dispatch.
 newtype LoadFactor = LoadFactor Number
 
 loadFactor :: LoadFactor -> Number
@@ -114,8 +117,10 @@ type BusState =
 -- | The distinction has to exist because `Ord Number` in PureScript is not a
 -- | total order and does not pretend to be. `compare` on Number is
 -- | `unsafeCompare`, which tests `<`, then `==`, and otherwise answers `GT` —
--- | so `nan > 100.0` is `true`, on every backend, exactly as it is in the
--- | JavaScript reference. A de-energised branch reporting NaN loading
+-- | so `nan > 100.0` is `true` wherever the comparison goes through the `Ord`
+-- | dictionary. That is always under purepy on `main`; the JavaScript backend
+-- | inlines a comparison at a concrete `Number` and answers `false`, so the
+-- | backends disagree here. A de-energised branch reporting NaN loading
 -- | therefore read as "over its thermal rating" and was tripped by the
 -- | cascade, which is how this exhibit came to claim seven lines lost from an
 -- | outage that actually loses three.

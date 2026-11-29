@@ -6,7 +6,7 @@ import Prelude
 
 import Data.Array (elem, filter, length, snoc)
 import Data.Either (Either(..))
-import Data.Maybe (Maybe(..))
+import Data.Maybe (Maybe(..), isJust)
 import Data.Number (fromString)
 import Data.Number.Format (fixed, toStringWith)
 import Effect.Aff.Class (class MonadAff, liftAff)
@@ -90,7 +90,7 @@ render state = case state.phase of
           [ HH.div [ HP.class_ (H.ClassName "panel network-panel") ]
               [ HH.h3_ [ HH.text "Network Topology" ]
               , HH.p [ HP.class_ (H.ClassName "panel-hint") ]
-                  [ HH.text "Click lines to take them out, then simulate the cascade" ]
+                  [ HH.text "Click lines to take them out, then simulate the cascade. A toy model: lines trip at once at 100 % of rating, generation is not redispatched, and an island with no slack bus is shed whole." ]
               , HH.div [ HP.id "network-container" ] []
               ]
           , renderInfoPanel state
@@ -166,7 +166,7 @@ renderInfoPanel state =
 renderNetworkStats :: forall m. State -> H.ComponentHTML Action () m
 renderNetworkStats state =
   HH.div [ HP.class_ (H.ClassName "info-section") ]
-    [ HH.h4_ [ HH.text "Network Statistics" ]
+    [ HH.h4_ [ HH.text (if isJust state.cascade then "Network Statistics (after the cascade)" else "Network Statistics") ]
     , case state.network of
         Nothing -> HH.text "..."
         Just network ->
@@ -239,8 +239,12 @@ handleAction = case _ of
     state <- H.modify _ { statusMessage = "Running N-1 contingency analysis..." }
     liftAff (Loader.fetchContingency state.loadFactor) >>= case _ of
       Left err -> H.modify_ _ { statusMessage = "Error: " <> err }
-      Right report ->
-        H.modify_ _ { contingency = Just report, statusMessage = "N-1 analysis complete" }
+      Right report -> do
+        -- The answer is for the load factor it was asked at. If the slider
+        -- has moved since, it describes a network no longer on the page.
+        current <- H.gets _.loadFactor
+        when (current == state.loadFactor) do
+          H.modify_ _ { contingency = Just report, statusMessage = "N-1 analysis complete" }
 
   SimulateCascade -> do
     state <- H.get
@@ -251,14 +255,17 @@ handleAction = case _ of
         liftAff (Loader.simulateCascade state.loadFactor selected) >>= case _ of
           Left err -> H.modify_ _ { statusMessage = "Error: " <> err }
           Right report -> do
-            H.modify_ _
-              { cascade = Just report
-              , statusMessage = "Cascade: " <> show report.totalLinesLost <> " more lines lost, "
-                  <> decimals 2 report.totalLoadLostMw
-                  <> " MW shed"
-              }
-            liftEffect $ CascadeTimeline.create "#cascade-container" report
-            liftEffect $ NetworkGraph.update "#network-container" report.finalNetwork
+            current <- H.gets _.loadFactor
+            when (current == state.loadFactor) do
+              H.modify_ _
+                { cascade = Just report
+                -- The figures beside the picture are the picture's: the
+                -- network as the cascade left it.
+                , network = Just report.finalNetwork
+                , statusMessage = cascadeSummary report
+                }
+              liftEffect $ CascadeTimeline.create "#cascade-container" report
+              liftEffect $ NetworkGraph.update "#network-container" report.finalNetwork
 
   LineClicked lineId -> do
     state <- H.modify \s -> s { selectedLines = toggle lineId s.selectedLines }
@@ -267,6 +274,18 @@ handleAction = case _ of
   ClearSelection -> do
     H.modify_ _ { selectedLines = [], statusMessage = "Selection cleared" }
     liftEffect NetworkGraph.clearSelection
+
+-- | What a cascade came to. A network that stopped solving is said to have
+-- | done so: its load-shed figure is only what was counted before that.
+cascadeSummary :: CascadeReport -> String
+cascadeSummary report
+  | not report.converged =
+      "Cascade: " <> show report.totalLinesLost
+        <> " more lines lost, then the power flow no longer solves (collapse)"
+  | otherwise =
+      "Cascade: " <> show report.totalLinesLost <> " more lines lost, "
+        <> decimals 2 report.totalLoadLostMw
+        <> " MW shed"
 
 toggle :: forall a. Eq a => a -> Array a -> Array a
 toggle x xs

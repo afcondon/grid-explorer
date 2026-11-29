@@ -17,7 +17,7 @@ import Data.Argonaut.Encode (encodeJson)
 import Data.Either (Either(..))
 import Data.Maybe (Maybe(..))
 import Effect.Aff (Aff)
-import Grid.Api (CascadeReport, ContingencyReport, Envelope, SimulateRequest, contingencyPath, loadFactorParam, networkPath, simulatePath)
+import Grid.Api (CascadeReport, ContingencyReport, Envelope, Failure, SimulateRequest, contingencyPath, loadFactorParam, networkPath, simulatePath)
 import Grid.Types (SolveOutcome)
 
 -- | The solved network at a load factor.
@@ -48,5 +48,9 @@ answer = case _ of
   Left err -> Left ("Request failed: " <> AX.printError err)
   Right response -> case decodeJson response.body of
     Left err -> Left (printJsonDecodeError err)
-    Right (envelope :: Envelope a) ->
-      if envelope.success then Right envelope.data else Left envelope.error
+    -- `success` and `error` are read first: a refusal carries no `data`.
+    Right (verdict :: Failure)
+      | not verdict.success -> Left verdict.error
+      | otherwise -> case decodeJson response.body of
+          Left err -> Left (printJsonDecodeError err)
+          Right (envelope :: Envelope a) -> Right envelope.data

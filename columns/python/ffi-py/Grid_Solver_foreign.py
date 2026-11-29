@@ -1,16 +1,25 @@
-# The seam: pandapower, and nothing else.
+# The seam: pandapower.
 #
-# One operation — solve a named IEEE reference case at a load factor with a
+# One operation — solve a named reference case at a load factor with a
 # given set of branches and loads out of service — plus the marshalling needed
 # to hand the result back as plain records.
 #
-# Deliberately contains no analysis. Which branches to open, what counts as a
+# The analysis is not here. Which branches to open, what counts as a
 # violation, how a cascade propagates and what the topology metrics are all
 # live in PureScript (Grid.Contingency, Grid.Severity, Grid.Cascade,
 # Grid.Graph, Grid.Metrics). If logic starts accumulating here, that is the
 # regression this exhibit was rebuilt to remove.
+#
+# Some decisions of ours ARE still here, and a reviewer counted about sixty
+# lines of them (reviews/, 29 November 2026): what a load factor means (scale
+# every load's P and Q, leave generation alone), the `1000 + index` id scheme
+# for transformers, what `energised` means, the values substituted for a NaN,
+# the three totals, the circular layout, and the restore of the working
+# network. The first of those is the exhibit's experimental knob.
 
 import copy
+import logging
+import threading
 import time
 
 import numpy as np
@@ -220,8 +229,8 @@ def _num(x, fallback=0.0):
     voltage, and a branch inside that island has no flow. Those NaNs used to
     travel into PureScript, where they are not merely useless but actively
     wrong: `Ord Number` is `unsafeCompare`, which tries `<`, then `==`, and
-    otherwise answers `GT`, so `nan > 100.0` is `true` on every backend
-    including the JavaScript reference. Every de-energised branch read as
+    otherwise answers `GT`, so `nan > 100.0` is `true` wherever the comparison
+    goes through the dictionary, as it does under purepy. Every de-energised branch read as
     "over its thermal rating", and the cascade tripped it. A three-branch
     outage was reported as seven.
 
@@ -251,8 +260,9 @@ def _marshal(net, converged):
 
     Reads each result column once as a numpy array and indexes positionally,
     rather than walking `.iterrows()` and doing scalar `.at` lookups per field.
-    Same output, and the byte-equality of that is asserted in `native/compare.py`
-    against the pre-vectorisation implementation.
+    (It was checked byte for byte against the implementation it replaced when
+    it was written, in July 2026; that implementation is not kept, so nothing
+    asserts it now.)
     """
     st = _static(str(net.name))
     has = converged and hasattr(net, "res_bus") and len(net.res_bus) > 0
@@ -348,8 +358,33 @@ def _marshal(net, converged):
     }
 
 
+# One solve at a time.
+#
+# The working network is shared and mutated in place (`_work_net`), which is
+# what makes a solve cheap, and the server answers on several threads. Without
+# this lock two requests in flight overwrote each other's loads, outages and
+# result tables: both reviewers of 29 November 2026 measured wrong answers
+# marked `success: true`, 70 times in 80 under load. The order-independence
+# check could not see it, because it ran in one thread; it now has a
+# concurrent case.
+#
+# A solve is CPU-bound, so the lock costs no throughput worth having.
+_SOLVE_LOCK = threading.Lock()
+
+# numba is not installed, and pandapower says so in four lines on every solve:
+# 168 lines of log for one N-1 run. Quieten that logger rather than pass
+# `numba=False`, which would change the solver's options and so what both arms
+# of the comparison measure.
+logging.getLogger("pandapower.auxiliary").setLevel(logging.ERROR)
+
+
 def solveImpl(spec):
     """EffectFn1 SolveSpec SolveOutcome — called saturated, so a plain def."""
+    with _SOLVE_LOCK:
+        return _solve(spec)
+
+
+def _solve(spec):
     _t_seam = time.perf_counter()
     net = _work_net(spec["caseName"])
 
@@ -381,10 +416,12 @@ def solveImpl(spec):
     PERF["copy"] += _d
 
     _t = time.perf_counter()
+    # Only non-convergence is an answer; anything else is a fault and must
+    # not be shown to a visitor as a critical contingency.
     try:
         pp.runpp(net)
         converged = True
-    except Exception:
+    except pp.LoadflowNotConverged:
         converged = False
     PERF["foreign"] += time.perf_counter() - _t
     PERF["solves"] += 1

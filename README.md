@@ -2,8 +2,8 @@
 
 **PureScript expresses the analysis; pandapower does the physics.**
 
-N-1 contingency, cascading failure and topology metrics over the IEEE 30-bus
-reference case, with a page to drive them: move the load factor, take out a
+N-1 contingency, cascading failure and topology metrics over pandapower's
+`case30` (the MATPOWER case, a modified IEEE 30-bus system), with a page to drive them: move the load factor, take out a
 line, watch what the network does. The loops, the classification, the graph
 search and the arithmetic are PureScript, compiled to Python by
 [Pythia](https://github.com/afcondon/Pythia) (`purepy`). The only thing behind
@@ -97,12 +97,23 @@ the same analysis with no PureScript in it at all** — straight pandapower,
 networkx and numpy — and `native/compare.py` runs both and diffs every field:
 
 ```bash
-make check-api                                 # correctness, then independence
+make check-api                                 # correctness, sweep, independence, HTTP
 .venv/bin/python native/compare.py --json      # machine-readable
 ```
 
-All three scenarios currently agree field-for-field, including all 41
-contingency cases across 7 fields each and all 16 metric fields, to 1e-9.
+All three scenarios agree field for field to 1e-9, including all 41
+contingency cases and all 16 metric fields. `--sweep` repeats the diff at five
+load factors and for a cascade started from each of the 41 branches.
+
+**What that agreement is evidence of.** That the PureScript, compiled by
+purepy, does what the Python does. It is not evidence that the model is
+right: the reference was written to the same rules, by the same hand. See
+"What the model is, and is not" below.
+
+Until 29 November 2026 the comparison dropped the contingency cases before
+diffing them, while this README said they were compared. A reviewer changed
+every case in the reference and it still printed IDENTICAL. The cases did
+agree; the check that claimed to show it did not exist.
 
 - **The power flow balances.** Generation 133.73 − load 132.44 = 1.29 MW, the
   reported losses.
@@ -118,11 +129,18 @@ the exhibit produced a plausible cascading picture either way.
 
 Once a round islands part of the network, the closed branches inside that
 island have no defined flow, and pandapower says so by reporting NaN. That NaN
-crossed the seam into PureScript, where **`nan > 100.0` evaluates to `true`** —
-`Ord Number` is `unsafeCompare`, which tries `<`, then `==`, and answers `GT`
-for anything it cannot order. This is upstream PureScript semantics, identical
-on the JavaScript backend; not a purepy divergence, and it was verified as such
-rather than assumed.
+crossed the seam into PureScript, where under purepy **`nan > 100.0`
+evaluates to `true`**: `Ord Number` is `unsafeCompare`, which tries `<`, then
+`==`, and answers `GT` for anything it cannot order.
+
+This README used to say that was "identical on the JavaScript backend; not a
+purepy divergence, and it was verified as such". It is not, and it was not. A
+reviewer compiled the expression both ways on 29 November 2026: the JavaScript
+backend inlines `>` at a concrete `Number` to the native operator and answers
+`false`; only a comparison through the `Ord` dictionary reaches
+`unsafeCompare`. purepy on `main` does not inline, so it answered `true`. So
+the cascade bug would not have happened on JavaScript. It is a divergence in
+Pythia, of the same kind as its ledger's `NEGZERO`, and it is reported there.
 
 So every de-energised branch read as "over its thermal rating" and the cascade
 tripped it. The fix is in two places, both of which are now stated contracts:
@@ -131,8 +149,11 @@ the seam substitutes a defined value and sets an `energised` flag (see
 than trusting a comparison (`Grid.Types.inServiceLines`).
 
 The same NaNs were also travelling to the browser as bare `NaN` tokens, which
-are not valid JSON — `JSON.parse` rejects them. `compare.py` now parses every
-response with `parse_constant` set to raise, so that cannot come back.
+are not valid JSON — `JSON.parse` rejects them. Two things now hold that
+shut: the JSON encoder refuses a number that is not finite, and
+`check/api.py` parses every endpoint's answer with `parse_constant` set to
+raise. (This paragraph used to credit `compare.py` with that check. It never
+made an HTTP request.)
 
 ### What the architecture costs
 
@@ -215,6 +236,34 @@ recover part of it; at this size it is not worth a second entry point.
 None of these is a "PureScript is slow" result. The one measurement that would
 have been is the one that came out clean.
 
+## What the model is, and is not
+
+Two independent reviews on 29 November 2026 (`reviews/`) found the physics
+to be a toy presented as an analysis. It is described here as what it is. The
+model has not been changed; see `reviews/TRIAGE.md` for why.
+
+- **The load factor scales load and nothing else.** The five generators keep
+  their case30 set-points (165.7 MW) at every load factor and the slack bus
+  takes the difference: it absorbs 31.9 MW at the default 0.7 and 69.5 MW at
+  0.5. No operator would run that dispatch. The headline cascade (line 35)
+  happens because a 26.9 MW generator is forced out through 16 MVA lines, not
+  because of load. With generation scaled alongside load, a reviewer found
+  that taking out line 35 overloads nothing at 0.5 or 0.7.
+- **N-1 judges the surviving network only.** An outage that cuts off a load
+  bus is "safe" (line 33, 2.45 MW lost); one that strands a 37 MW generator
+  is "warning" (line 15). Lost load and lost generation are not counted.
+- **N-1 does not subtract the intact case.** At 1.0 the intact network is
+  already over a rating, so all 41 outages read "critical", and a cascade
+  "from" any branch sheds at least 30 MW whichever was clicked.
+- **The cascade is a threshold rule.** Every branch over 100 % of its
+  continuous rating trips at once; an island with no slack bus is shed whole,
+  even if it has generators; there is no time, no protection delay, no
+  generator limit and no redispatch. Only under-voltage is checked.
+- **Generator outages are not part of N-1.**
+
+It is fair to call it a topological cascade over AC power flows, built to
+show a loop written in PureScript around a solver in Python.
+
 ## Why case30, and why a load factor
 
 Two things were wrong with this exhibit before, both easy to reintroduce.
@@ -229,5 +278,6 @@ difference between an analysis and a green light.
 **`loadFactor` was accepted and ignored.** It appeared in this README's own
 smoke test and nowhere in the code; four different load factors returned
 byte-identical output. It now scales `p_mw`/`q_mvar` before the solve, and it
-is what makes the exhibit an experiment: case30 is comfortable at 0.6,
-marginal by 0.8, and has a line over its rating at 1.0.
+is what makes the exhibit an experiment: N-1 finds 3 critical outages at 0.6
+and 4 at 0.7, and by 1.0 the intact network already has a line over its
+rating.

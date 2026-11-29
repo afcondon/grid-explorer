@@ -76,10 +76,20 @@ if (!fs.existsSync(path.join(ROOT, 'bundle.js'))) {
   process.exit(2);
 }
 
+// One bad request must not end the process. `decodeURIComponent` throws on a
+// malformed escape (GET /%E0%A4%A did it), and this server faces the network.
 const server = http.createServer((req, res) => {
-  if (req.url === '/api' || req.url.startsWith('/api/')) forward(req, res);
-  else serveStatic(req, res);
+  try {
+    if (req.url === '/api' || req.url.startsWith('/api/')) forward(req, res);
+    else serveStatic(req, res);
+  } catch (err) {
+    const malformed = err instanceof URIError;
+    if (!malformed) console.error(err);
+    if (!res.headersSent) res.writeHead(malformed ? 400 : 500, { 'content-type': 'text/plain' });
+    res.end(malformed ? 'malformed URL' : 'server error');
+  }
 });
+server.requestTimeout = 60_000;
 
 server.listen(WEB_PORT, WEB_HOST, () => {
   console.log(`Grid Explorer page on http://${WEB_HOST}:${WEB_PORT}, API at 127.0.0.1:${API_PORT}`);

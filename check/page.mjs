@@ -10,7 +10,7 @@
 //   3. N-1 reports what the API's README says it reports at 0.7;
 //   4. breaking a line recomputes: take out line 35, simulate, and the three
 //      lines the cascade trips are drawn out of service, with the load shed
-//      in the status line;
+//      in the status line and the statistics those of the network left;
 //   5. the browser logged no error.
 //
 // Uses the Chrome that is installed; set CHROME to point at another.
@@ -117,6 +117,9 @@ try {
   check('the tripped lines 30, 32, 34 are redrawn out of service',
     before !== '#bdbdbd' && after.every((s) => s === '#bdbdbd'), `before ${before}, after ${after.join(' ')}`);
   check('the cascade timeline is drawn', (await count('#cascade-container rect.bar')) === 1);
+  const loadAfterCascade = await text('#total-load');
+  check('the figures beside the picture are the network after the cascade: 120.89 MW',
+    loadAfterCascade === '120.89 MW', loadAfterCascade);
   if (process.env.SCREENSHOT) {
     await page.setViewport({ width: 1280, height: 900 });
     await new Promise((r) => setTimeout(r, 3000)); // let the layout settle
@@ -128,7 +131,7 @@ try {
     el.value = '1';
     el.dispatchEvent(new Event('change', { bubbles: true }));
   });
-  await until((was) => document.querySelector('#total-load').textContent.trim() !== was, loadAt07);
+  await until((was) => document.querySelector('#total-load').textContent.trim() !== was, loadAfterCascade);
   const loadAt10 = await text('#total-load');
   check('total load at 1.0 is 189.20 MW', loadAt10 === '189.20 MW', loadAt10);
   check('a new operating point clears the cascade', (await count('#cascade-container rect.bar')) === 0);

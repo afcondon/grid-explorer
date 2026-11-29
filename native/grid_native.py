@@ -53,7 +53,8 @@ CASES = {
     "case_ieee30": pn.case_ieee30,
 }
 
-# Standard planning limits: 100 % of thermal rating, and the ±5 %/±10 % band.
+# Planning limits: 100 % of thermal rating, and the lower edge of the
+# ±5 %/±10 % band. Over-voltage is not checked, here or in the PureScript.
 CRITICAL_LOADING = 100.0
 WARNING_LOADING = 80.0
 CRITICAL_VOLTAGE = 0.90
@@ -121,7 +122,7 @@ def _run(net, clock):
     try:
         pp.runpp(net)
         ok = True
-    except Exception:
+    except pp.LoadflowNotConverged:
         ok = False
     clock.foreign += time.perf_counter() - t
     clock.solves += 1
@@ -442,7 +443,7 @@ def cascade(case_name="case30", load_factor=0.7, initial_failures=(35,)):
             "initialFailures": list(initial_failures),
             "steps": steps,
             "totalLoadLostMw": lost,
-            "totalLinesLost": len(out) - len(initial_failures),
+            "totalLinesLost": len(out) - len(set(initial_failures)),
             "cascadeDepth": len(steps),
         },
         clock,

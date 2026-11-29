@@ -1,7 +1,8 @@
 -- | The seam.
 -- |
--- | This is the only module in `core/` that carries a `foreign import`, and it
--- | declares exactly one operation: solve a named IEEE case, at a load factor,
+-- | This is the only module of the analysis that carries a `foreign import`
+-- | (`Server.*` are the other seams in this package), and it declares exactly
+-- | one operation: solve a named reference case, at a load factor,
 -- | with a given set of branches and loads out of service.
 -- |
 -- | Everything a power engineer would call expertise — Newton-Raphson AC power
@@ -18,8 +19,6 @@ module Grid.Solver
   , withLinesOut
   , withLoadsOut
   ) where
-
-import Prelude
 
 import Effect (Effect)
 import Effect.Uncurried (EffectFn1, runEffectFn1)

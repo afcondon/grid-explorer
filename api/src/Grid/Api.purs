@@ -13,6 +13,8 @@
 module Grid.Api
   ( Envelope
   , ok
+  , Failure
+  , failure
   , networkPath
   , contingencyPath
   , metricsPath
@@ -43,6 +45,15 @@ type Envelope a =
 
 ok :: forall a. a -> Envelope a
 ok a = { success: true, data: a, error: "" }
+
+-- | A refusal or a fault. It has no `data`: read `success` first.
+type Failure =
+  { success :: Boolean
+  , error :: String
+  }
+
+failure :: String -> Failure
+failure why = { success: false, error: why }
 
 networkPath :: String
 networkPath = "/api/network"

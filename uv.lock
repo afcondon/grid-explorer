@@ -108,20 +108,26 @@ version = "1.0.0"
 source = { virtual = "." }
 dependencies = [
     { name = "flask" },
-    { name = "networkx" },
     { name = "numpy" },
     { name = "pandapower" },
     { name = "waitress" },
 ]
 
+[package.dev-dependencies]
+dev = [
+    { name = "networkx" },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "flask", specifier = ">=3.0" },
-    { name = "networkx", specifier = ">=3.1" },
     { name = "numpy", specifier = ">=1.26" },
     { name = "pandapower", specifier = ">=2.14" },
     { name = "waitress", specifier = ">=3.0" },
 ]
+
+[package.metadata.requires-dev]
+dev = [{ name = "networkx", specifier = ">=3.1" }]
 
 [[package]]
 name = "itsdangerous"

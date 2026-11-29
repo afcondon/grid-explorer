@@ -5,10 +5,15 @@ description = "Grid Explorer API: PureScript analysis, pandapower physics"
 requires-python = "==3.12.*"
 dependencies = [
     "flask>=3.0",
-    "networkx>=3.1",
     "numpy>=1.26",
     "pandapower>=2.14",
     "waitress>=3.0",
+]
+
+# Used by native/, the plain-Python reference, and by nothing the service runs.
+[dependency-groups]
+dev = [
+    "networkx>=3.1",
 ]
 
 [tool.uv]
