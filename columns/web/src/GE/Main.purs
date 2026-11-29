@@ -1,13 +1,12 @@
--- | Grid Explorer Frontend Entry Point
+-- | The Grid Explorer page.
 module GE.Main where
 
 import Prelude
 
 import Effect (Effect)
+import GE.Component.App as App
 import Halogen.Aff as HA
 import Halogen.VDom.Driver (runUI)
-
-import GE.Component.App as App
 
 main :: Effect Unit
 main = HA.runHalogenAff do

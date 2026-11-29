@@ -1,47 +1,106 @@
--- | The Grid Explorer page: the network, the load-factor knob and N-1.
+-- | The Grid Explorer page: the network as a single-line diagram, the N-1
+-- | analysis drawn on it and listed beside it, the load factor, and a
+-- | protection run to scrub through.
 -- |
--- | The old threshold cascade was retired with its endpoint in phase 2 of the
--- | rework; the protection simulation that replaced it (`POST
--- | /api/protection`) is drawn by the page's phase 3 rewrite, not here.
+-- | **The selection lives here and only here.** The diagram is drawn by HATS
+-- | from a scene (`GE.Diagram.Scene`) that is handed the focus; the drawing
+-- | has no handlers and keeps no state. One listener on the diagram's box
+-- | reads the `data-branch` or `data-bus` of what the pointer is on, and the
+-- | outage list is ordinary Halogen. Either side changes the same two fields,
+-- | `hovered` and `selected`, and both are drawn from them.
 module GE.Component.App where
 
 import Prelude
 
-import Data.Array (length)
+import Control.Alt ((<|>))
+import Data.Array (filter, find, length, mapWithIndex, null)
+import Data.Array as Array
 import Data.Either (Either(..))
-import Data.Maybe (Maybe(..))
+import Data.Foldable (for_)
+import Data.Int (fromString) as Int
+import Data.Maybe (Maybe(..), fromMaybe, isJust, maybe)
+import Data.Newtype (unwrap)
 import Data.Number (fromString)
 import Data.Number.Format (fixed, toStringWith)
+import Data.String (joinWith)
+import Data.String as String
+import Data.Int (toNumber)
+import Effect (Effect)
 import Effect.Aff.Class (class MonadAff, liftAff)
 import Effect.Class (liftEffect)
 import GE.Data.Loader as Loader
+import GE.Diagram.Draw (LegendMode(..), diagramTree, legendTree)
+import GE.Diagram.Scene (ColourBy(..), Focus(..), analysisScene, outagesAffectingBus, protectionScene)
+import GE.Protection.Timeline (Moment, Run, describeEntry, entryCount, formatTime, instants, momentAt, runOf, terminationText)
+import GE.Protection.Wire (Attachment(..), ProtectionRequest)
 import GE.Types (AppPhase(..))
-import GE.Viz.NetworkGraph as NetworkGraph
-import Data.Newtype (unwrap)
-import Grid.Api (ContingencyReport)
-import Grid.Types (LoadFactor(..), NetworkState)
+import Grid.Api (ContingencyReport, OutageVerdict)
+import Grid.Devices.Types as Devices
+import Grid.Types (BranchId(..), BranchState, BusId(..), LoadFactor(..), NetworkState, Severity(..))
 import Halogen as H
 import Halogen.HTML as HH
 import Halogen.HTML.Events as HE
 import Halogen.HTML.Properties as HP
+import Hylograph.HATS.InterpreterTick (rerender)
+import Web.DOM.Element as Element
+import Web.DOM.ParentNode (QuerySelector(..))
+import Web.Event.Event (Event)
+import Web.Event.Event as Event
+import Web.UIEvent.MouseEvent as MouseEvent
+
+data View = AnalysisView | ProtectionView
+
+derive instance eqView :: Eq View
+
+data RunState
+  = NoRun
+  | Running
+  | RunFailed String
+  | HaveRun Run
 
 type State =
   { phase :: AppPhase
   , loadFactor :: LoadFactor
   , network :: Maybe NetworkState
   , contingency :: Maybe ContingencyReport
-  , statusMessage :: String
+  , colourBy :: ColourBy
+  , view :: View
+  , hovered :: Maybe Focus
+  , selected :: Maybe Focus
+  , protectionBranch :: BranchId
+  , underVoltage :: Boolean
+  , run :: RunState
+  , cursor :: Int
+  , status :: String
   }
 
 data Action
   = Initialize
   | SetLoadFactor String
-  | RunContingency
+  | SetColourBy ColourBy
+  | SetView View
+  | DiagramPointer Event
+  | DiagramLeave
+  | DiagramClick Event
+  | PointOutage (Maybe BranchId)
+  | SelectOutage BranchId
+  | SetProtectionBranch String
+  | SetUnderVoltage Boolean
+  | RunProtection
+  | SetCursor Int
+  | StepCursor Int
+  | StepInstant Int
 
 -- | The operating point the page opens at. The API's own default is the same
 -- | figure; the page always sends its own, so the two cannot disagree.
 initialLoadFactor :: LoadFactor
 initialLoadFactor = LoadFactor 0.7
+
+diagramSelector :: String
+diagramSelector = "#diagram"
+
+legendSelector :: String
+legendSelector = "#legend"
 
 component :: forall q i o m. MonadAff m => H.Component q i o m
 component = H.mkComponent
@@ -59,58 +118,106 @@ initialState _ =
   , loadFactor: initialLoadFactor
   , network: Nothing
   , contingency: Nothing
-  , statusMessage: "Loading..."
+  , colourBy: UnderContingency
+  , view: AnalysisView
+  , hovered: Nothing
+  , selected: Nothing
+  , protectionBranch: BranchId 9
+  , underVoltage: false
+  , run: NoRun
+  , cursor: 0
+  , status: "Loading"
   }
+
+focusOf :: State -> Maybe Focus
+focusOf state = state.hovered <|> state.selected
+
+currentRun :: State -> Maybe Run
+currentRun state = case state.run of
+  HaveRun run -> Just run
+  _ -> Nothing
+
+currentMoment :: State -> Maybe { run :: Run, moment :: Moment }
+currentMoment state = currentRun state <#> \run -> { run, moment: momentAt run state.cursor }
+
+-- =============================================================================
+-- Render
+-- =============================================================================
+
+cls :: forall r i. String -> HP.IProp (class :: String | r) i
+cls = HP.class_ <<< H.ClassName
 
 render :: forall m. State -> H.ComponentHTML Action () m
 render state = case state.phase of
   Loading ->
-    HH.div [ HP.class_ (H.ClassName "app loading") ]
-      [ HH.div [ HP.class_ (H.ClassName "spinner") ] []
-      , HH.p_ [ HH.text "Loading power grid data..." ]
-      ]
-
+    HH.div [ cls "ge-app ge-app--waiting" ]
+      [ HH.p [ cls "ge-waiting" ] [ HH.text "Solving the network" ] ]
   Error msg ->
-    HH.div [ HP.class_ (H.ClassName "app error") ]
-      [ HH.h2_ [ HH.text "Error" ]
+    HH.div [ cls "ge-app ge-app--waiting" ]
+      [ HH.h2 [ cls "ge-error-title" ] [ HH.text "The API did not answer" ]
       , HH.p [ HP.id "error-message" ] [ HH.text msg ]
       , HH.p_ [ HH.text "The page needs the Grid Explorer API behind /api." ]
       ]
-
   Ready ->
-    HH.div [ HP.class_ (H.ClassName "app ready") ]
+    HH.div [ cls "ge-app" ]
       [ renderHeader
-      , renderControls state
-      , HH.div [ HP.class_ (H.ClassName "main-content") ]
-          [ HH.div [ HP.class_ (H.ClassName "panel network-panel") ]
-              [ HH.h3_ [ HH.text "Network Topology" ]
-              , HH.div [ HP.id "network-container" ] []
+      , HH.main [ cls "ge-grid" ]
+          [ HH.section [ cls "ge-figure" ]
+              [ renderTabs state
+              , HH.div
+                  [ HP.id "diagram"
+                  , cls "ge-diagram-box"
+                  , HE.onMouseOver (DiagramPointer <<< MouseEvent.toEvent)
+                  , HE.onMouseLeave (const DiagramLeave)
+                  , HE.onClick (DiagramClick <<< MouseEvent.toEvent)
+                  ]
+                  []
+              , HH.div [ HP.id "legend", cls "ge-legend-box" ] []
+              , HH.p [ HP.id "readout", cls "ge-readout" ] [ HH.text (readout state) ]
+              , HH.p [ cls "ge-note" ]
+                  [ HH.text "Numbers are pandapower's, from 0, as in the API and its README: IEEE bus n is bus n − 1 here. Case30 as pandapower loads it is one 135 kV network with no transformers; the three shaded regions are its zones." ]
               ]
-          , renderInfoPanel state
+          , HH.aside [ cls "ge-side" ]
+              ( [ renderOperatingPoint state ]
+                  <> case state.view of
+                    AnalysisView -> renderAnalysis state
+                    ProtectionView -> renderProtection state
+              )
           ]
+      , HH.p [ HP.id "status", cls "ge-status" ] [ HH.text state.status ]
       ]
 
 renderHeader :: forall m. H.ComponentHTML Action () m
 renderHeader =
-  HH.header_
-    [ HH.h1_ [ HH.text "Grid Explorer" ]
-    , HH.p [ HP.class_ (H.ClassName "subtitle") ]
-        [ HH.text "IEEE 30-bus network: power flow and N-1" ]
-    , HH.div [ HP.class_ (H.ClassName "tech-badges") ]
-        [ badge "PureScript analysis"
-        , badge "compiled to Python by Pythia"
-        , badge "pandapower power flow"
-        , badge "Halogen page"
-        ]
+  HH.header [ cls "ge-header" ]
+    [ HH.h1 [ cls "ge-title" ] [ HH.text "Grid Explorer" ]
+    , HH.p [ cls "ge-lede" ]
+        [ HH.text "N-1 contingency analysis and protection relays on the IEEE 30-bus test network. The analysis is PureScript compiled to Python; pandapower solves the power flows." ]
+    , HH.p [ cls "ge-model", HP.id "model-sentence" ]
+        [ HH.text "The model is protection logic around a steady-state power flow: the network is solved again after each breaker operation. It is not a transient or stability simulation." ]
+    ]
+
+renderTabs :: forall m. State -> H.ComponentHTML Action () m
+renderTabs state =
+  HH.div [ cls "ge-tabs", HP.attr (HH.AttrName "role") "tablist" ]
+    [ tab AnalysisView "view-analysis" "N-1 analysis"
+    , tab ProtectionView "view-protection" "Protection run"
     ]
   where
-  badge label = HH.span [ HP.class_ (H.ClassName "badge") ] [ HH.text label ]
+  tab view id label =
+    HH.button
+      [ HP.id id
+      , cls (if state.view == view then "ge-tab ge-tab--active" else "ge-tab")
+      , HE.onClick \_ -> SetView view
+      ]
+      [ HH.text label ]
 
-renderControls :: forall m. State -> H.ComponentHTML Action () m
-renderControls state =
-  HH.div [ HP.class_ (H.ClassName "controls") ]
-    [ HH.label [ HP.class_ (H.ClassName "load-factor") ]
-        [ HH.text "Load factor "
+renderOperatingPoint :: forall m. State -> H.ComponentHTML Action () m
+renderOperatingPoint state =
+  HH.section [ cls "ge-block" ]
+    [ HH.h2 [ cls "ge-block-title" ] [ HH.text "Operating point" ]
+    , HH.label [ cls "ge-slider" ]
+        [ HH.span [ cls "ge-slider-label" ] [ HH.text "Load factor" ]
         , HH.input
             [ HP.type_ HP.InputRange
             , HP.id "load-factor"
@@ -120,104 +227,488 @@ renderControls state =
             , HP.value (decimals 2 (unwrap state.loadFactor))
             , HE.onValueChange SetLoadFactor
             ]
-        , HH.span [ HP.id "load-factor-value" ] [ HH.text (decimals 2 (unwrap state.loadFactor)) ]
+        , HH.span [ HP.id "load-factor-value", cls "ge-figure-number" ] [ HH.text (decimals 2 (unwrap state.loadFactor)) ]
         ]
-    , HH.div [ HP.class_ (H.ClassName "control-group") ]
-        [ HH.button
-            [ HP.class_ (H.ClassName "btn")
-            , HP.id "run-contingency"
-            , HE.onClick \_ -> RunContingency
-            ]
-            [ HH.text "N-1 Analysis" ]
-        ]
-    , HH.div [ HP.class_ (H.ClassName "status"), HP.id "status" ]
-        [ HH.text state.statusMessage ]
-    ]
-
-renderInfoPanel :: forall m. State -> H.ComponentHTML Action () m
-renderInfoPanel state =
-  HH.div [ HP.class_ (H.ClassName "panel info-panel") ]
-    [ renderNetworkStats state
-    , renderContingencyInfo state
-    ]
-
-renderNetworkStats :: forall m. State -> H.ComponentHTML Action () m
-renderNetworkStats state =
-  HH.div [ HP.class_ (H.ClassName "info-section") ]
-    [ HH.h4_ [ HH.text "Network Statistics" ]
     , case state.network of
-        Nothing -> HH.text "..."
+        Nothing -> HH.text ""
         Just network ->
-          HH.dl [ HP.class_ (H.ClassName "stats"), HP.id "network-stats" ]
-            [ HH.dt_ [ HH.text "Total Load" ]
-            , HH.dd [ HP.id "total-load" ] [ HH.text (decimals 2 network.totalLoadMw <> " MW") ]
-            , HH.dt_ [ HH.text "Total Generation" ]
-            , HH.dd_ [ HH.text (decimals 2 network.totalGenMw <> " MW") ]
+          HH.dl [ cls "ge-facts" ]
+            [ HH.dt_ [ HH.text "Load" ]
+            , HH.dd [ HP.id "total-load" ] [ HH.text (megawatts network.totalLoadMw) ]
+            , HH.dt_ [ HH.text "Generation" ]
+            , HH.dd_ [ HH.text (megawatts network.totalGenMw) ]
             , HH.dt_ [ HH.text "Losses" ]
-            , HH.dd_ [ HH.text (decimals 2 network.totalLossMw <> " MW") ]
-            , HH.dt_ [ HH.text "Buses" ]
-            , HH.dd_ [ HH.text (show (length network.buses)) ]
-            , HH.dt_ [ HH.text "Branches" ]
-            , HH.dd_ [ HH.text (show (length network.branches)) ]
-            , HH.dt_ [ HH.text "Converged" ]
-            , HH.dd_ [ HH.text (if network.converged then "Yes" else "No") ]
+            , HH.dd_ [ HH.text (megawatts network.totalLossMw) ]
             ]
     ]
 
-renderContingencyInfo :: forall m. State -> H.ComponentHTML Action () m
-renderContingencyInfo state =
-  HH.div [ HP.class_ (H.ClassName "info-section") ]
-    [ HH.h4_ [ HH.text "Contingency Analysis" ]
-    , case state.contingency of
-        Nothing -> HH.p_ [ HH.text "Click 'N-1 Analysis' to run" ]
-        Just report ->
-          HH.div [ HP.class_ (H.ClassName "contingency-summary"), HP.id "contingency-summary" ]
-            [ HH.span [ HP.class_ (H.ClassName "critical") ]
-                [ HH.text (show report.criticalCount <> " Critical") ]
-            , HH.span [ HP.class_ (H.ClassName "warning") ]
-                [ HH.text (show report.warningCount <> " Warning") ]
-            , HH.span [ HP.class_ (H.ClassName "safe") ]
-                [ HH.text (show report.safeCount <> " Safe") ]
-            ]
+-- -----------------------------------------------------------------------------
+-- The analysis
+-- -----------------------------------------------------------------------------
+
+renderAnalysis :: forall m. State -> Array (H.ComponentHTML Action () m)
+renderAnalysis state =
+  [ HH.section [ cls "ge-block" ]
+      [ HH.h2 [ cls "ge-block-title" ] [ HH.text "N-1: every line out in turn" ]
+      , HH.div [ cls "ge-switch", HP.attr (HH.AttrName "role") "radiogroup" ]
+          [ HH.span [ cls "ge-switch-label" ] [ HH.text "Colour lines by" ]
+          , switchButton "colour-now" LoadingNow "loading now"
+          , switchButton "colour-n1" UnderContingency "worst under N-1"
+          ]
+      , case state.contingency of
+          Nothing -> HH.p [ cls "ge-quiet" ] [ HH.text "Running N-1" ]
+          Just report ->
+            HH.div_
+              [ HH.p [ HP.id "contingency-summary", cls "ge-counts" ]
+                  [ count "critical" report.criticalCount
+                  , count "warning" report.warningCount
+                  , count "safe" report.safeCount
+                  ]
+              , HH.p [ HP.id "intact-summary", cls "ge-quiet" ] [ HH.text (intactText report) ]
+              ]
+      ]
+  , case state.contingency of
+      Nothing -> HH.text ""
+      Just report ->
+        HH.section [ cls "ge-block ge-block--list" ]
+          [ HH.h2 [ cls "ge-block-title" ] [ HH.text "Outages, worst first" ]
+          , HH.ol [ HP.id "outages", cls "ge-outages" ]
+              (mapWithIndex (outageRow state report) report.outages)
+          ]
+  ]
+  where
+  switchButton id value label =
+    HH.button
+      [ HP.id id
+      , cls (if state.colourBy == value then "ge-switch-option ge-switch-option--on" else "ge-switch-option")
+      , HE.onClick \_ -> SetColourBy value
+      ]
+      [ HH.text label ]
+  count severity n =
+    HH.span [ cls ("ge-count ge-count--" <> severity), HP.attr (HH.AttrName "data-count") severity ]
+      [ HH.strong_ [ HH.text (show n) ], HH.text (" " <> severity) ]
+
+intactText :: ContingencyReport -> String
+intactText report =
+  "Nothing out: "
+    <> (if null report.intact.overloads && null report.intact.underVoltages then "inside every limit" else show (length report.intact.overloads) <> " overloads, " <> show (length report.intact.underVoltages) <> " under-voltages")
+    <> maybe "" (\m -> "; heaviest line at " <> percent m) report.intact.maxLoadingPercent
+    <> maybe "" (\v -> "; lowest voltage " <> decimals 3 v <> " pu") report.intact.minVoltagePu
+    <> "."
+
+outageRow :: forall m. State -> ContingencyReport -> Int -> OutageVerdict -> H.ComponentHTML Action () m
+outageRow state report index verdict =
+  HH.li
+    [ cls (joinWith " " ([ "ge-outage", "ge-outage--" <> severityLabel verdict.severity ] <> highlight))
+    , HP.attr (HH.AttrName "data-outage") (show (unwrap verdict.outage))
+    , HP.attr (HH.AttrName "data-severity") (severityLabel verdict.severity)
+    , HE.onMouseEnter \_ -> PointOutage (Just verdict.outage)
+    , HE.onMouseLeave \_ -> PointOutage Nothing
+    , HE.onClick \_ -> SelectOutage verdict.outage
     ]
+    [ HH.span [ cls "ge-outage-rank" ] [ HH.text (show (index + 1)) ]
+    , HH.span [ cls "ge-outage-name" ]
+        [ HH.text ("Line " <> show (unwrap verdict.outage))
+        , HH.span [ cls "ge-outage-ends" ] [ HH.text (endsText state verdict.outage) ]
+        ]
+    , HH.span [ cls "ge-verdict" ] [ HH.text (severityLabel verdict.severity) ]
+    , HH.span [ cls "ge-outage-reasons" ] [ HH.text (reasonsText report verdict) ]
+    ]
+  where
+  highlight = case focusOf state of
+    Just (FocusBranch id) | id == verdict.outage -> [ "is-focused" ]
+    Just (FocusBus bus) | isJust (find (\o -> o.outage == verdict.outage) (outagesAffectingBus report bus)) -> [ "is-affected" ]
+    _ -> []
+    <> (if state.selected == Just (FocusBranch verdict.outage) then [ "is-selected" ] else [])
+
+-- | Why an outage got its verdict, in words.
+reasonsText :: ContingencyReport -> OutageVerdict -> String
+reasonsText _ verdict
+  | not verdict.converged = "The power flow does not solve."
+  | otherwise =
+      let
+        overloads = map (\o -> "line " <> show (unwrap o.branch) <> " to " <> percent o.loadingPercent <> maybe "" (\i -> " (" <> percent i <> " intact)") o.intactLoadingPercent) verdict.overloads
+        voltages = map (\u -> "bus " <> show (unwrap u.bus) <> " to " <> decimals 3 u.voltagePu <> " pu") verdict.underVoltages
+        islanded =
+          if null verdict.islandedBuses then []
+          else [ "cuts off bus " <> joinWith ", " (map (show <<< unwrap) verdict.islandedBuses)
+              <> (if verdict.loadLostMw > 0.0 then ": " <> megawatts verdict.loadLostMw <> " of load" else ": no load")
+              <> (if verdict.generationLostMw > 0.0 then ", " <> megawatts verdict.generationLostMw <> " of generation stranded" else "")
+              ]
+        reasons = overloads <> voltages <> islanded
+      in
+        if null reasons then
+          "Nothing over a limit" <> maybe "" (\m -> "; heaviest line " <> maybe "" (\b -> show (unwrap b) <> " ") verdict.worstLoadedBranch <> "at " <> percent m) verdict.maxLoadingPercent <> "."
+        else capitalise (joinWith "; " reasons) <> "."
+
+-- -----------------------------------------------------------------------------
+-- The protection run
+-- -----------------------------------------------------------------------------
+
+renderProtection :: forall m. State -> Array (H.ComponentHTML Action () m)
+renderProtection state =
+  [ HH.section [ cls "ge-block" ]
+      [ HH.h2 [ cls "ge-block-title" ] [ HH.text "Take a line out" ]
+      , HH.p [ cls "ge-quiet" ]
+          [ HH.text "Every line has an overcurrent relay: it picks up at 100 % of rating, trips after 2 s, recloses once after 5 s of dead time, and locks out if the overload is still there. An under-voltage relay on a bus with load sheds the whole load after 1 s below 0.92 pu. Settings are the relays' defaults." ]
+      , HH.div [ cls "ge-run-controls" ]
+          [ HH.label [ cls "ge-field" ]
+              [ HH.span_ [ HH.text "Line" ]
+              , HH.select [ HP.id "protection-branch", HE.onValueChange SetProtectionBranch ]
+                  (map branchOption (maybe [] _.branches state.network))
+              ]
+          , HH.label [ cls "ge-check" ]
+              [ HH.input [ HP.type_ HP.InputCheckbox, HP.id "under-voltage", HP.checked state.underVoltage, HE.onChecked SetUnderVoltage ]
+              , HH.span_ [ HH.text "Under-voltage shedding" ]
+              ]
+          , HH.button [ HP.id "run-protection", cls "ge-button", HE.onClick \_ -> RunProtection ] [ HH.text "Run" ]
+          ]
+      ]
+  , case state.run of
+      NoRun -> HH.p [ cls "ge-quiet" ] [ HH.text "Choose a line (or click one on the diagram) and run." ]
+      Running -> HH.p [ cls "ge-quiet" ] [ HH.text "Running" ]
+      RunFailed why -> HH.p [ HP.id "run-error", cls "ge-problem" ] [ HH.text why ]
+      HaveRun run -> renderScrubber state run
+  ]
+  where
+  branchOption b =
+    HH.option
+      [ HP.value (show (unwrap b.id)), HP.selected (b.id == state.protectionBranch) ]
+      [ HH.text ("Line " <> show (unwrap b.id) <> " (bus " <> show (unwrap b.fromBus) <> "–" <> show (unwrap b.toBus) <> ")") ]
+
+renderScrubber :: forall m. State -> Run -> H.ComponentHTML Action () m
+renderScrubber state run =
+  HH.section [ cls "ge-block ge-block--list" ]
+    [ HH.h2 [ cls "ge-block-title" ]
+        [ HH.text ("Line " <> joinWith ", " (map (\(Devices.BranchId b) -> show b) run.request.forcedOut) <> " out at time zero") ]
+    , HH.div [ cls "ge-clock" ]
+        [ HH.span [ HP.id "moment-time", cls "ge-clock-time" ] [ HH.text (formatTime moment.time) ]
+        , HH.span [ HP.id "moment-entry", cls "ge-clock-entry" ] [ HH.text ("event " <> show (state.cursor + 1) <> " of " <> show total) ]
+        ]
+    , HH.input
+        [ HP.type_ HP.InputRange
+        , HP.id "scrubber"
+        , cls "ge-scrubber"
+        , HP.min 0.0
+        , HP.max (toNumberInt (total - 1))
+        , HP.step (HP.Step 1.0)
+        , HP.value (show state.cursor)
+        , HE.onValueInput \raw -> SetCursor (fromMaybe state.cursor (Int.fromString raw))
+        ]
+    , HH.div [ cls "ge-steps" ]
+        [ stepButton "previous-instant" "◀◀ instant" (StepInstant (-1))
+        , stepButton "previous-entry" "◀ event" (StepCursor (-1))
+        , stepButton "next-entry" "event ▶" (StepCursor 1)
+        , stepButton "next-instant" "instant ▶▶" (StepInstant 1)
+        ]
+    , HH.dl [ cls "ge-facts", HP.id "moment-totals" ]
+        ( case moment.frame of
+            Nothing -> []
+            Just frame ->
+              [ HH.dt_ [ HH.text "Served" ]
+              , HH.dd [ HP.id "moment-served" ] [ HH.text (megawatts frame.servedMw) ]
+              , HH.dt_ [ HH.text "Shed by relays" ]
+              , HH.dd [ HP.id "moment-shed" ] [ HH.text (megawatts frame.shedMw) ]
+              , HH.dt_ [ HH.text "Lost, no source" ]
+              , HH.dd [ HP.id "moment-lost" ] [ HH.text (megawatts frame.lostMw) ]
+              , HH.dt [ cls "ge-facts-total" ] [ HH.text "Not served so far" ]
+              , HH.dd [ HP.id "moment-unserved", cls "ge-facts-total" ] [ HH.text (megawatts (frame.shedMw + frame.lostMw)) ]
+              ]
+        )
+    , HH.p [ HP.id "termination", cls "ge-quiet" ]
+        [ HH.text (terminationText run.answer.timeline.termination) ]
+    , HH.ol [ HP.id "events", cls "ge-events" ]
+        (mapWithIndex eventRow run.answer.timeline.entries)
+    ]
+  where
+  total = entryCount run
+  moment = momentAt run state.cursor
+  stepButton id label action = HH.button [ HP.id id, cls "ge-button ge-button--quiet", HE.onClick \_ -> action ] [ HH.text label ]
+  eventRow index entry =
+    HH.li
+      [ cls
+          ( "ge-event"
+              <> (if index == state.cursor then " is-current" else "")
+              <> (if index > state.cursor then " is-future" else "")
+          )
+      , HP.attr (HH.AttrName "data-entry") (show index)
+      , HE.onClick \_ -> SetCursor index
+      ]
+      [ HH.span [ cls "ge-event-time" ] [ HH.text (formatTime (Devices.entryTime entry)) ]
+      , HH.span [ cls "ge-event-text" ] [ HH.text (describeEntry run entry) ]
+      ]
+
+-- -----------------------------------------------------------------------------
+-- The readout: what is pointed at, in words
+-- -----------------------------------------------------------------------------
+
+readout :: State -> String
+readout state = case focusOf state, state.network of
+  Just focus, Just network -> case state.view, currentMoment state of
+    ProtectionView, Just { moment } -> protectionReadout moment focus
+    _, _ -> analysisReadout state network focus
+  _, _ -> case state.view of
+    AnalysisView -> "Point at a line or a bus, or at an outage in the list. Click to keep it."
+    ProtectionView -> "Run a line out, then drag the slider or step through the events: the diagram is redrawn as the network was at that event."
+
+analysisReadout :: State -> NetworkState -> Focus -> String
+analysisReadout state network = case _ of
+  FocusBranch id -> case find (\b -> b.id == id) network.branches of
+    Nothing -> ""
+    Just branch ->
+      "Line " <> show (unwrap id) <> ", bus " <> show (unwrap branch.fromBus) <> "–" <> show (unwrap branch.toBus)
+        <> ". Now " <> (if branch.inService && branch.energised then percent branch.loadingPercent else "no flow")
+        <> " of its " <> decimals 0 branch.ratingMva <> " MVA rating."
+        <> case state.contingency of
+          Nothing -> ""
+          Just report ->
+            ( case find (\e -> e.branch == id) report.branches of
+                Just exposure | Just worst <- exposure.worstLoadingPercent ->
+                  " Under N-1 at most " <> percent worst <> maybe "" (\o -> ", with line " <> show (unwrap o) <> " out") exposure.worstOutage <> "."
+                _ -> ""
+            )
+              <> case find (\o -> o.outage == id) report.outages of
+                Just verdict -> " Taking it out: " <> severityLabel verdict.severity <> ". " <> reasonsText report verdict
+                Nothing -> ""
+  FocusBus id -> case find (\b -> b.id == id) network.buses of
+    Nothing -> ""
+    Just bus ->
+      "Bus " <> show (unwrap id) <> ": " <> (if bus.energised then decimals 3 bus.voltagePu <> " pu" else "no voltage")
+        <> (if bus.loadMw > 0.0 then ", " <> megawatts bus.loadMw <> " of load" else ", no load")
+        <> "."
+        <> case state.contingency of
+          Nothing -> ""
+          Just report -> case outagesAffectingBus report id of
+            [] -> " No single outage cuts it off or takes it under a voltage limit."
+            outages -> " Outages that cut it off or take it under a voltage limit: line " <> joinWith ", " (map (show <<< unwrap <<< _.outage) outages) <> "."
+
+protectionReadout :: Moment -> Focus -> String
+protectionReadout moment = case _ of
+  FocusBranch (BranchId raw) ->
+    let
+      frameBranch = moment.frame >>= \f -> find (\b -> b.branch == Devices.BranchId raw) f.branches
+      open = isJust (find (_ == Devices.BranchId raw) (Array.fromFoldable moment.openBranches))
+    in
+      "Line " <> show raw <> " at " <> formatTime moment.time <> ": "
+        <> (if open then "open" else maybe "closed" (\b -> if b.energised then "closed, " <> percent b.loadingPercent else "closed, no source") frameBranch)
+        <> "."
+        <> deviceText (OnBranch (Devices.BranchId raw))
+  FocusBus (BusId raw) ->
+    let
+      frameBus = moment.frame >>= \f -> find (\b -> b.bus == Devices.BusId raw) f.buses
+    in
+      "Bus " <> show raw <> " at " <> formatTime moment.time <> ": "
+        <> maybe "" (\b -> if b.energised then decimals 3 b.voltagePu <> " pu, " <> megawatts b.servedMw <> " served" else "no source" <> if b.shed then ", load shed" else "") frameBus
+        <> "."
+        <> deviceText (OnBus (Devices.BusId raw))
+  where
+  deviceText attachment = case find (\d -> d.device.attachment == attachment) moment.devices of
+    Nothing -> " No device."
+    Just device ->
+      " " <> unwrapDevice device.device.id <> ": " <> device.stateLabel
+        <> maybe "" (\timer -> "; " <> timer.fires <> " at " <> formatTime timer.dueAt) device.timer
+        <> "."
+  unwrapDevice (Devices.DeviceId d) = d
+
+-- =============================================================================
+-- Actions
+-- =============================================================================
 
 handleAction :: forall o m. MonadAff m => Action -> H.HalogenM State Action () o m Unit
 handleAction = case _ of
   Initialize -> do
-    state <- H.get
-    liftAff (Loader.fetchNetwork state.loadFactor) >>= case _ of
+    loadFactor <- H.gets _.loadFactor
+    liftAff (Loader.fetchNetwork loadFactor) >>= case _ of
       Left err -> H.modify_ _ { phase = Error err }
       Right network -> do
-        H.modify_ _ { phase = Ready, network = Just network, statusMessage = "Ready" }
-        liftEffect $ NetworkGraph.create "#network-container" network NetworkGraph.defaultConfig
+        H.modify_ _ { phase = Ready, network = Just network, status = "Running N-1" }
+        redraw
+        fetchContingency loadFactor
 
-  -- A new operating point is a new experiment: the picture is re-solved, and
-  -- the N-1 results, which were for the old one, are dropped.
-  SetLoadFactor raw -> case fromString raw of
-    Nothing -> pure unit
-    Just factor -> do
-      let loadFactor = LoadFactor factor
-      H.modify_ _ { loadFactor = loadFactor, statusMessage = "Solving..." }
-      liftAff (Loader.fetchNetwork loadFactor) >>= case _ of
-        Left err -> H.modify_ _ { statusMessage = "Error: " <> err }
-        Right network -> do
-          H.modify_ _
-            { network = Just network
-            , contingency = Nothing
-            , statusMessage = "Solved at load factor " <> decimals 2 factor
-            }
-          liftEffect $ NetworkGraph.update "#network-container" network
+  -- A new operating point is a new experiment: the picture is re-solved,
+  -- and the N-1 and the protection run, which were for the old one, go.
+  SetLoadFactor raw -> for_ (fromString raw) \factor -> do
+    let loadFactor = LoadFactor factor
+    H.modify_ _ { loadFactor = loadFactor, status = "Solving", contingency = Nothing, run = NoRun, cursor = 0 }
+    redraw
+    liftAff (Loader.fetchNetwork loadFactor) >>= case _ of
+      Left err -> whenCurrent loadFactor (H.modify_ _ { status = "Error: " <> err })
+      Right network -> whenCurrent loadFactor do
+        H.modify_ _ { network = Just network, status = "Running N-1" }
+        redraw
+        fetchContingency loadFactor
 
-  RunContingency -> do
-    state <- H.modify _ { statusMessage = "Running N-1 contingency analysis..." }
-    liftAff (Loader.fetchContingency state.loadFactor) >>= case _ of
-      Left err -> H.modify_ _ { statusMessage = "Error: " <> err }
-      Right report -> do
-        -- The answer is for the load factor it was asked at. If the slider
-        -- has moved since, it describes a network no longer on the page.
-        current <- H.gets _.loadFactor
-        when (current == state.loadFactor) do
-          H.modify_ _ { contingency = Just report, statusMessage = "N-1 analysis complete" }
+  SetColourBy colourBy -> do
+    H.modify_ _ { colourBy = colourBy }
+    redraw
+
+  SetView view -> do
+    H.modify_ _ { view = view }
+    redraw
+
+  DiagramPointer event -> do
+    target <- liftEffect (markUnder event)
+    state <- H.get
+    when (state.hovered /= target) do
+      H.modify_ _ { hovered = target }
+      redraw
+
+  DiagramLeave -> do
+    state <- H.get
+    when (isJust state.hovered) do
+      H.modify_ _ { hovered = Nothing }
+      redraw
+
+  DiagramClick event -> do
+    target <- liftEffect (markUnder event)
+    H.modify_ \s -> case target of
+      Just (FocusBranch id) -> select (FocusBranch id) s
+      Just focus -> s { selected = if s.selected == Just focus then Nothing else Just focus }
+      Nothing -> s { selected = Nothing }
+    redraw
+
+  PointOutage target -> do
+    H.modify_ _ { hovered = map FocusBranch target }
+    redraw
+
+  SelectOutage id -> do
+    H.modify_ (select (FocusBranch id))
+    redraw
+
+  SetProtectionBranch raw -> for_ (Int.fromString raw) \id ->
+    H.modify_ _ { protectionBranch = BranchId id }
+
+  SetUnderVoltage on -> H.modify_ _ { underVoltage = on }
+
+  RunProtection -> do
+    state <- H.modify _ { run = Running, view = ProtectionView, status = "Running the protection" }
+    redraw
+    let
+      request :: ProtectionRequest
+      request =
+        { forcedOut: [ Devices.BranchId (unwrap state.protectionBranch) ]
+        , loadFactor: state.loadFactor
+        , underVoltage: state.underVoltage
+        }
+    answer <- liftAff (Loader.fetchProtection request)
+    -- The run is for the operating point it was asked at.
+    whenCurrent state.loadFactor do
+      case answer of
+        Left why -> H.modify_ _ { run = RunFailed why, status = "The protection run failed" }
+        Right result -> H.modify_ _ { run = HaveRun (runOf request result), cursor = 0, status = "Protection run: " <> show (entryCount (runOf request result)) <> " events" }
+      redraw
+
+  SetCursor index -> moveCursor (const index)
+
+  StepCursor delta -> moveCursor (_ + delta)
+
+  StepInstant direction -> do
+    state <- H.get
+    for_ (currentRun state) \run -> do
+      let
+        marks = instants run
+        here = find (\i -> i.first <= state.cursor && state.cursor <= i.final) marks
+        target =
+          if direction > 0 then map _.final (find (\i -> i.first > state.cursor) marks)
+          else map _.final (Array.last (filter (\i -> maybe true (\h -> i.final < h.first) here) marks))
+      for_ target \index -> moveCursor (const index)
+
+  where
+  select focus s =
+    s
+      { selected = if s.selected == Just focus then Nothing else Just focus
+      , protectionBranch = case focus of
+          FocusBranch id -> id
+          FocusBus _ -> s.protectionBranch
+      }
+
+  moveCursor change = do
+    state <- H.get
+    for_ (currentRun state) \run -> do
+      let index = clampInt 0 (entryCount run - 1) (change state.cursor)
+      when (index /= state.cursor) do
+        H.modify_ _ { cursor = index }
+        redraw
+
+-- | N-1 at a load factor, kept only if the slider is still there.
+fetchContingency :: forall o m. MonadAff m => LoadFactor -> H.HalogenM State Action () o m Unit
+fetchContingency loadFactor =
+  liftAff (Loader.fetchContingency loadFactor) >>= case _ of
+    Left err -> whenCurrent loadFactor (H.modify_ _ { status = "Error: " <> err })
+    Right report -> whenCurrent loadFactor do
+      H.modify_ _ { contingency = Just report, status = "Solved at load factor " <> decimals 2 (unwrap loadFactor) }
+      redraw
+
+-- | An answer is for the load factor it was asked at. If the slider has
+-- | moved since, it describes a network no longer on the page, and is dropped.
+whenCurrent :: forall o m. LoadFactor -> H.HalogenM State Action () o m Unit -> H.HalogenM State Action () o m Unit
+whenCurrent asked action = do
+  current <- H.gets _.loadFactor
+  when (current == asked) action
+
+-- | Draw the diagram and its legend from the state. Called after every
+-- | change; HATS keeps the elements and re-sets what moved.
+redraw :: forall o m. MonadAff m => H.HalogenM State Action () o m Unit
+redraw = do
+  state <- H.get
+  case state.phase, state.network of
+    Ready, Just network -> liftEffect do
+      let
+        focus = focusOf state
+        scene = case state.view, currentMoment state of
+          ProtectionView, Just { run, moment } -> protectionScene { network, run, moment, focus }
+          _, _ -> analysisScene { network, contingency: state.contingency, colourBy: state.colourBy, focus }
+        legend = case state.view, currentRun state of
+          ProtectionView, Just _ -> ProtectionLegend
+          _, _ -> AnalysisLegend
+      void $ rerender diagramSelector (diagramTree "Single-line diagram of the IEEE 30-bus network" scene)
+      void $ rerender legendSelector (legendTree legend)
+    _, _ -> pure unit
+
+-- | The bus or branch under the pointer, from the `data-` attribute its
+-- | mark carries.
+markUnder :: Event -> Effect (Maybe Focus)
+markUnder event = case Event.target event >>= Element.fromEventTarget of
+  Nothing -> pure Nothing
+  Just element -> do
+    mark <- Element.closest (QuerySelector "[data-branch], [data-bus]") element
+    case mark of
+      Nothing -> pure Nothing
+      Just found -> do
+        branch <- Element.getAttribute "data-branch" found
+        bus <- Element.getAttribute "data-bus" found
+        pure $ map (FocusBranch <<< BranchId) (branch >>= Int.fromString)
+          <|> map (FocusBus <<< BusId) (bus >>= Int.fromString)
+
+-- =============================================================================
+-- Words and numbers
+-- =============================================================================
+
+endsText :: State -> BranchId -> String
+endsText state id = case state.network >>= \n -> find (\b -> b.id == id) n.branches of
+  Just (b :: BranchState) -> "bus " <> show (unwrap b.fromBus) <> "–" <> show (unwrap b.toBus)
+  Nothing -> ""
+
+severityLabel :: Severity -> String
+severityLabel = case _ of
+  Critical -> "critical"
+  Warning -> "warning"
+  Safe -> "safe"
+
+capitalise :: String -> String
+capitalise s = String.toUpper (String.take 1 s) <> String.drop 1 s
+
+percent :: Number -> String
+percent n = decimals 1 n <> " %"
+
+megawatts :: Number -> String
+megawatts n = decimals 2 n <> " MW"
 
 decimals :: Int -> Number -> String
 decimals n = toStringWith (fixed n)
+
+clampInt :: Int -> Int -> Int -> Int
+clampInt low high n = max low (min high n)
+
+toNumberInt :: Int -> Number
+toNumberInt = toNumber

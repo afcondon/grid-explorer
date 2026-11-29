@@ -13,15 +13,26 @@
             "codec-argonaut",
             "effect",
             "either",
-            "functions",
+            "foldable-traversable",
+            "foreign-object",
+            "glassbox",
             "grid-explorer-api",
+            "grid-explorer-devices",
             "halogen",
-            "halogen-subscriptions",
+            "hylograph-selection",
+            "identity",
             "integers",
             "maybe",
             "newtype",
             "numbers",
-            "prelude"
+            "ordered-collections",
+            "prelude",
+            "strings",
+            "tuples",
+            "web-dom",
+            "web-events",
+            "web-html",
+            "web-uievents"
           ]
         },
         "test": {
@@ -891,6 +902,24 @@
         "variant"
       ]
     },
+    "colors": {
+      "type": "registry",
+      "version": "7.0.1",
+      "integrity": "sha256-3A93ysUoamlsH2yfIiPFH0SoG8DZQk2ytFKlKhd/aJg=",
+      "dependencies": [
+        "arrays",
+        "control",
+        "either",
+        "foldable-traversable",
+        "integers",
+        "lists",
+        "maybe",
+        "numbers",
+        "partial",
+        "prelude",
+        "strings"
+      ]
+    },
     "console": {
       "type": "registry",
       "version": "6.1.1",
@@ -1228,22 +1257,30 @@
         "variant"
       ]
     },
+    "graphs": {
+      "type": "registry",
+      "version": "8.1.1",
+      "integrity": "sha256-sZSK8K7Nekonhw431tP1RC/ksaS4SPV1FnzngWd9Ap0=",
+      "dependencies": [
+        "bifunctors",
+        "catenable-lists",
+        "foldable-traversable",
+        "lists",
+        "maybe",
+        "ordered-collections",
+        "prelude",
+        "tuples"
+      ]
+    },
     "grid-explorer-api": {
       "type": "local",
       "path": "../../api",
       "dependencies": [
-        "argonaut-core",
         "arrays",
-        "codec",
         "codec-argonaut",
-        "either",
-        "foreign-object",
-        "glassbox",
-        "grid-explorer-devices",
         "maybe",
         "newtype",
-        "prelude",
-        "tuples"
+        "prelude"
       ]
     },
     "grid-explorer-devices": {
@@ -1259,7 +1296,6 @@
         "glassbox",
         "integers",
         "maybe",
-        "newtype",
         "ordered-collections",
         "prelude",
         "strings",
@@ -1360,6 +1396,82 @@
       "dependencies": [
         "either",
         "prelude",
+        "strings"
+      ]
+    },
+    "hylograph-graph": {
+      "type": "registry",
+      "version": "0.3.1",
+      "integrity": "sha256-T0HDWtlXScHC4AHsMsM5VPIBlvdWRaY02w1wOYvcT54=",
+      "dependencies": [
+        "arrays",
+        "either",
+        "foldable-traversable",
+        "free",
+        "graphs",
+        "integers",
+        "lists",
+        "maybe",
+        "numbers",
+        "ordered-collections",
+        "prelude",
+        "tree-rose",
+        "tuples"
+      ]
+    },
+    "hylograph-selection": {
+      "type": "registry",
+      "version": "0.7.0",
+      "integrity": "sha256-Z0iE4rxSbcAI1b9/2ztyWh5t9WBA8XbEN4kqiURas10=",
+      "dependencies": [
+        "arrays",
+        "colors",
+        "contravariant",
+        "datetime",
+        "effect",
+        "either",
+        "foldable-traversable",
+        "free",
+        "graphs",
+        "hylograph-graph",
+        "hylograph-transitions",
+        "integers",
+        "lists",
+        "maybe",
+        "newtype",
+        "nullable",
+        "numbers",
+        "ordered-collections",
+        "prelude",
+        "refs",
+        "strings",
+        "transformers",
+        "tree-rose",
+        "tuples",
+        "typelevel-prelude",
+        "unsafe-coerce",
+        "web-dom",
+        "web-html",
+        "web-pointerevents",
+        "web-uievents"
+      ]
+    },
+    "hylograph-transitions": {
+      "type": "registry",
+      "version": "0.1.1",
+      "integrity": "sha256-GBNkHj4E8qPHPwE98esVmDxsiStdr1IUjpvWyX7pEs4=",
+      "dependencies": [
+        "arrays",
+        "control",
+        "effect",
+        "either",
+        "foldable-traversable",
+        "integers",
+        "maybe",
+        "numbers",
+        "ordered-collections",
+        "prelude",
+        "refs",
         "strings"
       ]
     },
@@ -1728,6 +1840,20 @@
         "tailrec",
         "tuples",
         "unfoldable"
+      ]
+    },
+    "tree-rose": {
+      "type": "registry",
+      "version": "4.0.2",
+      "integrity": "sha256-7Zu/FJb5jmSDxy9N5t5cKUgTWUnXkOvyIoDT/07l8as=",
+      "dependencies": [
+        "control",
+        "foldable-traversable",
+        "free",
+        "lists",
+        "maybe",
+        "prelude",
+        "tailrec"
       ]
     },
     "tuples": {
