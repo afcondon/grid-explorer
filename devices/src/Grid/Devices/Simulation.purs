@@ -14,6 +14,7 @@
 module Grid.Devices.Simulation
   ( Prepared
   , prepare
+  , checkDisturbance
   , simulate
   , energisedFrom
   ) where
@@ -114,6 +115,12 @@ prepare network decls = case problems of
     , alarm: Nothing
     , recloseAttemptsUsed: 0
     }
+
+-- | Branches the disturbance names that the network does not have. Call it
+-- | before `simulate`, which skips such a branch rather than invent one.
+checkDisturbance :: Prepared -> Disturbance -> Array Problem
+checkDisturbance (Prepared prepared) disturbance =
+  map ForcedOutUnknown (Array.filter (\b -> not (Set.member b prepared.branchIds)) disturbance.forcedOut)
 
 -- =============================================================================
 -- What the devices are told
@@ -231,7 +238,7 @@ arm (Milliseconds now) world device = device { alarm = map pending (alarmFor dev
 -- | Deliver at most one event to each device, in declaration order, all
 -- | against the same observed network. Which event a device gets is
 -- | `chooseEvent`'s answer.
-wave :: Milliseconds -> Observed -> (Device -> Maybe EventId) -> Array Device -> Delivered'
+wave :: Milliseconds -> Observed -> (Device -> Maybe EventId) -> Array Device -> WaveResult
 wave now seen chooseEvent devices = finish (foldl one { devices: Nil, entries: Nil, actions: Nil } devices)
   where
   one acc device = case chooseEvent device of
@@ -250,7 +257,7 @@ wave now seen chooseEvent devices = finish (foldl one { devices: Nil, entries: N
     , actions: Array.reverse (Array.fromFoldable acc.actions)
     }
 
-type Delivered' =
+type WaveResult =
   { devices :: Array Device
   , entries :: Array Entry
   , actions :: Array Action

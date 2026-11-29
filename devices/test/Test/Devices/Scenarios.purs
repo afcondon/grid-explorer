@@ -14,6 +14,7 @@ import Data.Argonaut.Core (stringify)
 import Data.Array as Array
 import Data.Either (Either(..))
 import Data.Identity (Identity(..))
+import Data.Int (round)
 import Data.Map as Map
 import Data.Maybe (Maybe(..), maybe)
 import Data.String (joinWith)
@@ -22,7 +23,7 @@ import Data.Tuple (Tuple(..))
 import Glassbox.Lint (explain, lint)
 import Glassbox.Spec (CommandId(..), ConfigId(..), EventId(..), RefusalId(..), Spec, StateId(..), Value(..))
 import Grid.Devices.Codec (decodeTimeline, encodeTimeline)
-import Grid.Devices.Simulation (prepare, simulate)
+import Grid.Devices.Simulation (checkDisturbance, prepare, simulate)
 import Grid.Devices.Types (Attachment(..), BranchDecl, BranchId(..), BusId(..), Cause(..), DeviceDecl, DeviceId(..), Disturbance, Entry(..), Limits, Milliseconds(..), Network, Problem(..), Solver, Termination(..), Timeline, defaultLimits)
 import Test.Devices.ToySolver (Ratings, failingWhen, toySolver)
 
@@ -215,16 +216,28 @@ report :: Machines -> Array String
 report machines =
   lintLines
     <> Array.concatMap (run machines) (scenarios machines)
+    <> unknownForcedOut
     <> orderIndependence
     <> wire
   where
   lintLines =
-    [ line "lint.overcurrent-relay" (findings machines.overcurrent)
+    [ -- The alarm arithmetic rounds with Data.Int.round (JavaScript's
+      -- Math.round: half towards +infinity). Python's own round is banker's.
+      line "rounding" (joinWith " " (map (show <<< round) [ 0.5, 1.5, 2.5, -0.5, -1.5, -2.5, 1999.5 ]))
+    , line "lint.overcurrent-relay" (findings machines.overcurrent)
     , line "lint.under-voltage-shedding" (findings machines.underVoltage)
     ]
   findings spec = case lint spec of
     [] -> "no findings"
     fs -> String.replaceAll (String.Pattern "\n") (String.Replacement " |") (explain fs)
+
+  unknownForcedOut =
+    let
+      net = starNetwork [ { bus: 1, demandMw: 100.0, sheddableMw: 0.0, branches: [ 1, 2 ] } ]
+    in
+      case prepare net [] of
+        Left _ -> [ line "disturbance.unknown-branch" "NOT RUN: refused" ]
+        Right prepared -> [ line "disturbance.unknown-branch" (joinWith "; " (map renderProblem (checkDisturbance prepared { forcedOut: [ BranchId 2, BranchId 7 ] }))) ]
 
   orderIndependence =
     case timelineOf machines "cascade-contained", timelineOf machines "cascade-contained-reversed" of
