@@ -177,8 +177,11 @@ deliver now seen event device = case stepped.outcome of
     }
   Move _ ->
     let
-      carried = carryOut stepped.commands device
-      moved = arm now seen (carried.device { state = next })
+      -- As `Glassbox.Drive.fire`: the alarm is resolved under the world the
+      -- step saw, then the commands are carried out.
+      armed = arm now world (device { state = next })
+      carried = carryOut stepped.commands armed
+      moved = carried.device
     in
       { device: moved
       , entries:
@@ -194,7 +197,8 @@ deliver now seen event device = case stepped.outcome of
       , actions: carried.actions
       }
   where
-  Tuple next stepped = step device.spec (worldFor seen device) device.state event
+  world = worldFor seen device
+  Tuple next stepped = step device.spec world device.state event
 
 -- | Carry out commands in the order the artifact lists them. The reclose
 -- | count changes at once; breaker and load commands become actions.
@@ -212,8 +216,8 @@ carryOut commands device0 = foldl one { device: device0, actions: [] } commands
 
 -- | Set the alarm the device's current state asks for, replacing any other.
 -- | Entering a state always cancels the previous state's deadline.
-arm :: Milliseconds -> Observed -> Device -> Device
-arm (Milliseconds now) seen device = device { alarm = map pending (alarmFor device.spec (worldFor seen device) device.state) }
+arm :: Milliseconds -> World -> Device -> Device
+arm (Milliseconds now) world device = device { alarm = map pending (alarmFor device.spec world device.state) }
   where
   pending alarm =
     { due: Milliseconds (now + max 0 (round (alarm.after * fromMaybe 0.0 (alarm.clock >>= millisecondsPer))))
@@ -288,7 +292,8 @@ simulate solver limits (Prepared prepared) disturbance = tailRecM loop started
   -- its initial state's alarm is set.
   started =
     let
-      begun = map (\d -> let c = carryOut (startCommands d.spec) d in Tuple (arm zero nothingObserved c.device) c.actions) prepared.devices
+      -- As `Glassbox.Drive.start`: arm, then carry out the entry commands.
+      begun = map (\d -> let c = carryOut (startCommands d.spec) (arm zero (worldFor nothingObserved d) d) in Tuple c.device c.actions) prepared.devices
       base =
         { now: zero
         , devices: map (\(Tuple d _) -> d) begun
