@@ -3,7 +3,9 @@
 module GE.Data.Loader
   ( fetchNetwork
   , fetchContingency
-  , simulateCascade
+  , ProtectionSource(..)
+  , protectionSource
+  , fetchProtection
   ) where
 
 import Prelude
@@ -18,8 +20,10 @@ import Data.Either (Either(..))
 import Data.Maybe (Maybe(..))
 import Data.Newtype (unwrap)
 import Effect.Aff (Aff)
-import Grid.Api (CascadeReport, ContingencyReport, cascadeReportCodec, contingencyPath, contingencyReportCodec, envelopeCodec, failureCodec, loadFactorParam, networkPath, simulatePath, simulateRequestCodec)
-import Grid.Types (BranchId, LoadFactor, NetworkState, networkStateCodec)
+import Affjax.StatusCode (StatusCode(..))
+import GE.Protection.Wire (ProtectionAnswer, ProtectionRequest, fixtureName, protectionAnswerCodec, protectionRequestCodec)
+import Grid.Api (ContingencyReport, contingencyPath, contingencyReportCodec, envelopeCodec, failureCodec, loadFactorParam, networkPath)
+import Grid.Types (LoadFactor, NetworkState, networkStateCodec)
 
 -- | The solved network at a load factor.
 fetchNetwork :: LoadFactor -> Aff (Either String NetworkState)
@@ -31,12 +35,35 @@ fetchContingency :: LoadFactor -> Aff (Either String ContingencyReport)
 fetchContingency loadFactor =
   answer contingencyReportCodec <$> AX.get ResponseFormat.string (withLoadFactor loadFactor contingencyPath)
 
--- | A cascade seeded with a set of branches out.
-simulateCascade :: LoadFactor -> Array BranchId -> Aff (Either String CascadeReport)
-simulateCascade loadFactor initialFailures =
-  answer cascadeReportCodec <$> AX.post ResponseFormat.string simulatePath (Just (RequestBody.json request))
-  where
-  request = CA.encode simulateRequestCodec { initialFailures, loadFactor: Just loadFactor }
+-- | Where protection runs come from.
+-- |
+-- | `Endpoint path` posts the request there: the API's protection endpoint,
+-- | once it exists (`devices/INTEGRATION.md` proposes `/api/protection`).
+-- | `Fixture directory` reads a run generated ahead of time
+-- | (`columns/web/fixtures/`), named for the request by
+-- | `GE.Protection.Wire.fixtureName`: the same envelope and the same codec
+-- | as the endpoint's answer, so nothing else in the page knows which it is.
+data ProtectionSource
+  = Endpoint String
+  | Fixture String
+
+-- | **The one constant to change** when the API serves protection runs:
+-- | `Endpoint "/api/protection"`.
+protectionSource :: ProtectionSource
+protectionSource = Fixture "fixtures/protection"
+
+-- | A protection run: these branches forced out at time zero.
+fetchProtection :: ProtectionRequest -> Aff (Either String ProtectionAnswer)
+fetchProtection request = case protectionSource of
+  Endpoint path ->
+    answer protectionAnswerCodec
+      <$> AX.post ResponseFormat.string path (Just (RequestBody.json (CA.encode protectionRequestCodec request)))
+  Fixture directory -> do
+    result <- AX.get ResponseFormat.string (directory <> "/" <> fixtureName request)
+    pure case result of
+      Right response | response.status == StatusCode 404 ->
+        Left ("No precomputed run for this request (" <> fixtureName request <> "). Until the API serves protection runs, the page has them for each line out alone at load factor 0.70.")
+      _ -> answer protectionAnswerCodec result
 
 -- | Same origin: `serve.mjs` forwards /api to the Python process.
 withLoadFactor :: LoadFactor -> String -> String
