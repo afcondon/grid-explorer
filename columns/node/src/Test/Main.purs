@@ -27,7 +27,8 @@ import Data.String.CodeUnits (charAt, drop, take)
 import Data.String.CodeUnits as String
 import Effect (Effect)
 import Effect.Console (log)
-import Grid.Protection (machinesFrom, overcurrentMachine, underVoltageMachine)
+import Grid.Protection (machineFile, machinesFrom)
+import Grid.Api (overcurrentRelay, underVoltageShedding)
 import Grid.Scenarios (answers)
 import Grid.Transcript (replaying, transcriptCodec)
 import Node.Encoding (Encoding(..))
@@ -40,8 +41,8 @@ main = do
   case index args 2, index args 3 of
     Just path, Just machinesDirectory -> do
       text <- readTextFile UTF8 path
-      overcurrent <- readTextFile UTF8 (machinesDirectory <> "/" <> overcurrentMachine <> ".json")
-      underVoltage <- readTextFile UTF8 (machinesDirectory <> "/" <> underVoltageMachine <> ".json")
+      overcurrent <- readTextFile UTF8 (machinesDirectory <> "/" <> machineFile overcurrentRelay)
+      underVoltage <- readTextFile UTF8 (machinesDirectory <> "/" <> machineFile underVoltageShedding)
       case machinesFrom { overcurrent, underVoltage }, jsonParser text of
         Left why, _ -> fail why
         _, Left why -> fail ("the transcript is not JSON: " <> why)

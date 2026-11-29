@@ -32,9 +32,9 @@ import Data.Either (Either(..))
 import Data.String (joinWith)
 import Effect (Effect)
 import Effect.Exception (throw)
-import Grid.Api (ContingencyReport, NetworkMetrics, ProtectionReport, contingencyReportCodec, networkMetricsCodec, protectionReportCodec)
+import Grid.Api (overcurrentRelay, underVoltageShedding, ContingencyReport, NetworkMetrics, ProtectionReport, contingencyReportCodec, networkMetricsCodec, protectionReportCodec)
 import Grid.Contingency as Contingency
-import Grid.Protection (Machines, describeProblem, machinesFrom, overcurrentMachine, protect, underVoltageMachine)
+import Grid.Protection (Machines, describeProblem, machineFile, machinesFrom, protect)
 import Grid.Request (protectionRequestIn)
 import Server.Files (readTextFile)
 import Grid.Metrics as Metrics
@@ -85,8 +85,8 @@ metrics described lf = Metrics.metrics <$> network described lf
 -- | The device artifacts, from a machines directory, as the API reads them.
 machines :: String -> Effect Machines
 machines directory = do
-  overcurrent <- readTextFile (directory <> "/" <> overcurrentMachine <> ".json")
-  underVoltage <- readTextFile (directory <> "/" <> underVoltageMachine <> ".json")
+  overcurrent <- readTextFile (directory <> "/" <> machineFile overcurrentRelay)
+  underVoltage <- readTextFile (directory <> "/" <> machineFile underVoltageShedding)
   case machinesFrom { overcurrent, underVoltage } of
     Left why -> throw why
     Right decoded -> pure decoded

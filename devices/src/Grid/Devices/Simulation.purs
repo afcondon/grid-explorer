@@ -14,6 +14,8 @@
 module Grid.Devices.Simulation
   ( Prepared
   , prepare
+  , prepareWith
+  , configOrderProblems
   , checkDisturbance
   , simulate
   , energisedFrom
@@ -36,9 +38,9 @@ import Data.Set as Set
 import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..))
 import Glassbox.Run (World, alarmFor, setConfig, startCommands, step, worldFrom)
-import Glassbox.Spec (CommandId, EventId, Outcome(..), Spec, StateId, eventIds, millisecondsPer)
+import Glassbox.Spec (CommandId, EventId, Outcome(..), Spec, StateId, Value(..), eventIds, millisecondsPer)
 import Grid.Devices.Host (HostCommand(..), branchFacts, busFacts, checkMachine, commandFor, forcedOpenEvent, refreshEvent)
-import Grid.Devices.Types (Attachment(..), BranchId(..), BusDecl, BusId(..), Cause(..), DeviceDecl, DeviceId, Disturbance, Entry(..), Frame, Limits, Milliseconds(..), Network, Problem(..), SolveResult(..), Solution, Solver, Termination(..), Timeline)
+import Grid.Devices.Types (Attachment(..), BranchId(..), BusDecl, BusId(..), Cause(..), ConfigOrder, DeviceDecl, DeviceId, Disturbance, Entry(..), Frame, Limits, Milliseconds(..), Network, PendingAlarm, Problem(..), SolveResult(..), Solution, Solver, Termination(..), Timeline)
 
 -- =============================================================================
 -- Preparing a run
@@ -59,8 +61,6 @@ type Device =
   , recloseAttemptsUsed :: Int
   }
 
-type PendingAlarm = { due :: Milliseconds, fires :: EventId }
-
 -- | A network and its devices, checked and ready to run.
 newtype Prepared = Prepared
   { network :: Network
@@ -73,7 +73,12 @@ newtype Prepared = Prepared
 -- | vocabulary (`Grid.Devices.Host.check`), and refuse the lot with every
 -- | problem found, or none.
 prepare :: Network -> Array DeviceDecl -> Either (Array Problem) Prepared
-prepare network decls = case problems of
+prepare = prepareWith []
+
+-- | `prepare`, also refusing any device whose configs break one of the
+-- | orders given (`ConfigOrder`).
+prepareWith :: Array ConfigOrder -> Network -> Array DeviceDecl -> Either (Array Problem) Prepared
+prepareWith orders network decls = case problems of
   [] -> Right (Prepared { network, buses, branchIds, devices: map initialise decls })
   _ -> Left problems
   where
@@ -86,6 +91,7 @@ prepare network decls = case problems of
       <> Array.concatMap attachmentProblems decls
       <> Array.concatMap settingProblems decls
       <> machineProblems decls
+      <> configOrderProblems orders decls
 
   duplicates =
     map DuplicateDevice
@@ -115,6 +121,26 @@ prepare network decls = case problems of
     , alarm: Nothing
     , recloseAttemptsUsed: 0
     }
+
+-- | Every device whose settings, applied over its machine's defaults, put
+-- | two configs out of the order given: `smaller` not below `larger`. Both
+-- | must be numbers; a config the machine does not have, or that is not a
+-- | number, breaks no order here (the lints and `settingProblems` say what is
+-- | wrong with it).
+configOrderProblems :: Array ConfigOrder -> Array DeviceDecl -> Array Problem
+configOrderProblems orders decls = Array.concatMap forDevice decls
+  where
+  forDevice d = Array.mapMaybe (broken d) (Array.filter (\o -> o.machine == d.machine.id) orders)
+  broken d order = do
+    smallerValue <- valueOf d order.smaller
+    largerValue <- valueOf d order.larger
+    case smallerValue, largerValue of
+      VNumber a, VNumber b | not (a < b) ->
+        Just (ConfigOutOfOrder d.id { smaller: order.smaller, smallerValue, larger: order.larger, largerValue })
+      _, _ -> Nothing
+  valueOf d config = case Array.find (\(Tuple k _) -> k == config) (Array.reverse d.settings) of
+    Just (Tuple _ v) -> Just v
+    Nothing -> _.default <$> Array.find (\c -> c.id == config) d.machine.config
 
 -- | `Grid.Devices.Host.check` for every device, in declaration order, asking
 -- | once per distinct machine and kind of attachment. A layout with a relay
@@ -220,6 +246,7 @@ deliver now seen event device = case stepped.outcome of
               , event
               , to: next
               , commands: stepped.commands
+              , alarm: moved.alarm
               }
           ]
       , actions: carried.actions

@@ -32,10 +32,14 @@ foreign import data Request :: Type
 
 foreign import data Response :: Type
 
--- | A new application. Every failure it answers itself (no such route, wrong
--- | method, an exception in a handler) is JSON of the shape
+-- | A new application, refusing any request body over `maxBodyBytes` with
+-- | a 413. Every failure it answers itself (no such route, wrong method, a
+-- | body too large, an exception in a handler) is JSON of the shape
 -- | `{ success: false, error }`, never an HTML page.
-foreign import createApp :: String -> Effect Flask
+foreign import createAppImpl :: Fn2 String Int (Effect Flask)
+
+createApp :: String -> Int -> Effect Flask
+createApp name maxBodyBytes = runFn2 createAppImpl name maxBodyBytes
 
 foreign import getImpl :: Fn3 Flask String (Request -> Effect Response) (Effect Unit)
 

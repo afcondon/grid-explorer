@@ -340,8 +340,6 @@ def check_independence():
 HEADLINE = {"forcedOut": [INITIAL_FAILURE], "loadFactor": LOAD_FACTOR}
 LONGEST = {"forcedOut": [27], "loadFactor": 1.0}
 
-PROTECTION_LOAD_FACTORS = (0.6, 0.7, 0.8, 0.9, 1.0, 1.2)
-
 _EVERY_RELAY = "overcurrent-relay"
 PROTECTION_VARIATIONS = [
     ("intact at 1.0", {"forcedOut": [], "loadFactor": 1.0}),
@@ -361,6 +359,42 @@ PROTECTION_VARIATIONS = [
     ("lines 27, 15 and 9 out at 1.2", {"forcedOut": [27, 15, 9], "loadFactor": 1.2}),
     ("line 9 out at 0.7, UV pickup 80 %", {"forcedOut": [9], "loadFactor": 0.7, "settings": [
         {"machine": "under-voltage-shedding", "config": "pickup-percent", "value": 80}]}),
+    # Pick-up and drop-out moved together, in order: the run R1 of the
+    # review of 30 November could not have, with the drop-out left at 95.
+    ("line 0 out at 0.7, pick-up 70 %, drop-out 65 %", {"forcedOut": [0], "loadFactor": 0.7, "settings": [
+        {"machine": _EVERY_RELAY, "config": "pickup-percent", "value": 70},
+        {"machine": _EVERY_RELAY, "config": "dropout-percent", "value": 65}]}),
+    ("line 9 out at 0.9, UV pick-up 94 %, drop-out 97 %", {"forcedOut": [9], "loadFactor": 0.9, "settings": [
+        {"machine": "under-voltage-shedding", "config": "pickup-percent", "value": 94},
+        {"machine": "under-voltage-shedding", "config": "dropout-percent", "value": 97}]}),
+    # At the bounds a request may set (`Grid.Protection`): an hour's delays
+    # and ten attempts. Before the bounds, a dead time near 2^31 ms wrapped
+    # negative on JavaScript and not on Python.
+    ("line 27 out at 1.0, every delay an hour, ten attempts", {"forcedOut": [27], "loadFactor": 1.0, "settings": [
+        {"machine": _EVERY_RELAY, "config": "trip-delay-ms", "value": 3600000},
+        {"machine": _EVERY_RELAY, "config": "dead-time-ms", "value": 3600000},
+        {"machine": _EVERY_RELAY, "config": "reclaim-ms", "value": 3600000},
+        {"machine": _EVERY_RELAY, "config": "reclose-attempts", "value": 10}]}),
+    ("line 27 out at 1.0, no delays, ten attempts", {"forcedOut": [27], "loadFactor": 1.0, "settings": [
+        {"machine": _EVERY_RELAY, "config": "trip-delay-ms", "value": 0},
+        {"machine": _EVERY_RELAY, "config": "dead-time-ms", "value": 0},
+        {"machine": _EVERY_RELAY, "config": "reclose-attempts", "value": 10}]}),
+]
+
+# What the PureScript must refuse, and words its reason must carry.
+REFUSALS = [
+    ("pick-up 70 % under the default drop-out of 95 % (R1)",
+     {"forcedOut": [0], "loadFactor": 0.7, "settings": [{"machine": _EVERY_RELAY, "config": "pickup-percent", "value": 70}]},
+     ("dropout-percent 95", "pickup-percent 70")),
+    ("an under-voltage pick-up of 96 % over its drop-out of 95 %",
+     {"forcedOut": [9], "settings": [{"machine": "under-voltage-shedding", "config": "pickup-percent", "value": 96}]},
+     ("pickup-percent 96", "dropout-percent 95")),
+    ("a dead time of 2147483000 ms (R3)",
+     {"forcedOut": [9], "settings": [{"machine": _EVERY_RELAY, "config": "dead-time-ms", "value": 2147483000}]},
+     ("3600000", "2147483000")),
+    ("1.5 reclose attempts",
+     {"forcedOut": [9], "settings": [{"machine": _EVERY_RELAY, "config": "reclose-attempts", "value": 1.5}]},
+     ("whole number",)),
 ]
 
 
@@ -382,28 +416,128 @@ def outline(report):
             f" {len(tl['frames'])} frames")
 
 
+# The load factors the API serves (`Grid.Request.loadFactorRange`, 0.1 to
+# 3.0), every tenth. N-1 is diffed at each; the protection simulation, which
+# costs about ten seconds a load factor for all 41 branches on both sides, at
+# the ones below, which span the same range.
+SWEEP_LOAD_FACTORS = tuple(round(0.1 * i, 1) for i in range(1, 31))
+PROTECTION_SWEEP_LOAD_FACTORS = (0.1, 0.6, 0.7, 0.8, 0.9, 1.0, 1.2, 1.5, 2.0, 2.5, 3.0)
+METRICS_LOAD_FACTORS = (0.1, 0.5, 0.7, 1.0, 1.2, 2.0, 3.0)
+
+# A second case, with transformers: case30 as pandapower loads it has none,
+# so every transformer path (branch 1000 + index, a transformer's loading,
+# an outage of one, a relay on one) is exercised only here. case57 has 17.
+# Their ratings put them at a fraction of a percent, so no relay on a
+# transformer acts; what is held is the path through the code.
+TRANSFORMER_CASE = "case57"
+
+
+def settled_above_pickup(report):
+    """Relays that a run calls settled but that rest where their machine
+    would have picked up: an overcurrent relay `closed` at or above its
+    pick-up, or an under-voltage relay `normal` on an energised bus below
+    its pick-up. Read from the run's last frame and each device's own
+    settings over its machine's defaults. Empty for a run that is not
+    settled: it makes no claim to be at rest."""
+    tl = report["timeline"]
+    if tl["termination"]["type"] != "settled" or not tl["frames"]:
+        return []
+    frame = tl["frames"][-1]
+    loading = {b["branch"]: b["loadingPercent"] for b in frame["branches"] if b["closed"] and b["energised"]}
+    voltage = {b["bus"]: b["voltagePu"] for b in frame["buses"] if b["energised"]}
+    state = {d["device"]: d["state"] for d in tl["final"]["devices"]}
+    wrong = []
+    for d in report["devices"]:
+        config = dict(NATIVE_MACHINES[d["machine"]].config)
+        for s in d["settings"]:
+            config[s["config"]] = protection.value(s["value"])
+        pickup = config["pickup-percent"][1]
+        where = d["attachment"].get("branch", d["attachment"].get("bus"))
+        if d["machine"] == protection.OVERCURRENT and state[d["id"]] == "closed" \
+                and where in loading and loading[where] >= pickup:
+            wrong.append(f"{d['id']} closed at {loading[where]:.2f} % (pick-up {pickup:g})")
+        if d["machine"] == protection.UNDER_VOLTAGE and state[d["id"]] == "normal" \
+                and where in voltage and 100.0 * voltage[where] < pickup:
+            wrong.append(f"{d['id']} normal at {100.0 * voltage[where]:.2f} % (pick-up {pickup:g})")
+    return wrong
+
+
+def pandapower_summary_check(lf, ours):
+    """pandapower's own `run_contingency` summary on plain pandapower,
+    against the worst case per branch the PureScript folds from the rows.
+    The maxima must agree. The causes agree except where pandapower names
+    the branch's own outage, which is its bug (the cause is updated only
+    where a value beats a stored maximum that is NaN until the second
+    outage is folded in: upstream/pandapower-run-contingency-cause.md).
+    Returns (maxima wrong, causes wrong other than self, self-causes)."""
+    from pandapower.contingency.contingency import run_contingency
+    net = native.build_net(CASE, lf)
+    summary = run_contingency(net, {"line": {"index": list(net.line.index)}}, write_to_net=False)["line"]
+    by_branch = {b["branch"]: b for b in ours["branches"]}
+    maxima_wrong, causes_wrong, self_causes = [], [], []
+    for i, (mx, element, cause) in enumerate(zip(summary["max_loading_percent"], summary["cause_element"],
+                                                 summary["cause_index"])):
+        mine = by_branch[i]
+        if not native._finite(mx):
+            if "worstLoadingPercent" in mine:
+                maxima_wrong.append(i)
+            continue
+        if abs(float(mx) - mine.get("worstLoadingPercent", float("nan"))) > TOL:
+            maxima_wrong.append(i)
+        if int(cause) == i:
+            self_causes.append(i)
+        elif int(cause) != mine.get("worstOutage"):
+            causes_wrong.append(i)
+    return maxima_wrong, causes_wrong, self_causes
+
+
+def refused(request):
+    """The reason the PureScript refuses a request, or None if it runs it."""
+    try:
+        ENTRY.protection(MACHINES)(CASE_DATA)(json.dumps(request))()
+    except Exception as e:  # the entry throws with the reason
+        return str(e)
+    return None
+
+
 def check_sweep():
-    """Agreement away from the one demo point.
+    """Agreement away from the one demo point, over the range the API serves.
 
     The timed comparison runs at case30, 0.7, line 9. This runs the same
-    diff, every field, across load factors and from every branch: N-1 at
-    seven load factors, metrics at five, and the protection simulation with
-    each of the 41 branches out at five, plus settings and layouts that
-    exercise reclose, lockout and shedding differently. It says nothing about whether the model is
-    right: both arms were written to the same rules. It says the PureScript
-    does what the Python does, and that pandapower's `run_contingency`
-    summary agrees with a loop written by hand.
+    diff, every field: N-1 at every tenth of a load factor from 0.1 to 3.0,
+    the API's whole range; metrics at seven; the protection simulation with
+    each of the 41 branches out at eleven load factors across that range,
+    plus settings and layouts that exercise reclose, lockout and shedding
+    differently; and a case with transformers. It says nothing about whether
+    the model is right: both arms were written to the same rules. It says
+    the PureScript does what the Python does. Beside the diff it holds two
+    properties of its own: no run that says it settled has a relay resting
+    past its pick-up, and pandapower's own summary agrees with the worst
+    case per branch except where it names a branch's own outage.
     """
     failures = 0
-    for lf in (0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.2):
+    self_named = {}
+    for lf in SWEEP_LOAD_FACTORS:
         poly, _ = poly_contingency(lf)
         nat, _ = native.contingency(CASE, lf)
         bad = diff("contingency", poly, nat, [])
-        failures += bool(bad)
-        print(("  PASS  " if not bad else "  FAIL  ")
+        itself = [b["branch"] for b in poly["branches"] if b.get("worstOutage") == b["branch"]]
+        maxima_wrong, causes_wrong, self_causes = pandapower_summary_check(lf, poly)
+        if self_causes:
+            self_named[lf] = self_causes
+        ok = not bad and not itself and not maxima_wrong and not causes_wrong
+        failures += not ok
+        print(("  PASS  " if ok else "  FAIL  ")
               + f"N-1 at {lf}: {len(poly['outages'])} outages and {len(poly['branches'])} branches, every field"
               + f"  [{poly['criticalCount']} critical, {poly['warningCount']} warning, {poly['safeCount']} safe]"
-              + (f" ({len(bad)} mismatches, first {bad[0]})" if bad else ""))
+              + (f" ({len(bad)} mismatches, first {bad[0]})" if bad else "")
+              + (f" (names its own outage as worst for {itself})" if itself else "")
+              + (f" (pandapower's maximum differs for {maxima_wrong})" if maxima_wrong else "")
+              + (f" (pandapower's cause differs, not by naming itself, for {causes_wrong})" if causes_wrong else ""))
+    print(f"  INFO  pandapower's run_contingency summary names a branch's own outage as its worst case at"
+          f" {len(self_named)} of {len(SWEEP_LOAD_FACTORS)} load factors"
+          + (f", from {min(self_named)} up ({', '.join(f'{lf}: {v}' for lf, v in sorted(self_named.items())[:4])}"
+             f"{', ...' if len(self_named) > 4 else ''}); ours never does" if self_named else ""))
     # pandapower's own verdict, for contrast: the flag `run_contingency` sets
     # on an outage that leaves anything over its limit. It does not ask
     # whether the intact network was already over, which is why it is not
@@ -419,7 +553,7 @@ def check_sweep():
         print(("  PASS  " if held else "  FAIL  ")
               + f"pandapower's own flag at {lf}: {flagged} of {len(net.line)} outages 'cause overloading'"
               f"  [ours: {poly_contingency(lf)[0]['criticalCount']} critical]")
-    for lf in (0.5, 0.7, 1.0, 1.2, 2.0):
+    for lf in METRICS_LOAD_FACTORS:
         poly, _ = poly_metrics(lf)
         nat, _ = native.metrics(CASE, lf)
         bad = diff("metrics", poly, nat, [])
@@ -427,7 +561,8 @@ def check_sweep():
         print(("  PASS  " if not bad else "  FAIL  ") + f"metrics at {lf}, every field"
               + (f" ({len(bad)} mismatches, first {bad[0]})" if bad else ""))
     failures += check_vectors()
-    for lf in PROTECTION_LOAD_FACTORS:
+    resting = []
+    for lf in PROTECTION_SWEEP_LOAD_FACTORS:
         bad_from, moved = [], []
         for line in range(41):
             request = {"forcedOut": [line], "loadFactor": lf}
@@ -437,20 +572,73 @@ def check_sweep():
                 bad_from.append(line)
             if eventful(poly):
                 moved.append(line)
+            resting += [f"line {line} out at {lf}: {w}" for w in settled_above_pickup(poly)]
         failures += bool(bad_from)
         print(("  PASS  " if not bad_from else "  FAIL  ")
               + f"protection with each of 41 branches out at {lf}, every field"
-              + f"  [a relay trips or a load is shed with {moved or 'none'} out]"
+              + f"  [a relay trips or a load is shed with {_few(moved)} out]"
               + (f" (differs with {bad_from} out)" if bad_from else ""))
     for label, request in PROTECTION_VARIATIONS:
         poly, _ = poly_protection(request)
         nat, _ = native_protection(request)
         bad = diff("protection", _strip(poly, {"machines"}), nat, [])
+        resting += [f"{label}: {w}" for w in settled_above_pickup(poly)]
         failures += bool(bad)
         print(("  PASS  " if not bad else "  FAIL  ") + f"protection, {label}, every field"
               + f"  [{outline(poly)}]"
               + (f" ({len(bad)} mismatches, first {bad[0]})" if bad else ""))
+    print(("  PASS  " if not resting else "  FAIL  ")
+          + "no run that says it settled has a relay resting past its pick-up"
+          + f" ({len(PROTECTION_SWEEP_LOAD_FACTORS) * 41 + len(PROTECTION_VARIATIONS)} runs)"
+          + (f": {resting[:3]}" if resting else ""))
+    failures += bool(resting)
+    for label, request, words in REFUSALS:
+        why = refused(request)
+        ok = why is not None and all(w in why for w in words)
+        failures += not ok
+        print(("  PASS  " if ok else "  FAIL  ") + f"refused: {label}" + f"  [{why}]")
+    failures += check_transformer_case()
     return 1 if failures else 0
+
+
+def check_transformer_case():
+    """N-1, metrics and protection on a case with transformers, every field."""
+    failures = 0
+    described = ENTRY.describe(TRANSFORMER_CASE)()
+    for lf in (0.7, 1.0):
+        poly = json.loads(ENTRY.encodeContingency(ENTRY.contingency(described)(lf)()))
+        nat, _ = native.contingency(TRANSFORMER_CASE, lf)
+        bad = diff("contingency", poly, nat, [])
+        transformers = [b for b in poly["branches"] if b["branch"] >= native.TRAFO_ID_OFFSET]
+        outages = [o for o in poly["outages"] if o["kind"] == "transformer"]
+        ok = not bad and transformers and len(outages) == len(transformers)
+        failures += not ok
+        print(("  PASS  " if ok else "  FAIL  ")
+              + f"{TRANSFORMER_CASE} N-1 at {lf}: {len(poly['outages'])} outages, {len(outages)} of them transformers,"
+                f" every field" + (f" ({len(bad)} mismatches, first {bad[0]})" if bad else ""))
+    poly = json.loads(ENTRY.encodeMetrics(ENTRY.metrics(described)(0.7)()))
+    nat, _ = native.metrics(TRANSFORMER_CASE, 0.7)
+    bad = diff("metrics", poly, nat, [])
+    failures += bool(bad)
+    print(("  PASS  " if not bad else "  FAIL  ") + f"{TRANSFORMER_CASE} metrics at 0.7, every field"
+          + (f" ({len(bad)} mismatches, first {bad[0]})" if bad else ""))
+    for out in ([1000], [1001], [3, 1005]):
+        request = {"forcedOut": out, "loadFactor": 1.0}
+        poly = json.loads(ENTRY.encodeProtection(ENTRY.protection(MACHINES)(described)(json.dumps(request))()))
+        nat, _ = protection.protect(NATIVE_MACHINES, TRANSFORMER_CASE, 1.0, out)
+        bad = diff("protection", _strip(poly, {"machines"}), nat, [])
+        relays = sum(1 for d in poly["devices"] if d["attachment"].get("branch", 0) >= native.TRAFO_ID_OFFSET)
+        failures += bool(bad)
+        print(("  PASS  " if not bad else "  FAIL  ")
+              + f"{TRANSFORMER_CASE} protection, branches {out} out at 1.0, {relays} relays on transformers, every field"
+              + f"  [{outline(poly)}]" + (f" ({len(bad)} mismatches, first {bad[0]})" if bad else ""))
+    return failures
+
+
+def _few(items):
+    if not items:
+        return "none"
+    return str(items) if len(items) <= 12 else f"{len(items)} branches"
 
 
 # ---------------------------------------------------------------------- main

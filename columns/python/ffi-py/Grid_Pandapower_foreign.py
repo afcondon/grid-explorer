@@ -344,7 +344,8 @@ def sweepImpl(sweep):
     row per outage. The rows come through its `contingency_evaluation_function`
     parameter, the library's hook for replacing `runpp`: ours calls `runpp`
     and copies out the three quantities the verdict reads. It is called once
-    per outage and once more, last, for the intact network.
+    per outage and once more, last, for the intact network. The rows are the
+    whole answer; the summary is dropped.
     """
     with _SOLVE_LOCK:
         return _sweep(sweep)
@@ -383,8 +384,12 @@ def _sweep(sweep):
     if trafos:
         cases["trafo"] = {"index": trafos}
 
-    summary = run_contingency(net, cases, write_to_net=False,
-                              contingency_evaluation_function=evaluate)
+    # Its summary is not read: the worst case per branch is a fold over the
+    # rows in PureScript (`Grid.Contingency`), because the summary's cause is
+    # wrong whenever the outage folded in second gives a branch its maximum
+    # (upstream/pandapower-run-contingency-cause.md).
+    run_contingency(net, cases, write_to_net=False,
+                    contingency_evaluation_function=evaluate)
 
     t = time.perf_counter()
     if () not in rows:
@@ -396,8 +401,6 @@ def _sweep(sweep):
              "row": rows.get(((o["kind"], int(o["index"])),), _row(net, False))}
             for o in outages
         ],
-        "lineExtremes": _extremes(summary.get("line"), len(net.line)),
-        "transformerExtremes": _extremes(summary.get("trafo"), len(net.trafo)),
     }
     PERF["seam"] += time.perf_counter() - t
     return answer
@@ -413,26 +416,6 @@ def _row(net, converged):
         "lineLoadingPercent": _values(_col(net.res_line, "loading_percent")),
         "transformerLoadingPercent": _values(_col(net.res_trafo, "loading_percent")),
     }
-
-
-_KIND = {"line": "line", "trafo": "transformer"}
-
-
-def _extremes(summary, n):
-    """`run_contingency`'s per-element summary, element by element in table
-    order: the maximum loading under any outage, and the outage that gave it.
-    pandapower leaves `cause_index` uninitialised where no outage gave the
-    element a loading; the maximum is NaN there, and the PureScript side
-    reads the cause only where there is a maximum."""
-    if summary is None:
-        return [{"maxLoadingPercent": None, "cause": None} for _ in range(n)]
-    out = []
-    for mx, element, index in zip(summary["max_loading_percent"],
-                                  summary["cause_element"], summary["cause_index"]):
-        cause = ({"kind": _KIND[element], "index": _index(index)}
-                 if element in _KIND else None)
-        out.append({"maxLoadingPercent": _value(mx), "cause": cause})
-    return out
 
 
 # One solve at a time.

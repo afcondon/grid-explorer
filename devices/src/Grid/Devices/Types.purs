@@ -18,6 +18,7 @@ module Grid.Devices.Types
   , Network
   , Attachment(..)
   , DeviceDecl
+  , ConfigOrder
   , Topology
   , BranchResult
   , BusResult
@@ -29,6 +30,7 @@ module Grid.Devices.Types
   , defaultLimits
   , Cause(..)
   , Entry(..)
+  , PendingAlarm
   , entryTime
   , BranchFrame
   , BusFrame
@@ -42,6 +44,7 @@ module Grid.Devices.Types
 
 import Prelude
 
+import Data.Maybe (Maybe)
 import Data.Newtype (class Newtype)
 import Data.Tuple (Tuple)
 import Glassbox.Spec (CommandId, ConfigId, EventId, RefusalId, Spec, StateId, Value)
@@ -137,6 +140,20 @@ type DeviceDecl =
   , settings :: Array (Tuple ConfigId Value)
   }
 
+-- | Two of a machine's configs that must stay in order, for every device
+-- | that runs it: `smaller` below `larger`, after the device's settings are
+-- | applied over the artifact's defaults. A relay with hysteresis needs one
+-- | (it picks up at one threshold and drops out at another, and the two must
+-- | not cross), and Glassbox's format has no way to say so in the artifact.
+-- | So whoever lays the devices out says it here, as data, and `prepare`
+-- | refuses a layout that breaks it; this package still knows nothing of
+-- | what the configs mean.
+type ConfigOrder =
+  { machine :: String
+  , smaller :: ConfigId
+  , larger :: ConfigId
+  }
+
 -- =============================================================================
 -- The solver interface
 -- =============================================================================
@@ -210,6 +227,11 @@ derive instance eqCause :: Eq Cause
 -- | that "tripped" means tripped; a page that wants a label asks the spec
 -- | (`Glassbox.Spec.labelOfState`).
 -- |
+-- | A `DeviceMoved` carries the alarm the move set (`alarm`, absent when the
+-- | new state has no deadline): when it falls due and what it fires. It is
+-- | the simulation's own figure, so a reader never recomputes a deadline.
+-- | Moving again replaces it; it ends when it fires.
+-- |
 -- | `PowerFlowSolved` marks the point in the list where a power flow was run; its
 -- | `frame` indexes `Timeline.frames`. The network state after entry k is the
 -- | frame of the last `PowerFlowSolved` at or before k.
@@ -221,6 +243,7 @@ data Entry
       , event :: EventId
       , to :: StateId
       , commands :: Array CommandId
+      , alarm :: Maybe PendingAlarm
       }
   | DeviceRefused
       { time :: Milliseconds
@@ -235,6 +258,9 @@ data Entry
   | BusesDeenergised { time :: Milliseconds, buses :: Array BusId, megawatts :: Number }
   | BusesReenergised { time :: Milliseconds, buses :: Array BusId, megawatts :: Number }
   | PowerFlowSolved { time :: Milliseconds, frame :: Int }
+
+-- | A deadline that is running: when it falls due, and the event it fires.
+type PendingAlarm = { due :: Milliseconds, fires :: EventId }
 
 entryTime :: Entry -> Milliseconds
 entryTime = case _ of
@@ -322,6 +348,7 @@ data Problem
   | EventsNotSent DeviceId (Array String)
   | ClockNotKept DeviceId String
   | UnknownSetting DeviceId ConfigId
+  | ConfigOutOfOrder DeviceId { smaller :: ConfigId, smallerValue :: Value, larger :: ConfigId, largerValue :: Value }
   | NoSlackBus
   | ForcedOutUnknown BranchId
 

@@ -13,6 +13,7 @@ module Grid.Devices.Codec
   , millisecondsCodec
   , causeCodec
   , attachmentCodec
+  , pendingAlarmCodec
   , entryCodec
   , frameCodec
   , terminationCodec
@@ -35,7 +36,7 @@ import Data.Either (Either(..), note)
 import Data.Maybe (Maybe(..))
 import Foreign.Object as Object
 import Glassbox.Spec (CommandId(..), EventId(..), RefusalId(..), StateId(..))
-import Grid.Devices.Types (Attachment(..), BranchId(..), BusId(..), Cause(..), DeviceId(..), Entry(..), Disturbance, FinalState, Frame, Milliseconds(..), Termination(..), Timeline, Topology)
+import Grid.Devices.Types (Attachment(..), BranchId(..), BusId(..), Cause(..), DeviceId(..), Entry(..), Disturbance, PendingAlarm, FinalState, Frame, Milliseconds(..), Termination(..), Timeline, Topology)
 
 branchIdCodec :: CA.JsonCodec BranchId
 branchIdCodec = CA.prismaticCodec "BranchId" (Just <<< BranchId) (\(BranchId i) -> i) CA.int
@@ -105,6 +106,10 @@ attachmentCodec = Codec.codec' decode encode
     "bus" -> OnBus <<< _.bus <$> CA.decode busFields json
     other -> Left (CA.AtKey "type" (CA.UnexpectedValue (J.fromString other)))
 
+-- | `{"due": 9000, "fires": "trip-delay-elapsed"}`.
+pendingAlarmCodec :: CA.JsonCodec PendingAlarm
+pendingAlarmCodec = CAR.object "PendingAlarm" { due: millisecondsCodec, fires: eventIdCodec }
+
 entryCodec :: CA.JsonCodec Entry
 entryCodec = Codec.codec' decode encode
   where
@@ -115,6 +120,7 @@ entryCodec = Codec.codec' decode encode
     , event: eventIdCodec
     , to: stateIdCodec
     , commands: CA.array commandIdCodec
+    , alarm: CAR.optional pendingAlarmCodec
     }
   refused = CAR.object "DeviceRefused"
     { time: millisecondsCodec

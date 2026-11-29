@@ -23,7 +23,7 @@ import Data.Tuple (Tuple(..))
 import Glassbox.Lint (explain, lint)
 import Glassbox.Spec (CommandId(..), ConfigId(..), EventId(..), RefusalId(..), Spec, StateId(..), Value(..))
 import Grid.Devices.Codec (decodeTimeline, encodeTimeline)
-import Grid.Devices.Simulation (checkDisturbance, prepare, simulate)
+import Grid.Devices.Simulation (checkDisturbance, prepare, prepareWith, simulate)
 import Grid.Devices.Types (Attachment(..), BranchDecl, BranchId(..), BusId(..), Cause(..), DeviceDecl, DeviceId(..), Disturbance, Entry(..), Limits, Milliseconds(..), Network, Problem(..), Solver, Termination(..), Timeline, defaultLimits)
 import Test.Devices.ToySolver (Ratings, failingWhen, toySolver)
 
@@ -217,6 +217,7 @@ report machines =
   lintLines
     <> Array.concatMap (run machines) (scenarios machines)
     <> unknownForcedOut
+    <> configOrder
     <> orderIndependence
     <> wire
   where
@@ -238,6 +239,24 @@ report machines =
       case prepare net [] of
         Left _ -> [ line "disturbance.unknown-branch" "NOT RUN: refused" ]
         Right prepared -> [ line "disturbance.unknown-branch" (joinWith "; " (map renderProblem (checkDisturbance prepared { forcedOut: [ BranchId 2, BranchId 7 ] }))) ]
+
+  -- A relay whose drop-out is not below its pick-up can rest closed above
+  -- its pick-up. The order is the layout's to state (`prepareWith`); the
+  -- first layout keeps it, the second breaks it on one device and is
+  -- refused with both values.
+  configOrder =
+    let
+      net = starNetwork [ { bus: 1, demandMw: 100.0, sheddableMw: 0.0, branches: [ 1, 2 ] } ]
+      orders = [ { machine: machines.overcurrent.id, smaller: ConfigId "dropout-percent", larger: ConfigId "pickup-percent" } ]
+      kept = [ overcurrentOn machines 1 [ setting "pickup-percent" 90.0, setting "dropout-percent" 85.0 ], overcurrentOn machines 2 [] ]
+      broken = [ overcurrentOn machines 1 [ setting "pickup-percent" 90.0 ], overcurrentOn machines 2 [] ]
+      said = case _ of
+        Left problems -> "refused: " <> joinWith "; " (map renderProblem problems)
+        Right _ -> "accepted"
+    in
+      [ line "config-order.kept" (said (prepareWith orders net kept))
+      , line "config-order.broken" (said (prepareWith orders net broken))
+      ]
 
   orderIndependence =
     case timelineOf machines "cascade-contained", timelineOf machines "cascade-contained-reversed" of
@@ -312,6 +331,7 @@ renderEntry = case _ of
   DeviceMoved r ->
     at r.time <> unDevice r.device <> " " <> unState r.from <> " --" <> unEvent r.event <> "--> " <> unState r.to
       <> (if Array.null r.commands then "" else " [" <> joinWith ", " (map unCommand r.commands) <> "]")
+      <> maybe "" (\a -> " (alarm " <> unEvent a.fires <> " at " <> renderTime a.due <> ")") r.alarm
   DeviceRefused r ->
     at r.time <> unDevice r.device <> " " <> unState r.from <> " --" <> unEvent r.event <> "--> refused " <> unRefusal r.refusal
   BranchOpened r -> at r.time <> "branch " <> unBranch r.branch <> " opened " <> renderCause r.cause
@@ -347,8 +367,18 @@ renderProblem = case _ of
   EventsNotSent d es -> unDevice d <> ": events nothing sends: " <> joinWith ", " es
   ClockNotKept d why -> unDevice d <> ": " <> why
   UnknownSetting d (ConfigId k) -> unDevice d <> ": the machine has no config " <> k
+  ConfigOutOfOrder d o -> unDevice d <> ": " <> unConfig o.smaller <> " " <> renderValue o.smallerValue <> " is not below " <> unConfig o.larger <> " " <> renderValue o.largerValue
   NoSlackBus -> "the network has no slack bus"
   ForcedOutUnknown b -> "no branch " <> unBranch b <> " to take out"
+
+unConfig :: ConfigId -> String
+unConfig (ConfigId c) = c
+
+renderValue :: Value -> String
+renderValue = case _ of
+  VNumber n -> show n
+  VBoolean b -> show b
+  VString t -> show t
 
 unDevice :: DeviceId -> String
 unDevice (DeviceId d) = d

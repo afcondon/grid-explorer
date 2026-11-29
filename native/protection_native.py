@@ -456,8 +456,11 @@ def simulate(buses, branches, decls, machines, solve, forced_out, limits=LIMITS)
         d.state = current
         _arm(sim["now"], world, d)  # arm before carrying out, under the world the step saw
         actions = _carry_out(commands, d)
-        return [{"type": "device-moved", "time": sim["now"], "device": d.id, "from": before,
-                 "event": event, "to": current, "commands": commands}], actions
+        moved = {"type": "device-moved", "time": sim["now"], "device": d.id, "from": before,
+                 "event": event, "to": current, "commands": commands}
+        if d.alarm is not None:
+            moved["alarm"] = {"due": d.alarm[0], "fires": d.alarm[1]}
+        return [moved], actions
 
     def wave(choose):
         entries, actions = [], []

@@ -13,9 +13,17 @@
 -- | request's settings.
 module Grid.Protection
   ( Machines
-  , overcurrentMachine
-  , underVoltageMachine
+  , machineFile
   , machinesFrom
+  , configOrders
+  , SettingKind(..)
+  , SettingRule
+  , settingRules
+  , ruleFor
+  , maximumDurationMs
+  , maximumCount
+  , maximumPercent
+  , orderProblems
   , ProtectionParameters
   , DeviceSlot
   , deviceSlots
@@ -25,6 +33,8 @@ module Grid.Protection
   , protect
   , ready
   , describeProblem
+  , showNumber
+  , withinBounds
   ) where
 
 import Prelude
@@ -33,15 +43,19 @@ import Control.Monad.Rec.Class (class MonadRec)
 import Data.Array as Array
 import Data.Either (Either(..))
 import Data.Foldable (foldl)
+import Data.Int (toNumber)
+import Data.Int as Int
 import Data.Map as Map
+import Data.Maybe (Maybe(..), maybe)
 import Data.Newtype (unwrap)
+import Data.Number (abs, isFinite)
 import Data.String (joinWith)
 import Data.Tuple (Tuple(..))
 import Glassbox.Codec.JSON (parseSpec)
-import Glassbox.Spec (ConfigId, Spec, Value)
-import Grid.Api (DeviceLayout, ProtectionReport, Setting, SettingScope(..))
-import Grid.Devices.Simulation (checkDisturbance, prepare, simulate)
-import Grid.Devices.Types (Attachment(..), DeviceDecl, DeviceId(..), Limits, Network, Problem(..), SolveResult(..), defaultLimits)
+import Glassbox.Spec (ConfigId(..), Spec, Value(..))
+import Grid.Api (DeviceLayout, MachineId, ProtectionReport, Setting, SettingScope(..), machineIdOf, overcurrentRelay, underVoltageShedding)
+import Grid.Devices.Simulation (checkDisturbance, configOrderProblems, prepareWith, simulate)
+import Grid.Devices.Types (Attachment(..), ConfigOrder, DeviceDecl, DeviceId(..), Limits, Milliseconds(..), Network, Problem(..), SolveResult(..), defaultLimits)
 import Grid.Devices.Types as Devices
 import Grid.Dispatch (operatingPoint, withBranchesOut, withBusesShed)
 import Grid.Network (loadAtBuses)
@@ -51,28 +65,105 @@ import Grid.Types (BranchId, BranchKind(..), LoadFactor)
 -- | The two artifacts the layout uses, decoded.
 type Machines = { overcurrent :: Spec, underVoltage :: Spec }
 
--- | The artifacts' `id`s. The API reads `<id>.json` from the machines
--- | directory.
-overcurrentMachine :: String
-overcurrentMachine = "overcurrent-relay"
-
-underVoltageMachine :: String
-underVoltageMachine = "under-voltage-shedding"
+-- | The file a machine is read from: `<id>.json` in the machines directory.
+machineFile :: MachineId -> String
+machineFile id = unwrap id <> ".json"
 
 -- | Decode the two artifacts from their text, and check each is the machine
 -- | it is filed as. A failure here stops the server: a relay that does not
 -- | decode is not a relay with default behaviour.
 machinesFrom :: { overcurrent :: String, underVoltage :: String } -> Either String Machines
 machinesFrom texts = do
-  overcurrent <- decoded overcurrentMachine texts.overcurrent
-  underVoltage <- decoded underVoltageMachine texts.underVoltage
+  overcurrent <- decoded overcurrentRelay texts.overcurrent
+  underVoltage <- decoded underVoltageShedding texts.underVoltage
   pure { overcurrent, underVoltage }
   where
   decoded expected text = case parseSpec text of
-    Left why -> Left (expected <> ".json does not decode: " <> why)
+    Left why -> Left (machineFile expected <> " does not decode: " <> why)
     Right spec
-      | spec.id == expected -> Right spec
-      | otherwise -> Left (expected <> ".json holds the machine " <> show spec.id)
+      | machineIdOf spec == expected -> Right spec
+      | otherwise -> Left (machineFile expected <> " holds the machine " <> show spec.id)
+
+-- | The orders the two relays' configs must keep, which their artifacts
+-- | cannot state (Glassbox has no invariant between configs:
+-- | `upstream/glassbox-format-gaps.md`). Each relay has hysteresis: it picks
+-- | up at one threshold and drops out at another. If the two cross, a relay
+-- | can pick up on one solve, drop out on the next, and rest closed with its
+-- | loading past its pick-up in a run that says it settled
+-- | (`reviews/2026-11-30-opus-rework.md`, R1).
+-- |
+-- | - The overcurrent relay picks up at or above `pickup-percent` and drops
+-- |   out below `dropout-percent`: drop-out below pick-up.
+-- | - The under-voltage relay picks up below `pickup-percent` and drops out
+-- |   at or above `dropout-percent`: pick-up below drop-out.
+configOrders :: Array ConfigOrder
+configOrders =
+  [ { machine: unwrap overcurrentRelay, smaller: ConfigId "dropout-percent", larger: ConfigId "pickup-percent" }
+  , { machine: unwrap underVoltageShedding, smaller: ConfigId "pickup-percent", larger: ConfigId "dropout-percent" }
+  ]
+
+-- | What a config's number means, which fixes the range a request may set
+-- | it to. A closed set: every config of both machines has a rule
+-- | (`settingRules`), and `ready` refuses to start if one does not.
+data SettingKind
+  = Duration -- milliseconds, from 0 to `maximumDurationMs`
+  | Count -- a whole number, from 0 to `maximumCount`
+  | Percent -- a threshold, from 0 to `maximumPercent`
+  | Switch -- true or false
+
+derive instance eqSettingKind :: Eq SettingKind
+
+type SettingRule = { machine :: MachineId, config :: ConfigId, kind :: SettingKind }
+
+settingRules :: Array SettingRule
+settingRules =
+  [ rule overcurrentRelay "pickup-percent" Percent
+  , rule overcurrentRelay "dropout-percent" Percent
+  , rule overcurrentRelay "trip-delay-ms" Duration
+  , rule overcurrentRelay "dead-time-ms" Duration
+  , rule overcurrentRelay "reclaim-ms" Duration
+  , rule overcurrentRelay "reclose-attempts" Count
+  , rule underVoltageShedding "pickup-percent" Percent
+  , rule underVoltageShedding "dropout-percent" Percent
+  , rule underVoltageShedding "shed-delay-ms" Duration
+  , rule underVoltageShedding "shed-on-dead-bus" Switch
+  ]
+  where
+  rule machine config kind = { machine, config: ConfigId config, kind }
+
+ruleFor :: MachineId -> ConfigId -> Maybe SettingRule
+ruleFor machine config = Array.find (\r -> r.machine == machine && r.config == config) settingRules
+
+-- | The bounds, chosen so that no sum the simulation computes in `Int` can
+-- | reach 2^31, where JavaScript's `Int` wraps and Python's does not
+-- | (`upstream/pythia-int32-wrap-case.md`). The arithmetic:
+-- |
+-- | - An alarm falls due at `now + round (after × 1 ms)`
+-- |   (`Grid.Devices.Simulation.arm`). Simulated time only moves to a due
+-- |   time at or before the horizon, so `now` ≤ 600 000 ms (ten minutes,
+-- |   `apiLimits.horizon`), and `after` ≤ `maximumDurationMs`, an hour. So a
+-- |   due time is at most 600 000 + 3 600 000 = 4 200 000 ms.
+-- | - The reclose count and the frame index each grow by at most one a step,
+-- |   and a run has at most `apiLimits.maxSteps` = 200 steps.
+-- | - 2^31 − 1 = 2 147 483 647, five hundred times the largest of these.
+-- |   The horizon could rise to 2 147 483 647 − 3 600 000 = 2 143 883 647 ms
+-- |   before a due time could wrap; `ready` checks that it has not.
+maximumDurationMs :: Number
+maximumDurationMs = 3600000.0
+
+-- | Ten reclose attempts: more than any scheme uses (one to three is
+-- | usual), and enough to show a relay that never gives up.
+maximumCount :: Number
+maximumCount = 10.0
+
+-- | A threshold in percent of rating or of nominal voltage.
+maximumPercent :: Number
+maximumPercent = 1000.0
+
+-- | Devices whose settings break `configOrders`, with the run's settings
+-- | applied over the defaults, as the simulation will configure them.
+orderProblems :: Machines -> CaseData -> ProtectionParameters -> Array Problem
+orderProblems machines caseData parameters = configOrderProblems configOrders (declsFor machines caseData parameters)
 
 -- | A request, checked (`Grid.Request.protectionRequestIn`): the branches
 -- | taken out at time zero, each once, all of them branches of the case.
@@ -166,7 +257,7 @@ settingsFor :: Array Setting -> DeviceSlot -> Array (Tuple ConfigId Value)
 settingsFor settings slot =
   Map.toUnfoldable (foldl (\m s -> Map.insert s.config s.value m) Map.empty (machineWide <> ownOnly))
   where
-  machineWide = Array.filter (\s -> s.scope == EveryDeviceOf slot.machine.id) settings
+  machineWide = Array.filter (\s -> s.scope == EveryDeviceOf (machineIdOf slot.machine)) settings
   ownOnly = Array.filter (\s -> s.scope == OneDevice slot.id) settings
 
 -- | Run the protection simulation for a checked request. `Left` means the
@@ -181,7 +272,7 @@ protect
   -> ProtectionParameters
   -> m (Either (Array Problem) ProtectionReport)
 protect solver machines caseData parameters =
-  case prepare network decls of
+  case prepareWith configOrders network decls of
     Left problems -> pure (Left problems)
     Right prepared -> case checkDisturbance prepared disturbance of
       [] -> do
@@ -200,31 +291,52 @@ protect solver machines caseData parameters =
   base = operatingPoint caseData parameters.loadFactor
   network = protectionNetwork caseData base
   disturbance = { forcedOut: parameters.forcedOut }
-  placed = map (\slot -> Tuple slot (settingsFor parameters.settings slot)) (deviceSlots machines caseData parameters.underVoltage)
-
-  decls :: Array DeviceDecl
-  decls = map (\(Tuple slot settings) -> { id: slot.id, machine: slot.machine, attachment: slot.attachment, settings }) placed
+  placed = placedFor machines caseData parameters
+  decls = declsFor machines caseData parameters
 
   layouts :: Array DeviceLayout
   layouts = map
     ( \(Tuple slot settings) ->
         { id: slot.id
-        , machine: slot.machine.id
+        , machine: machineIdOf slot.machine
         , attachment: slot.attachment
         , settings: map (\(Tuple config value) -> { config, value }) settings
         }
     )
     placed
 
+-- | Each device with its settings, in layout order.
+placedFor :: Machines -> CaseData -> ProtectionParameters -> Array (Tuple DeviceSlot (Array (Tuple ConfigId Value)))
+placedFor machines caseData parameters =
+  map (\slot -> Tuple slot (settingsFor parameters.settings slot)) (deviceSlots machines caseData parameters.underVoltage)
+
+declsFor :: Machines -> CaseData -> ProtectionParameters -> Array DeviceDecl
+declsFor machines caseData parameters =
+  map (\(Tuple slot settings) -> { id: slot.id, machine: slot.machine, attachment: slot.attachment, settings })
+    (placedFor machines caseData parameters)
+
 -- | The default layout on the case, checked once at start-up: every device
--- | where it should be, every machine runnable by this host. The server does
--- | not start on `Left`.
+-- | where it should be, every machine runnable by this host, every config
+-- | of both machines covered by a rule and its default inside that rule's
+-- | bounds, the defaults in the orders `configOrders` asks for, and the
+-- | horizon low enough that no due time can wrap. The server does not start
+-- | on `Left`.
 ready :: Machines -> CaseData -> LoadFactor -> Either String Unit
-ready machines caseData loadFactor =
-  case prepare (protectionNetwork caseData (operatingPoint caseData loadFactor)) decls of
+ready machines caseData loadFactor = do
+  unless (Array.null uncovered) (Left ("configs with no rule in Grid.Protection.settingRules: " <> joinWith ", " uncovered))
+  unless (Array.null outOfBounds) (Left ("defaults outside their rule's bounds: " <> joinWith ", " outOfBounds))
+  unless (horizonMs + maximumDurationMs < 2147483647.0) (Left "the horizon plus the longest delay would not fit in a 32-bit Int")
+  case prepareWith configOrders (protectionNetwork caseData (operatingPoint caseData loadFactor)) decls of
     Left problems -> Left (joinWith "; " (map describeProblem problems))
     Right _ -> Right unit
   where
+  Milliseconds horizonInt = apiLimits.horizon
+  horizonMs = toNumber horizonInt
+  configs = Array.concatMap (\spec -> map (\c -> { machine: machineIdOf spec, config: c }) spec.config) [ machines.overcurrent, machines.underVoltage ]
+  named c = unwrap c.machine <> " " <> unwrapConfig c.config.id
+  uncovered = map named (Array.filter (\c -> ruleFor c.machine c.config.id == Nothing) configs)
+  outOfBounds = map named (Array.filter (\c -> maybe false (\r -> not (withinBounds r.kind c.config.default)) (ruleFor c.machine c.config.id)) configs)
+  unwrapConfig (ConfigId c) = c
   decls = map (\slot -> { id: slot.id, machine: slot.machine, attachment: slot.attachment, settings: [] })
     (deviceSlots machines caseData true)
 
@@ -239,5 +351,26 @@ describeProblem = case _ of
   EventsNotSent device names -> unwrap device <> "'s machine waits for events nothing sends: " <> joinWith ", " names
   ClockNotKept device why -> unwrap device <> "'s machine keeps a clock the host does not: " <> why
   UnknownSetting device config -> unwrap device <> " has no setting " <> show config
+  ConfigOutOfOrder device o -> unwrap device <> ": " <> configText o.smaller <> " " <> valueText o.smallerValue
+    <> " is not below " <> configText o.larger <> " " <> valueText o.largerValue
   NoSlackBus -> "the network has no slack bus"
   ForcedOutUnknown branch -> "no such branch: " <> show (unwrap branch)
+  where
+  configText (ConfigId c) = c
+  valueText = case _ of
+    VNumber n -> showNumber n
+    VBoolean b -> show b
+    VString t -> show t
+
+-- | A setting's number as a person would write it: 90, not 90.0.
+showNumber :: Number -> String
+showNumber n = if abs n < 2147483647.0 && toNumber (Int.round n) == n then show (Int.round n) else show n
+
+-- | Whether a value lies inside its kind's bounds. A number must be finite.
+withinBounds :: SettingKind -> Value -> Boolean
+withinBounds kind value = case kind, value of
+  Duration, VNumber n -> isFinite n && n >= 0.0 && n <= maximumDurationMs
+  Count, VNumber n -> isFinite n && n >= 0.0 && n <= maximumCount && toNumber (Int.round n) == n
+  Percent, VNumber n -> isFinite n && n >= 0.0 && n <= maximumPercent
+  Switch, VBoolean _ -> true
+  _, _ -> false

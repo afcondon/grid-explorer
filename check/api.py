@@ -144,6 +144,16 @@ try:
          {"forcedOut": [9], "underVoltage": False,
           "settings": [{"device": "uv-7", "config": "shed-delay-ms", "value": 500}]}, None),
         ("an empty body", "/api/protection", None, b""),
+        ("a body over 64 KB", "/api/protection", None, json.dumps({"forcedOut": [0] * 40000}).encode()),
+        ("a setting given twice", "/api/protection",
+         {"forcedOut": [9], "settings": [{"machine": "overcurrent-relay", "config": "trip-delay-ms", "value": 1000},
+                                         {"machine": "overcurrent-relay", "config": "trip-delay-ms", "value": 3000}]}, None),
+        ("a delay over an hour", "/api/protection",
+         {"forcedOut": [9], "settings": [{"machine": "overcurrent-relay", "config": "dead-time-ms", "value": 2147483000}]}, None),
+        ("eleven reclose attempts", "/api/protection",
+         {"forcedOut": [9], "settings": [{"machine": "overcurrent-relay", "config": "reclose-attempts", "value": 11}]}, None),
+        ("a fraction of a reclose attempt", "/api/protection",
+         {"forcedOut": [9], "settings": [{"machine": "overcurrent-relay", "config": "reclose-attempts", "value": 0.5}]}, None),
         ("the retired /api/simulate", "/api/simulate", {"initialFailures": [9]}, None),
         ("no such route", "/api/nothing", None, None),
     ]
@@ -152,6 +162,31 @@ try:
         ok = (400 <= status < 500 and parsed is not None and parsed.get("success") is False
               and isinstance(parsed.get("error"), str) and parsed["error"] != "")
         check(f"refused: {name}", ok, f"{status} {text[:70]!r}")
+
+    # 2a. settings whose pick-up and drop-out cross (review of 30 November,
+    # R1): refused with both values named, whichever way they are reached.
+    crossing = [
+        ("an overcurrent pick-up of 90 % under the default drop-out of 95 %",
+         [{"machine": "overcurrent-relay", "config": "pickup-percent", "value": 90}], ("pickup-percent 90", "dropout-percent 95")),
+        ("an overcurrent drop-out of 200 % over the default pick-up of 100 %",
+         [{"machine": "overcurrent-relay", "config": "dropout-percent", "value": 200}], ("pickup-percent 100", "dropout-percent 200")),
+        ("a pick-up of 0 % on one relay only",
+         [{"device": "oc-33", "config": "pickup-percent", "value": 0}], ("oc-33", "pickup-percent 0", "dropout-percent 95")),
+        ("an under-voltage pick-up of 96 % over its drop-out of 95 %",
+         [{"machine": "under-voltage-shedding", "config": "pickup-percent", "value": 96}], ("pickup-percent 96", "dropout-percent 95")),
+    ]
+    for name, settings, words in crossing:
+        status, parsed, text = call("/api/protection", {"forcedOut": [9], "loadFactor": 0.7, "settings": settings})
+        why = parsed.get("error", "") if parsed else ""
+        check(f"refused: {name}, naming both values", status == 400 and parsed is not None
+              and parsed.get("success") is False and all(w in why for w in words), f"{status} {why[:110]!r}")
+    status, parsed, _ = call("/api/protection", {"forcedOut": [0], "loadFactor": 0.7, "settings": [
+        {"machine": "overcurrent-relay", "config": "pickup-percent", "value": 70},
+        {"machine": "overcurrent-relay", "config": "dropout-percent", "value": 65}]})
+    check("pick-up and drop-out moved together, in order, run (70 % and 65 %)", status == 200 and parsed["success"], str(status))
+    status, parsed, _ = call("/")
+    check("GET / answers in the envelope", status == 200 and parsed is not None and parsed.get("success") is True
+          and isinstance(parsed.get("data"), str) and parsed.get("error") == "", str(parsed)[:80])
 
     # 3. duplicates
     _, once, once_text = call("/api/protection", {"forcedOut": [9], "loadFactor": 0.7})
@@ -340,9 +375,10 @@ try:
     unshed = run({"forcedOut": [9], "loadFactor": 0.7, "underVoltage": False})["timeline"]
     # THE HEADLINE, which the page opens on and check/page.mjs asserts too.
     check("HEADLINE, line 9 out at 0.7 with shedding off: line 39 trips at 2.0 s (bus 7 and its 21.00 MW lost),"
-          " recloses at 7.0 s onto the same overload, trips at 9.0 s and locks out",
+          " recloses at 7.0 s onto the same overload, trips at 9.0 s and locks out; line 9 is taken out, not locked out",
           relay_trips(unshed) == [(2000, 39), (9000, 39)] and recloses(unshed) == [(7000, 39)]
-          and state(unshed, "oc-39") == "locked-out" and unshed["final"]["deenergisedBuses"] == [7]
+          and state(unshed, "oc-39") == "locked-out" and state(unshed, "oc-9") == "taken-out"
+          and unshed["final"]["deenergisedBuses"] == [7]
           and near(last(unshed)["lostMw"], 21.0) and unshed["termination"] == {"type": "settled"}
           and unshed["final"]["time"] == 9000,
           f"{relay_trips(unshed)} {recloses(unshed)} {state(unshed, 'oc-39')}")
@@ -379,7 +415,7 @@ try:
                                    (11000, 29), (13000, 31)]
           and len(recloses(cascade)) == 6
           and sorted(d["device"] for d in cascade["final"]["devices"] if d["state"] == "locked-out")
-          == ["oc-27", "oc-29", "oc-31"]
+          == ["oc-29", "oc-31"] and state(cascade, "oc-27") == "taken-out"
           and sheds(cascade) == [(3000, 7, 30.0), (3000, 20, 17.5)]
           and cascade["final"]["deenergisedBuses"] == [22] and near(last(cascade)["lostMw"], 3.2)
           and cascade["termination"] == {"type": "settled"} and cascade["final"]["time"] == 33000
@@ -388,6 +424,14 @@ try:
     no_reclose = run({"forcedOut": [27], "loadFactor": 1.0,
                       "settings": [{"machine": "overcurrent-relay", "config": "reclose-attempts", "value": 0}]})
     nr = no_reclose["timeline"]
+    alarms = {e["device"]: e.get("alarm") for e in unshed["entries"]
+              if e["type"] == "device-moved" and e["device"] == "oc-39" and e["to"] == "picked-up"}
+    check("a relay's move carries the alarm it set: oc-39 picked up at 7.0 s is due to trip at 9.0 s",
+          [e.get("alarm") for e in unshed["entries"] if e["type"] == "device-moved" and e["device"] == "oc-39"
+           and e["to"] == "picked-up"] == [{"due": 2000, "fires": "trip-delay-elapsed"},
+                                            {"due": 9000, "fires": "trip-delay-elapsed"}]
+          and all("alarm" not in e for e in unshed["entries"] if e["type"] == "device-moved" and e["to"] == "locked-out"),
+          str(alarms))
     check("the same with reclose-attempts 0: no recloses, every tripped relay locks out, 15.40 MW lost",
           recloses(nr) == [] and all(state(nr, f"oc-{b}") == "locked-out" for _, b in relay_trips(nr))
           and near(last(nr)["lostMw"], 15.4)

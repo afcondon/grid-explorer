@@ -35,16 +35,20 @@ def _send(answer):
     return Response(answer.text, status=answer.status, mimetype="application/json")
 
 
-def createApp(name):
+def createAppImpl(name, max_body_bytes):
     def effect():
         app = Flask(name)
+        # Werkzeug refuses a longer body with a 413 when it is read.
+        app.config["MAX_CONTENT_LENGTH"] = int(max_body_bytes)
 
         # Failures Flask answers itself. These are the binding's own words,
         # not an answer of the API's, so they are written here.
         @app.errorhandler(Exception)
         def failed(err):
             if isinstance(err, HTTPException):
-                return Response(json.dumps({"success": False, "error": err.description}),
+                why = (f"the request body is longer than {int(max_body_bytes)} bytes"
+                       if err.code == 413 else err.description)
+                return Response(json.dumps({"success": False, "error": why}),
                                 status=err.code, mimetype="application/json")
             traceback.print_exc()
             return Response(json.dumps({"success": False, "error": "the server failed to answer"}),

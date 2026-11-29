@@ -1,6 +1,6 @@
 -- | The seam, as an interface.
 -- |
--- | The analysis does not import a solver. It is handed one: a record of three
+-- | The analysis does not import a solver. It is handed one: a record of four
 -- | operations, which the Python column builds over pandapower
 -- | (`Grid.Pandapower`) and the JavaScript test builds over a recorded
 -- | transcript (`Grid.Transcript`). So this package has no foreign import and
@@ -39,7 +39,6 @@ module Grid.Solver
   , sweepSpecCodec
   , Flows
   , flowsCodec
-  , Extreme
   , SweepResult
   , sweepResultCodec
   , branchElements
@@ -289,35 +288,21 @@ flowsCodec = CAR.object "Flows"
   , transformerLoadingPercent: CA.array (CAC.maybe CA.number)
   }
 
--- | `run_contingency`'s own summary of one branch over the whole sweep: the
--- | highest loading it reached under any outage, and the outage that gave it.
-type Extreme =
-  { maxLoadingPercent :: Maybe Number
-  , cause :: Maybe BranchElement
-  }
-
 -- | The sweep's answer. `intact` is the network with nothing out; `outages`
--- | has one row per outage asked for, in the order asked; the extremes are
--- | pandapower's, one per line and one per transformer, in table order.
+-- | has one row per outage asked for, in the order asked. `run_contingency`'s
+-- | own per-branch summary does not cross: its cause is wrong in a case the
+-- | API can reach, and the worst case is a fold over these rows
+-- | (`Grid.Contingency`).
 type SweepResult =
   { intact :: Flows
   , outages :: Array { outage :: BranchElement, row :: Flows }
-  , lineExtremes :: Array Extreme
-  , transformerExtremes :: Array Extreme
   }
 
 sweepResultCodec :: CA.JsonCodec SweepResult
 sweepResultCodec = CAR.object "SweepResult"
   { intact: flowsCodec
   , outages: CA.array (CAR.object "SweptOutage" { outage: branchElementCodec, row: flowsCodec })
-  , lineExtremes: CA.array extremeCodec
-  , transformerExtremes: CA.array extremeCodec
   }
-  where
-  extremeCodec = CAR.object "Extreme"
-    { maxLoadingPercent: CAC.maybe CA.number
-    , cause: CAC.maybe branchElementCodec
-    }
 
 -- | Every branch of a case, lines then transformers, in table order.
 branchElements :: CaseData -> Array BranchElement

@@ -46,7 +46,8 @@ function forward(req, res) {
   );
   upstream.on('error', (err) => {
     res.writeHead(502, { 'content-type': 'application/json' });
-    res.end(JSON.stringify({ success: false, data: null, error: `API unreachable on 127.0.0.1:${API_PORT}: ${err.code ?? err.message}` }));
+    // The API's refusal shape (`Grid.Api.failureCodec`): no `data`, and no null.
+    res.end(JSON.stringify({ success: false, error: `API unreachable on 127.0.0.1:${API_PORT}: ${err.code ?? err.message}` }));
   });
   req.pipe(upstream);
 }

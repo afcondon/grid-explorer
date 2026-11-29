@@ -16,11 +16,11 @@ import Data.String (joinWith)
 import Effect (Effect)
 import Effect.Console (log)
 import Effect.Exception (throw)
-import Grid.Api (contingencyPath, contingencyReportCodec, envelopeCodec, failure, failureCodec, loadFactorParam, metricsPath, networkMetricsCodec, networkPath, ok, protectionPath, protectionReportCodec)
+import Grid.Api (contingencyPath, overcurrentRelay, underVoltageShedding, contingencyReportCodec, envelopeCodec, failure, failureCodec, loadFactorParam, metricsPath, networkMetricsCodec, networkPath, ok, protectionPath, protectionReportCodec)
 import Grid.Contingency (analyse)
 import Grid.Metrics (metrics)
 import Grid.Pandapower (solver)
-import Grid.Protection (describeProblem, machinesFrom, overcurrentMachine, protect, ready, underVoltageMachine)
+import Grid.Protection (describeProblem, machinesFrom, machineFile, protect, ready)
 import Grid.Request (loadFactorIn, protectionRequestIn)
 import Grid.Scenarios (demoCase, demoLoadFactor, network)
 import Grid.Severity (defaultLimits)
@@ -49,19 +49,19 @@ main = do
   -- relays that silently do nothing. Paths are relative to the repository
   -- root, where the server is started.
   machinesDirectory <- envString "GE_MACHINES_DIR" "devices/machines"
-  overcurrent <- readTextFile (machinesDirectory <> "/" <> overcurrentMachine <> ".json")
-  underVoltage <- readTextFile (machinesDirectory <> "/" <> underVoltageMachine <> ".json")
+  overcurrent <- readTextFile (machinesDirectory <> "/" <> machineFile overcurrentRelay)
+  underVoltage <- readTextFile (machinesDirectory <> "/" <> machineFile underVoltageShedding)
   machines <- case machinesFrom { overcurrent, underVoltage } of
     Left why -> throw why
     Right machines -> pure machines
   case ready machines caseData demoLoadFactor of
     Left why -> throw ("the protection layout cannot run: " <> why)
-    Right _ -> log ("  protection: " <> overcurrentMachine <> ", " <> underVoltageMachine <> " from " <> machinesDirectory)
+    Right _ -> log ("  protection: " <> unwrap overcurrentRelay <> ", " <> unwrap underVoltageShedding <> " from " <> machinesDirectory)
 
-  app <- createApp "GridExplorer"
+  app <- createApp "GridExplorer" maxBodyBytes
 
   get app "/" \_ ->
-    pure $ respond 200 $ stringify $ CA.encode CA.string
+    pure $ answer "IndexResponse" CA.string
       "Grid Explorer API: GET /api/network, /api/contingency, /api/metrics (?loadFactor=); POST /api/protection"
 
   get app networkPath \req -> atLoadFactor req \lf -> do
@@ -85,6 +85,13 @@ main = do
         Right report -> pure (answer "ProtectionResponse" protectionReportCodec report)
 
   serve app host port
+
+-- | The longest request body the API reads. A protection request that names
+-- | every branch of case30 and sets every config of both machines, on every
+-- | device, is about 10 KB; 64 KB leaves room and stops a megabyte of zeros
+-- | from holding one of the server's four threads for seconds.
+maxBodyBytes :: Int
+maxBodyBytes = 65536
 
 -- | 200, with the value in the envelope, printed by its codec.
 answer :: forall a. String -> CA.JsonCodec a -> a -> Response

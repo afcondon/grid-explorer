@@ -4,10 +4,15 @@
 -- | The loop is pandapower's. The sweep is described once (`SweepSpec`: an
 -- | operating point and the branches to take out) and handed to the solver,
 -- | which runs `pandapower.contingency.run_contingency` over it and hands
--- | back, in one crossing, what each outage left and the library's own
--- | worst case per branch. What is judged, and how, is here: the limits, what
--- | is charged to an outage and what was already there, what an islanded bus
--- | costs, and the order the outages are read in.
+-- | back, in one crossing, what each outage left. What is judged, and how,
+-- | is here: the limits, what is charged to an outage and what was already
+-- | there, what an islanded bus costs, the order the outages are read in,
+-- | and each branch's worst case and the outage that causes it.
+-- |
+-- | The worst case is a fold over the rows, not `run_contingency`'s own
+-- | summary. That summary names a branch's own outage as its worst case
+-- | when the outage that gives the maximum is the one folded in second
+-- | (pandapower 3.5.6; `upstream/pandapower-run-contingency-cause.md`).
 module Grid.Contingency
   ( analyse
   , report
@@ -16,7 +21,7 @@ module Grid.Contingency
 
 import Prelude
 
-import Data.Array (catMaybes, elem, filter, find, index, length, mapWithIndex, sortBy)
+import Data.Array (catMaybes, elem, filter, find, length, mapWithIndex, sortBy)
 import Data.Foldable (foldl, sum)
 import Data.Maybe (Maybe(..), isJust, isNothing, maybe)
 import Data.Newtype (unwrap)
@@ -25,7 +30,7 @@ import Grid.Api (BranchExposure, ContingencyReport, IntactCase, Limits, Overload
 import Grid.Dispatch (operatingPoint)
 import Grid.Network (loadAtBuses, resultAt)
 import Grid.Severity (chargedLoadingLevel, chargedVoltageLevel, loadingLevel, outageSeverity, voltageLevel)
-import Grid.Solver (BranchElement, CaseData, Extreme, Flows, Solver, SolveSpec, SweepResult, branchIdOf)
+import Grid.Solver (BranchElement, CaseData, Flows, Solver, SolveSpec, SweepResult, branchIdOf)
 import Grid.Types (BranchKind(..), BusId, LoadFactor, Severity(..), severityRank)
 
 -- | Branches worth opening: those in service in the case. An already-open
@@ -59,11 +64,6 @@ loadingIn row outage slot
   | otherwise = case slot.element.kind of
       Line -> resultAt row.lineLoadingPercent slot.position
       Transformer -> resultAt row.transformerLoadingPercent slot.position
-
-extremeOf :: SweepResult -> Slot -> Maybe Extreme
-extremeOf swept slot = case slot.element.kind of
-  Line -> index swept.lineExtremes slot.position
-  Transformer -> index swept.transformerExtremes slot.position
 
 report :: Limits -> CaseData -> LoadFactor -> SolveSpec -> SweepResult -> ContingencyReport
 report limits caseData loadFactor base swept =
@@ -182,18 +182,19 @@ report limits caseData loadFactor base swept =
 
   count which = length (filter (\v -> v.severity == which) verdicts)
 
+  -- A branch's highest loading over every outage that solved, and the
+  -- outage that gives it, the first in sweep order on a tie. Its own
+  -- outage is never a candidate: `loadingIn` gives a branch no loading in
+  -- the row where it is the one out.
   exposure :: Slot -> BranchExposure
   exposure slot =
     let
-      extreme = extremeOf swept slot
-      worst = join (_.maxLoadingPercent <$> extreme)
+      worst = heaviest (map (\o -> Tuple o.outage (loadingIn o.row (Just o.outage) slot)) swept.outages)
     in
       { branch: branchIdOf slot.element
       , intactLoadingPercent: intactLoading slot
-      , worstLoadingPercent: worst
-      -- A cause without a maximum is pandapower's uninitialised slot, not
-      -- an answer.
-      , worstOutage: if isJust worst then branchIdOf <$> join (_.cause <$> extreme) else Nothing
+      , worstLoadingPercent: _.value <$> worst
+      , worstOutage: (branchIdOf <<< _.key) <$> worst
       , outageSeverity: _.severity <$> find (\v -> v.outage == branchIdOf slot.element) verdicts
       }
 

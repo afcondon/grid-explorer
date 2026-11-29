@@ -17,12 +17,12 @@ import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..))
 import Foreign.Object as Object
 import Glassbox.Spec (ConfigId(..), Value(..))
-import Grid.Api (SettingScope(..), contingencyReportCodec, networkMetricsCodec, protectionReportCodec)
+import Grid.Api (SettingScope(..), contingencyReportCodec, networkMetricsCodec, overcurrentRelay, protectionReportCodec)
 import Grid.Contingency (analyse)
 import Grid.Dispatch (operatingPoint)
 import Grid.Metrics (metrics)
 import Grid.Network (networkState)
-import Grid.Protection (Machines, ProtectionParameters, describeProblem, overcurrentMachine, protect)
+import Grid.Protection (Machines, ProtectionParameters, describeProblem, maximumCount, maximumDurationMs, protect)
 import Grid.Severity (defaultLimits)
 import Grid.Solver (CaseData, Solver, branchElements, branchIdOf)
 import Grid.Types (BranchId(..), CaseName(..), LoadFactor(..), NetworkState, networkStateCodec)
@@ -54,7 +54,7 @@ answers machines solver = do
   caseData <- solver.describe demoCase
   networks <- traverse (network solver caseData) loadFactors
   metricsAt <- traverse (\lf -> metrics <$> network solver caseData lf) loadFactors
-  contingencies <- traverse (analyse solver defaultLimits caseData) loadFactors
+  contingencies <- traverse (analyse solver defaultLimits caseData) (loadFactors <> highLoadFactors)
   let
     seeds = map (\e -> [ branchIdOf e ]) (branchElements caseData)
     single lf forcedOut = { forcedOut, loadFactor: lf, underVoltage: true, settings: [] }
@@ -68,6 +68,9 @@ answers machines solver = do
     ]
   where
   loadFactors = map LoadFactor [ 0.5, 0.7, 0.9, 1.0, 1.2 ]
+  -- Up to the API's maximum (`Grid.Request.loadFactorRange`): where
+  -- pandapower's own summary named an outage as its own worst case.
+  highLoadFactors = map LoadFactor [ 0.1, 1.5, 2.0, 3.0 ]
   protectionLoadFactors = map LoadFactor [ 0.7, 0.9, 1.0 ]
   protectionJson = case _ of
     Left problems -> fromString ("refused: " <> show (map describeProblem problems))
@@ -75,7 +78,9 @@ answers machines solver = do
 
 -- | Protection runs beyond one branch out at the default settings: no
 -- | under-voltage relays, no reclose, a longer trip delay, the intact network,
--- | two branches at once.
+-- | two branches at once, and every relay at the bounds a request may set
+-- | (`Grid.Protection.maximumDurationMs`, `maximumCount`), where a due time
+-- | would have wrapped on JavaScript and not on Python before the bounds.
 protectionVariations :: Array ProtectionParameters
 protectionVariations =
   [ { forcedOut: [ BranchId 9 ], loadFactor: LoadFactor 0.7, underVoltage: false, settings: [] }
@@ -83,6 +88,14 @@ protectionVariations =
   , { forcedOut: [ BranchId 9 ], loadFactor: LoadFactor 0.9, underVoltage: true, settings: [ everyRelay "trip-delay-ms" (VNumber 4000.0) ] }
   , { forcedOut: [], loadFactor: LoadFactor 1.0, underVoltage: true, settings: [] }
   , { forcedOut: [ BranchId 9, BranchId 35 ], loadFactor: LoadFactor 0.8, underVoltage: true, settings: [] }
+  , { forcedOut: [ BranchId 27 ], loadFactor: LoadFactor 1.0, underVoltage: false, settings: atTheBounds }
+  , { forcedOut: [ BranchId 27 ], loadFactor: LoadFactor 1.0, underVoltage: false, settings: [ everyRelay "reclose-attempts" (VNumber maximumCount), everyRelay "trip-delay-ms" (VNumber 0.0), everyRelay "dead-time-ms" (VNumber 0.0) ] }
   ]
   where
-  everyRelay config value = { scope: EveryDeviceOf overcurrentMachine, config: ConfigId config, value }
+  everyRelay config value = { scope: EveryDeviceOf overcurrentRelay, config: ConfigId config, value }
+  atTheBounds =
+    [ everyRelay "trip-delay-ms" (VNumber maximumDurationMs)
+    , everyRelay "dead-time-ms" (VNumber maximumDurationMs)
+    , everyRelay "reclaim-ms" (VNumber maximumDurationMs)
+    , everyRelay "reclose-attempts" (VNumber maximumCount)
+    ]

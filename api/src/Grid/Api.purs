@@ -17,6 +17,11 @@ module Grid.Api
   , metricsPath
   , protectionPath
   , loadFactorParam
+  , MachineId(..)
+  , machineIdCodec
+  , machineIdOf
+  , overcurrentRelay
+  , underVoltageShedding
   , SettingScope(..)
   , Setting
   , settingCodec
@@ -57,6 +62,7 @@ import Data.Codec.Argonaut as CA
 import Data.Codec.Argonaut.Record as CAR
 import Data.Either (Either(..), note)
 import Data.Maybe (Maybe(..))
+import Data.Newtype (class Newtype, unwrap)
 import Data.Tuple (Tuple(..))
 import Foreign.Object as Object
 import Glassbox.Codec.JSON (specCodec)
@@ -111,10 +117,33 @@ protectionPath = "/api/protection"
 loadFactorParam :: String
 loadFactorParam = "loadFactor"
 
--- | Which devices a setting is for: every device running a machine (named by
--- | the artifact's `id`), or one device.
+-- | A machine, by its artifact's `id`. The exhibit runs two; the API reads
+-- | each from `<id>.json` in its machines directory.
+newtype MachineId = MachineId String
+
+derive instance newtypeMachineId :: Newtype MachineId _
+derive newtype instance eqMachineId :: Eq MachineId
+derive newtype instance ordMachineId :: Ord MachineId
+derive newtype instance showMachineId :: Show MachineId
+
+machineIdCodec :: CA.JsonCodec MachineId
+machineIdCodec = CA.prismaticCodec "MachineId" (Just <<< MachineId) unwrap CA.string
+
+machineIdOf :: Spec -> MachineId
+machineIdOf spec = MachineId spec.id
+
+-- | The definite-time overcurrent relay with auto-reclose, one per branch.
+overcurrentRelay :: MachineId
+overcurrentRelay = MachineId "overcurrent-relay"
+
+-- | The under-voltage load-shedding relay, one per bus with load.
+underVoltageShedding :: MachineId
+underVoltageShedding = MachineId "under-voltage-shedding"
+
+-- | Which devices a setting is for: every device running a machine, or one
+-- | device.
 data SettingScope
-  = EveryDeviceOf String
+  = EveryDeviceOf MachineId
   | OneDevice DeviceId
 
 derive instance eqSettingScope :: Eq SettingScope
@@ -137,7 +166,7 @@ settingCodec = Codec.codec' decode encode
   encode setting = J.fromObject (Object.fromFoldable (scopePart <> rest))
     where
     scopePart = case setting.scope of
-      EveryDeviceOf machine -> [ Tuple "machine" (J.fromString machine) ]
+      EveryDeviceOf machine -> [ Tuple "machine" (CA.encode machineIdCodec machine) ]
       OneDevice device -> [ Tuple "device" (CA.encode deviceIdCodec device) ]
     rest =
       [ Tuple "config" (CA.encode configIdCodec setting.config)
@@ -146,7 +175,7 @@ settingCodec = Codec.codec' decode encode
   decode json = do
     o <- note (CA.TypeMismatch "Setting") (J.toObject json)
     scope <- case Object.lookup "machine" o, Object.lookup "device" o of
-      Just machine, Nothing -> EveryDeviceOf <$> CA.decode (CA.string) machine
+      Just machine, Nothing -> EveryDeviceOf <$> CA.decode machineIdCodec machine
       Nothing, Just device -> OneDevice <$> CA.decode deviceIdCodec device
       _, _ -> Left (CA.TypeMismatch "a setting names exactly one of machine or device")
     config <- note (CA.AtKey "config" CA.MissingValue) (Object.lookup "config" o) >>= CA.decode configIdCodec
@@ -191,7 +220,7 @@ protectionRequestCodec = CAR.object "ProtectionRequest"
 -- | override that machine's defaults for it, one per config, by config id.
 type DeviceLayout =
   { id :: DeviceId
-  , machine :: String
+  , machine :: MachineId
   , attachment :: Attachment
   , settings :: Array { config :: ConfigId, value :: Value }
   }
@@ -199,7 +228,7 @@ type DeviceLayout =
 deviceLayoutCodec :: CA.JsonCodec DeviceLayout
 deviceLayoutCodec = CAR.object "DeviceLayout"
   { id: deviceIdCodec
-  , machine: CA.string
+  , machine: machineIdCodec
   , attachment: attachmentCodec
   , settings: CA.array (CAR.object "DeviceSetting" { config: configIdCodec, value: valueCodec })
   }
