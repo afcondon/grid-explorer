@@ -4,9 +4,10 @@
 -- | what a relay is: a device is a Glassbox `Spec` attached to a branch or a
 -- | bus, and what it does is in the artifact.
 -- |
--- | The identifiers are this package's own, not `Grid.Types`', so that this
--- | package builds while the API is being rewritten beside it.
--- | `INTEGRATION.md` says how they map.
+-- | `BranchId` and `BusId` are defined here, the lowest layer, and the
+-- | exhibit's contract (`Grid.Types`) re-exports them, so one branch has one
+-- | type everywhere. A branch is the exhibit's line id, transformers at
+-- | their +1000 offset; a bus is pandapower's bus index.
 module Grid.Devices.Types
   ( BranchId(..)
   , BusId(..)
@@ -41,6 +42,7 @@ module Grid.Devices.Types
 
 import Prelude
 
+import Data.Newtype (class Newtype)
 import Data.Tuple (Tuple)
 import Glassbox.Spec (CommandId, ConfigId, EventId, RefusalId, Spec, StateId, Value)
 
@@ -50,18 +52,24 @@ import Glassbox.Spec (CommandId, ConfigId, EventId, RefusalId, Spec, StateId, Va
 
 newtype BranchId = BranchId Int
 
+derive instance newtypeBranchId :: Newtype BranchId _
 derive newtype instance eqBranchId :: Eq BranchId
 derive newtype instance ordBranchId :: Ord BranchId
+derive newtype instance showBranchId :: Show BranchId
 
 newtype BusId = BusId Int
 
+derive instance newtypeBusId :: Newtype BusId _
 derive newtype instance eqBusId :: Eq BusId
 derive newtype instance ordBusId :: Ord BusId
+derive newtype instance showBusId :: Show BusId
 
 -- | A device's name, chosen by whoever lays the devices out ("oc-12",
 -- | "uv-7"). Opaque here.
 newtype DeviceId = DeviceId String
 
+derive instance newtypeDeviceId :: Newtype DeviceId _
+derive newtype instance showDeviceId :: Show DeviceId
 derive newtype instance eqDeviceId :: Eq DeviceId
 derive newtype instance ordDeviceId :: Ord DeviceId
 
@@ -69,6 +77,7 @@ derive newtype instance ordDeviceId :: Ord DeviceId
 -- | jumps from one deadline to the next.
 newtype Milliseconds = Milliseconds Int
 
+derive instance newtypeMilliseconds :: Newtype Milliseconds _
 derive newtype instance eqMilliseconds :: Eq Milliseconds
 derive newtype instance ordMilliseconds :: Ord Milliseconds
 

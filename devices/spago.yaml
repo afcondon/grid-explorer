@@ -21,6 +21,7 @@ package:
     - glassbox
     - integers
     - maybe
+    - newtype
     - ordered-collections
     - prelude
     - strings
@@ -41,4 +42,4 @@ workspace:
       ref: 31150a4595ed9953bce4054b291af1bac1d54844
       subdir: core
   packageSet:
-    registry: 80.8.0
+    registry: 85.2.0
