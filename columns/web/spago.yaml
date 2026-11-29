@@ -4,10 +4,6 @@
 # the Python column encodes with, and the protection timeline's codecs from
 # ../../devices. It draws with Hylograph's HATS (hylograph-selection): no D3,
 # and no foreign drawing code. Build with `make web` from the repository root.
-#
-# `GE.Fixture.Generate` is not part of the page (nothing in GE.Main reaches
-# it, so it is not bundled): it is the fixture generator's PureScript half,
-# run by fixtures/generate.mjs. See README.md in this directory.
 package:
   name: grid-explorer-web
   bundle:

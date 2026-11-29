@@ -17,8 +17,9 @@ module GE.Protection.Timeline
   , Instant
   , instants
   , formatTime
-  , terminationText
+  , endingText
   , machineFor
+  , configuredWorld
   ) where
 
 import Prelude
@@ -33,31 +34,40 @@ import Data.Number.Format (fixed, toStringWith)
 import Data.Set (Set)
 import Data.Set as Set
 import Data.String (joinWith)
-import Data.Foldable (lookup)
-import GE.Protection.Wire (DeviceInfo, ProtectionAnswer, ProtectionRequest)
-import Glassbox.Run (alarmFor, worldFrom)
+import Glassbox.Run (World, alarmFor, setConfig, worldFrom)
 import Glassbox.Spec (Spec, StateId(..), labelOfEvent, labelOfState, millisecondsPer)
-import Grid.Devices.Types (BranchId(..), BusId(..), Cause(..), DeviceId(..), Entry(..), Frame, Milliseconds(..), Termination(..), entryTime)
+import Grid.Api (DeviceLayout, ProtectionReport, ProtectionRequest)
+import Grid.Devices.Types (BranchId(..), BusId(..), Cause(..), DeviceId(..), Entry(..), Frame, Milliseconds(..), Termination(..), Timeline, entryTime)
 
--- | A run as the page holds it: what was asked, and the answer.
+-- | A run as the page holds it: what was asked, and the answer
+-- | (`Grid.Api.ProtectionReport`, decoded with the API's own codec).
 type Run =
   { request :: ProtectionRequest
-  , answer :: ProtectionAnswer
+  , answer :: ProtectionReport
   }
 
-runOf :: ProtectionRequest -> ProtectionAnswer -> Run
+runOf :: ProtectionRequest -> ProtectionReport -> Run
 runOf request answer = { request, answer }
 
 entryCount :: Run -> Int
 entryCount run = length run.answer.timeline.entries
 
-machineFor :: Run -> DeviceInfo -> Maybe Spec
-machineFor run device = lookup device.machine run.answer.machines
+-- | The artifact a device runs, from the answer's `machines`.
+machineFor :: Run -> DeviceLayout -> Maybe Spec
+machineFor run device = find (\spec -> spec.id == device.machine) run.answer.machines
+
+-- | The world a device's machine ran with in this run: the artifact's
+-- | defaults, then the device's own settings as the answer reports them.
+-- | The simulation configures a device the same way
+-- | (`Grid.Devices.Simulation`), so a deadline read from this world is the
+-- | one the run used.
+configuredWorld :: Spec -> DeviceLayout -> World
+configuredWorld spec device = foldl (\world setting -> setConfig setting.config setting.value world) (worldFrom spec) device.settings
 
 -- | A device at the cursor: its state, since when, and the alarm it is
 -- | waiting on, if its state has one.
 type DeviceNow =
-  { device :: DeviceInfo
+  { device :: DeviceLayout
   , state :: StateId
   , stateLabel :: String
   , since :: Milliseconds
@@ -126,16 +136,16 @@ momentAt run cursor =
       , stateLabel: maybe (unwrapState now.state) (\spec -> labelOfState spec now.state) machine
       , since: now.since
       , initial: now.state == initialState
-      , timer: machine >>= \spec -> timerOf spec now.state now.since
+      , timer: machine >>= \spec -> timerOf spec (configuredWorld spec device) now.state now.since
       }
 
-  -- The settings are the artifact's defaults: the answer carries no
-  -- per-device settings yet (NEEDS.md).
-  timerOf spec state (Milliseconds since) = do
-    alarm <- alarmFor spec (worldFrom spec) state
+  -- The deadline under the device's settings in this run, rounded and
+  -- floored at zero as `Grid.Devices.Simulation.arm` does.
+  timerOf spec world state (Milliseconds since) = do
+    alarm <- alarmFor spec world state
     perUnit <- alarm.clock >>= millisecondsPer
     pure
-      { dueAt: Milliseconds (since + round (alarm.after * perUnit))
+      { dueAt: Milliseconds (since + max 0 (round (alarm.after * perUnit)))
       , fires: labelOfEvent spec alarm.fires
       }
 
@@ -190,12 +200,15 @@ instants run =
 formatTime :: Milliseconds -> String
 formatTime (Milliseconds ms) = toStringWith (fixed 3) (toNumber ms / 1000.0) <> " s"
 
--- | How the run ended, said plainly: only `Settled` means the protection
+-- | How the run ends, said plainly, as a statement about its end and not
+-- | about the moment the scrubber is on. Only `Settled` means the protection
 -- | came to rest.
-terminationText :: Termination -> String
-terminationText = case _ of
-  Settled -> "Settled: every device came to rest."
-  HorizonReached -> "Stopped at the ten-minute horizon with a deadline still pending."
-  StepBudgetExhausted -> "Stopped by the step budget: the devices had not come to rest."
-  InstantUnstable -> "Stopped: too many waves at one instant."
-  SolverFailed detail -> "Stopped: the power flow did not solve (" <> detail <> ")."
+endingText :: Timeline -> String
+endingText timeline = case timeline.termination of
+  Settled -> "At " <> at <> " every device is at rest and nothing more happens."
+  HorizonReached -> "It stops at the ten-minute horizon, at " <> at <> ", with a deadline still pending."
+  StepBudgetExhausted -> "It stops at " <> at <> " because the step budget ran out: the devices had not come to rest."
+  InstantUnstable -> "It stops at " <> at <> ": too many waves at one instant."
+  SolverFailed detail -> "It stops at " <> at <> ": the power flow did not solve (" <> detail <> ")."
+  where
+  at = formatTime timeline.final.time

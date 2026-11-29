@@ -7,6 +7,14 @@
 // set), drives the page the way a visitor would, and fails on anything that
 // is not so:
 //
+//   0. the page opens on the headline run, asked of POST /api/protection:
+//      line 9 out at 0.7 with shedding off; line 39 trips at 2.0 s, recloses
+//      at 7.0 s, trips at 9.0 s and locks out, bus 7 and its 21.00 MW lost,
+//      at rest at 9.0 s (the figures check/api.py asserts); it says how the
+//      run ends apart from the moment on the slider, says case30 and not
+//      "IEEE 30-bus test network", and says where the busy operating points
+//      are; an open line is drawn thin and dashed whatever is focused; the
+//      legend's text is at least 12 px at 1280 wide;
 //   1. the network is drawn: 30 buses and 41 lines, the load at 0.7;
 //   2. every bus is inside the diagram's box, and the diagram inside the
 //      window, at four window sizes; the legend is below the network, not on it;
@@ -22,9 +30,13 @@
 //      drawn breakers, dead buses, dead lines and the clock are what the
 //      run's own timeline says at that event, and the relay on line 39 is
 //      seen picked up, then tripped, then locked out;
-//   7. a new operating point redraws and drops answers for the old one:
-//      1.0 gives 189.20 MW and N-1 12 / 8 / 21;
-//   8. the browser logged no error.
+//   7. a setting changes the run as the API says: a 4 s trip delay is sent,
+//      the run is the API's answer to that request, line 39 trips at 4.0 s
+//      and 13.0 s, and the page's countdown uses 4 s, not the default;
+//   8. a new operating point redraws and drops answers for the old one:
+//      1.0 gives 189.20 MW and N-1 12 / 8 / 21; a run at 1.0 (line 27 out,
+//      shedding on) scrubs as in 6 and ends as check/api.py says;
+//   9. the browser logged no error.
 //
 // Screenshots go to build/page-screenshots/ (gitignored). Uses the Chrome
 // that is installed; set CHROME to point at another.
@@ -111,11 +123,18 @@ try {
   const errors = [];
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('pageerror', (e) => errors.push(String(e)));
-  // The protection answer as the page received it, whichever source it came from.
+  // The protection request and answer as the page sent and received them.
   let protectionAnswer = null;
+  let protectionRequest = null;
+  let protectionAnswers = 0;
+  page.on('request', (r) => {
+    if (/\/api\/protection$/.test(r.url())) {
+      try { protectionRequest = JSON.parse(r.postData()); } catch { protectionRequest = null; }
+    }
+  });
   page.on('response', async (r) => {
-    if (/fixtures\/protection\/|\/api\/protection/.test(r.url()) && r.ok()) {
-      try { protectionAnswer = JSON.parse(await r.text()); } catch { /* not JSON */ }
+    if (/\/api\/protection$/.test(r.url()) && r.ok()) {
+      try { protectionAnswer = JSON.parse(await r.text()); protectionAnswers += 1; } catch { /* not JSON */ }
     }
   });
 
@@ -126,12 +145,129 @@ try {
   const shot = (name) => page.screenshot({ path: path.join(SHOTS, name), fullPage: true });
   const hover = async (sel) => { await page.hover(sel); await new Promise((r) => setTimeout(r, 50)); };
 
-  // 1. the network is drawn
+  // The figures of a run, from its timeline.
+  const trips = (tl) => tl.entries.filter((e) => e.type === 'branch-opened' && e.cause.type === 'device').map((e) => [e.time, e.branch]);
+  const recloses = (tl) => tl.entries.filter((e) => e.type === 'branch-closed').map((e) => [e.time, e.branch]);
+  const finalState = (tl, device) => tl.final.devices.find((d) => d.device === device)?.state;
+  const lastFrame = (tl) => tl.frames[tl.frames.length - 1];
+  // Equal as JSON values, whatever the order of an object's keys.
+  const canonical = (v) => Array.isArray(v) ? v.map(canonical)
+    : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canonical(v[k])])) : v;
+  const same = (a, b) => JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
+  // The page draws a run before this process has read the response body,
+  // so wait for the answer itself as well as for the page.
+  const nextAnswer = async (before) => {
+    for (let i = 0; i < 300 && protectionAnswers <= before; i++) await new Promise((r) => setTimeout(r, 100));
+    if (protectionAnswers <= before) throw new Error('no protection answer arrived');
+  };
+  const setScrubber = async (k) => {
+    await page.$eval('#scrubber', (el, v) => { el.value = String(v); el.dispatchEvent(new Event('input', { bubbles: true })); }, k);
+    await until((v) => document.querySelector('#moment-entry')?.textContent.startsWith(`event ${v + 1} `), k);
+  };
+  // Scrub every event of the run on the page; at each, the drawing must be
+  // the timeline's state. Returns the mismatches and the tags of one line.
+  const scrubAll = async (timeline, watchBranch, shots = {}) => {
+    const tags = [];
+    const mismatches = [];
+    for (let k = 0; k < timeline.entries.length; k++) {
+      await setScrubber(k);
+      const want = stateAt(timeline, k);
+      const drawn = await page.evaluate((b) => ({
+        patterns: Object.fromEntries([...document.querySelectorAll('#diagram [data-branch]')].map((g) => [g.getAttribute('data-branch'), g.getAttribute('data-pattern')])),
+        voltages: Object.fromEntries([...document.querySelectorAll('#diagram [data-bus]')].map((g) => [g.getAttribute('data-bus'), g.getAttribute('data-voltage')])),
+        tag: document.querySelector(`#diagram [data-branch="${b}"]`).getAttribute('data-tag'),
+        clock: document.querySelector('#moment-time').textContent.trim(),
+      }), watchBranch);
+      tags.push(drawn.tag);
+      for (const [id, pattern] of Object.entries(drawn.patterns)) {
+        const expected = want.open.has(Number(id)) ? 'open' : want.deadBranches.has(Number(id)) ? 'dead' : 'closed';
+        if (pattern !== expected) mismatches.push(`event ${k}: line ${id} drawn ${pattern}, timeline says ${expected}`);
+      }
+      for (const [id, voltage] of Object.entries(drawn.voltages)) {
+        const dead = want.deadBuses.has(Number(id));
+        if (dead !== (voltage === 'none')) mismatches.push(`event ${k}: bus ${id} drawn ${voltage}, timeline says ${dead ? 'dead' : 'energised'}`);
+        const fb = want.frame?.buses.find((b) => b.bus === Number(id));
+        if (!dead && fb && Math.abs(Number(voltage) - fb.voltagePu) > 5e-5) mismatches.push(`event ${k}: bus ${id} drawn at ${voltage} pu, frame says ${fb.voltagePu}`);
+      }
+      const clock = `${(want.time / 1000).toFixed(3)} s`;
+      if (drawn.clock !== clock) mismatches.push(`event ${k}: clock ${drawn.clock}, timeline ${clock}`);
+      if (shots[k]) for (const name of [].concat(shots[k])) await shotAt(name);
+    }
+    return { tags, mismatches };
+  };
+  // A screenshot at a window width, then back to 1440.
+  const shotAt = async (name) => {
+    const width = Number(/-(\d+)\.png$/.exec(name)?.[1] ?? 1440);
+    if (width !== 1440) await page.setViewport({ width, height: 900 });
+    await new Promise((r) => setTimeout(r, 80));
+    await shot(name);
+    if (width !== 1440) await page.setViewport({ width: 1440, height: 1000 });
+  };
+  // How an open line is drawn: its stroke, and whether a halo widens it.
+  const openLineLook = (id) => page.evaluate((b) => {
+    const line = document.querySelector(`#diagram [data-branch="${b}"] .ge-line`);
+    return {
+      pattern: document.querySelector(`#diagram [data-branch="${b}"]`).getAttribute('data-pattern'),
+      width: Number(line.getAttribute('stroke-width')),
+      dash: line.getAttribute('stroke-dasharray'),
+      halos: [...document.querySelectorAll('#diagram .ge-halos line')].filter((h) => {
+        const l = line;
+        return h.getAttribute('x1') === l.getAttribute('x1') && h.getAttribute('y1') === l.getAttribute('y1')
+          && h.getAttribute('x2') === l.getAttribute('x2') && h.getAttribute('y2') === l.getAttribute('y2');
+      }).length,
+    };
+  }, id);
+
+  // 0. the page opens on the headline run, from the endpoint
   await page.goto(`${pageUrl}/`);
+  await until(() => (document.querySelector('#scrubber') && document.querySelector('#termination')) || document.querySelector('#run-error') || document.querySelector('#error-message'));
+  const loadError = await page.$('#error-message') ?? await page.$('#run-error');
+  check('the page loads and opens on a protection run', !loadError, loadError ? await page.evaluate((el) => el.textContent, loadError) : '');
+  if (loadError) throw new Error('the page stopped at an error');
+  await nextAnswer(0);
+  check('the opening run was asked of POST /api/protection: line 9 out, load factor 0.7, shedding off, no settings',
+    same(protectionRequest, { forcedOut: [9], loadFactor: 0.7, underVoltage: false }), JSON.stringify(protectionRequest));
+  {
+    const tl = protectionAnswer.data.timeline;
+    check('HEADLINE: line 39 trips at 2.0 s and 9.0 s and recloses at 7.0 s between',
+      same(trips(tl), [[2000, 39], [9000, 39]]) && same(recloses(tl), [[7000, 39]]), JSON.stringify(trips(tl)));
+    check('HEADLINE: line 39 locks out; bus 7 and its 21.00 MW are lost; at rest at 9.0 s',
+      finalState(tl, 'oc-39') === 'locked-out' && same(tl.final.deenergisedBuses, [7])
+        && Math.abs(lastFrame(tl).lostMw - 21.0) < 0.005 && tl.termination.type === 'settled' && tl.final.time === 9000);
+    const entries = tl.entries.length;
+    check('the page opens at the end of the run', (await text('#moment-entry')) === `event ${entries} of ${entries}`, await text('#moment-entry'));
+    const ending = await text('#termination');
+    check('how the run ends is said as a statement about its end: "At 9.000 s every device is at rest"',
+      ending.startsWith('At 9.000 s every device is at rest'), ending);
+    check('... with its final totals: 21.00 MW lost', (await text('#ending-totals')).includes('21.00 MW lost'), await text('#ending-totals'));
+    check('... and apart from the moment on the slider',
+      await page.$eval('#termination', (el) => !el.closest('.ge-moment') && !!el.closest('#ending')));
+    check('the run says its conditions: load factor 0.70, shedding off, relays at their defaults',
+      (await text('#run-conditions')) === 'Load factor 0.70, under-voltage shedding off. Relays at their defaults.', await text('#run-conditions'));
+  }
+  const lede = await text('.ge-lede');
+  check('the page says case30, the MATPOWER case, and not "the IEEE 30-bus test network"',
+    lede.includes('case30') && lede.includes('MATPOWER') && !(await page.evaluate(() => document.body.textContent)).includes('IEEE 30-bus test network'), lede);
+  const points = await text('#operating-points');
+  check('the page says how quiet 0.70 is and where the busy operating points are',
+    points.includes('0.70') && points.includes('0.90') && points.includes('1.00'), points);
+  const look9 = await openLineLook(9);
+  check('an open line is drawn thin and dashed, with no halo', look9.pattern === 'open' && look9.width <= 2.5 && look9.dash !== 'none' && look9.halos === 0, JSON.stringify(look9));
+  await shot('opening-1440.png');
+  await page.setViewport({ width: 1280, height: 900 });
+  await new Promise((r) => setTimeout(r, 100));
+  const legendPx = await page.evaluate(() => Math.min(...[...document.querySelectorAll('#legend text')].map((t) => {
+    const scale = t.getScreenCTM()?.a ?? 1;
+    return parseFloat(getComputedStyle(t).fontSize) * scale;
+  })));
+  check('at 1280 wide the legend\'s smallest text is at least 12 px', legendPx >= 12, `${legendPx.toFixed(1)} px`);
+  await shot('opening-1280.png');
+  await page.setViewport({ width: 1440, height: 1000 });
+
+  // 1. the network is drawn
+  await page.click('#view-analysis');
   await until(() => document.querySelector('#contingency-summary') || document.querySelector('#error-message'));
-  const loadError = await page.$('#error-message');
-  check('the page loads, with N-1', !loadError, loadError ? await text('#error-message') : '');
-  if (loadError) throw new Error('the page stopped at its error screen');
+  check('the N-1 view loads', !(await page.$('#error-message')));
   check('30 buses drawn', (await count('#diagram [data-bus]')) === 30);
   check('41 lines drawn', (await count('#diagram [data-branch]')) === 41);
   check('the model is said in one sentence', (await text('#model-sentence')).includes('steady-state power flow'));
@@ -227,43 +363,22 @@ try {
   await page.click('#view-protection');
   await until(() => document.querySelector('#protection-branch'));
   check('the line clicked is the line the run takes out', (await page.$eval('#protection-branch', (el) => el.value)) === '9');
+  check('shedding is off, as the page opened', !(await page.$eval('#under-voltage', (el) => el.checked)));
+  const before6 = protectionAnswers;
   await page.click('#run-protection');
-  await until(() => document.querySelector('#scrubber') || document.querySelector('#run-error'));
-  const runError = await page.$('#run-error');
-  check('the protection run for line 9 loads', !runError, runError ? await text('#run-error') : '');
-  if (!runError) {
+  await until(() => document.querySelector('#scrubber') && document.querySelector('#moment-entry')?.textContent.startsWith('event 1 '));
+  await until(() => !!document.querySelector('#termination'));
+  await nextAnswer(before6);
+  check('the protection run for line 9 loads', !(await page.$('#run-error')));
+  {
     const timeline = protectionAnswer?.data?.timeline;
     check('the page received a timeline', Array.isArray(timeline?.entries) && timeline.entries.length > 0);
     const entries = timeline.entries.length;
     check('the scrubber spans every event', (await attr('#scrubber', 'max')) === String(entries - 1),
       `${await attr('#scrubber', 'max')} vs ${entries - 1}`);
-    const tags39 = [];
-    let mismatches = [];
-    for (let k = 0; k < entries; k++) {
-      await page.$eval('#scrubber', (el, v) => { el.value = String(v); el.dispatchEvent(new Event('input', { bubbles: true })); }, k);
-      await until((v) => document.querySelector('#moment-entry')?.textContent.startsWith(`event ${v + 1} `), k);
-      const want = stateAt(timeline, k);
-      const drawn = await page.evaluate(() => ({
-        patterns: Object.fromEntries([...document.querySelectorAll('#diagram [data-branch]')].map((g) => [g.getAttribute('data-branch'), g.getAttribute('data-pattern')])),
-        voltages: Object.fromEntries([...document.querySelectorAll('#diagram [data-bus]')].map((g) => [g.getAttribute('data-bus'), g.getAttribute('data-voltage')])),
-        tag39: document.querySelector('#diagram [data-branch="39"]').getAttribute('data-tag'),
-        clock: document.querySelector('#moment-time').textContent.trim(),
-      }));
-      tags39.push(drawn.tag39);
-      for (const [id, pattern] of Object.entries(drawn.patterns)) {
-        const expected = want.open.has(Number(id)) ? 'open' : want.deadBranches.has(Number(id)) ? 'dead' : 'closed';
-        if (pattern !== expected) mismatches.push(`event ${k}: line ${id} drawn ${pattern}, timeline says ${expected}`);
-      }
-      for (const [id, voltage] of Object.entries(drawn.voltages)) {
-        const dead = want.deadBuses.has(Number(id));
-        if (dead !== (voltage === 'none')) mismatches.push(`event ${k}: bus ${id} drawn ${voltage}, timeline says ${dead ? 'dead' : 'energised'}`);
-        const fb = want.frame?.buses.find((b) => b.bus === Number(id));
-        if (!dead && fb && Math.abs(Number(voltage) - fb.voltagePu) > 5e-5) mismatches.push(`event ${k}: bus ${id} drawn at ${voltage} pu, frame says ${fb.voltagePu}`);
-      }
-      const clock = `${(want.time / 1000).toFixed(3)} s`;
-      if (drawn.clock !== clock) mismatches.push(`event ${k}: clock ${drawn.clock}, timeline ${clock}`);
-      if (k === 7) await shot('protection-tripped.png');
-    }
+    const tripAt = timeline.entries.findIndex((e) => e.type === 'branch-opened' && e.cause.type === 'device');
+    const { tags: tags39, mismatches } = await scrubAll(timeline, 39,
+      { [tripAt + 1]: ['protection-tripped-1440.png', 'protection-tripped-1280.png'] });
     check(`at all ${entries} events the drawing is the timeline's state (breakers, dead buses and lines, voltages, clock)`,
       mismatches.length === 0, mismatches.slice(0, 6).join('; '));
     const seen = (label) => tags39.findIndex((t) => t.startsWith(label));
@@ -274,16 +389,52 @@ try {
       tags39.some((t) => /^Picked up · 2\.000 s$/.test(t)), tags39.find((t) => t.startsWith('Picked up')) ?? '');
     const lostAtEnd = await text('#moment-lost');
     check('at the end, bus 7 is cut off: 21.00 MW lost', lostAtEnd === '21.00 MW', lostAtEnd);
-    check('the run says how it ended', (await text('#termination')).startsWith('Settled'));
-    await shot('protection-end.png');
+    await shotAt('protection-end-1440.png');
+    await shotAt('protection-end-1280.png');
+    // Mid-run, the run's ending is still said, as its ending, apart.
+    await setScrubber(tripAt);
+    check('mid-run, the moment and the ending are both shown, and say different things',
+      (await text('#moment-time')) === '2.000 s' && (await text('#termination')).startsWith('At 9.000 s'));
+    const look39 = await openLineLook(39);
+    check('mid-run, the tripped line 39 is drawn thin and dashed', look39.pattern === 'open' && look39.width <= 2.5 && look39.dash !== 'none', JSON.stringify(look39));
     // Stepping by instant lands on the last event of the next instant.
-    await page.$eval('#scrubber', (el) => { el.value = '0'; el.dispatchEvent(new Event('input', { bubbles: true })); });
+    await setScrubber(0);
     await page.click('#next-instant');
     const afterStep = await text('#moment-time');
     check('stepping by instant moves the clock to the next time', afterStep === '2.000 s', afterStep);
   }
 
-  // 7. a new operating point
+  // 7. a setting changes the run as the API says
+  {
+    const field = '#setting-overcurrent-relay-trip-delay-ms';
+    check('the trip delay is offered with its machine default, 2.0 s',
+      (await page.$eval(field, (el) => el.value)) === '2.0'
+        && (await page.$eval(field, (el) => el.closest('.ge-setting').querySelector('.ge-setting-default').textContent)) === 'default 2.0');
+    await page.$eval(field, (el) => { el.value = '4'; el.dispatchEvent(new Event('change', { bubbles: true })); });
+    const before7 = protectionAnswers;
+    await page.click('#run-protection');
+    await until(() => document.querySelector('#run-conditions')?.textContent.includes('trip delay 4.0 s'));
+    await nextAnswer(before7);
+    check('the request carries the setting for every overcurrent relay',
+      same(protectionRequest, { forcedOut: [9], loadFactor: 0.7, underVoltage: false,
+        settings: [{ machine: 'overcurrent-relay', config: 'trip-delay-ms', value: 4000 }] }), JSON.stringify(protectionRequest));
+    const direct = await (await fetch(`${pageUrl}/api/protection`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(protectionRequest),
+    })).json();
+    check('the page shows the API\'s answer to that request', same(direct.data.timeline, protectionAnswer.data.timeline));
+    const tl = protectionAnswer.data.timeline;
+    check('with a 4 s trip delay, line 39 trips at 4.0 s and 13.0 s', same(trips(tl), [[4000, 39], [13000, 39]]), JSON.stringify(trips(tl)));
+    check('the run says what was changed', (await text('#run-conditions')).includes('trip delay 4.0 s (default 2.0 s)'), await text('#run-conditions'));
+    const { tags, mismatches } = await scrubAll(tl, 39);
+    check('the drawing is the timeline\'s state at every event of the slower run', mismatches.length === 0, mismatches.slice(0, 4).join('; '));
+    check('the countdown uses the run\'s 4 s, not the default 2 s',
+      tags.some((t) => /^Picked up · 4\.000 s$/.test(t)) && !tags.some((t) => /^Picked up · 2\.000 s$/.test(t)),
+      tags.filter((t) => t.startsWith('Picked up')).join(' | '));
+    await page.click('#reset-settings');
+    check('"Defaults" puts the trip delay back to 2.0 s', (await page.$eval(field, (el) => el.value)) === '2.0');
+  }
+
+  // 8. a new operating point
   await page.click('#view-analysis');
   await page.$eval('#load-factor', (el) => {
     el.value = '1';
@@ -297,11 +448,29 @@ try {
     counts10.critical === 12 && counts10.warning === 8 && counts10.safe === 21, JSON.stringify(counts10));
   await page.click('#colour-now');
   check('line 9 is drawn over its rating with nothing out at 1.0: 111.8 %', (await attr('#diagram [data-branch="9"]', 'data-loading')) === '111.8');
+  await shot('analysis-at-1.0.png');
   await page.click('#view-protection');
   check('the protection run for 0.7 is dropped at 1.0', (await count('#scrubber')) === 0);
-  await shot('analysis-at-1.0.png');
+  {
+    await page.select('#protection-branch', '27');
+    await page.$eval('#under-voltage', (el) => { if (!el.checked) el.click(); });
+    const before8 = protectionAnswers;
+    await page.click('#run-protection');
+    await until(() => document.querySelector('#run-conditions')?.textContent.startsWith('Load factor 1.00'));
+    await nextAnswer(before8);
+    check('the run at 1.0 was asked at 1.0, line 27 out, shedding on',
+      same(protectionRequest, { forcedOut: [27], loadFactor: 1, underVoltage: true }), JSON.stringify(protectionRequest));
+    const tl = protectionAnswer.data.timeline;
+    check('line 27 out at 1.0: eight relay trips over 13 s, lines 29 and 31 lock out, settled at 33 s',
+      same(trips(tl), [[2000, 9], [2000, 28], [4000, 29], [4000, 30], [6000, 31], [8000, 34], [11000, 29], [13000, 31]])
+        && finalState(tl, 'oc-29') === 'locked-out' && finalState(tl, 'oc-31') === 'locked-out'
+        && tl.termination.type === 'settled' && tl.final.time === 33000, JSON.stringify(trips(tl)));
+    const { mismatches } = await scrubAll(tl, 29, { 12: 'protection-at-1.0-1440.png' });
+    check(`at all ${tl.entries.length} events of the run at 1.0 the drawing is the timeline's state`, mismatches.length === 0, mismatches.slice(0, 4).join('; '));
+    check('it says how it ends: at 33.000 s, at rest', (await text('#termination')).startsWith('At 33.000 s every device is at rest'), await text('#termination'));
+  }
 
-  // 8. nothing went wrong quietly
+  // 9. nothing went wrong quietly
   check('no browser errors', errors.length === 0, errors.join(' | '));
 } catch (err) {
   console.log(`FAIL  ${err.message}`);

@@ -35,8 +35,8 @@ import Data.Array as Array
 import GE.Diagram.Encoding (deadColour, loadingColour, severityWidth, unratedWidth, voltageColour)
 import GE.Diagram.Layout (Placement, Point, placementOf)
 import GE.Protection.Timeline (DeviceNow, Moment, Run, formatTime)
-import GE.Protection.Wire (Attachment(..))
 import Grid.Api (ContingencyReport, OutageVerdict)
+import Grid.Devices.Types (Attachment(..))
 import Grid.Devices.Types as Devices
 import Grid.Types (BranchId(..), BranchKind, BusId(..), BusState, BusType(..), NetworkState)
 

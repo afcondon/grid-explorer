@@ -6,26 +6,28 @@
 -- | and the page's one listener on the diagram's box reads it
 -- | (`GE.Component.App`), so the selection lives in Halogen and nowhere else.
 -- |
--- | HATS reuses an element by its position among its siblings, and re-sets
--- | the attributes it is given without removing others. So every element
--- | here is given the same attributes on every render, and everything whose
+-- | WORKAROUND, HYLOGRAPH-GAPS.md, gap A: HATS reuses an element by its
+-- | position among its siblings, whatever its tag, and re-sets the
+-- | attributes it is given without removing others. So every element here
+-- | is given the same attributes on every render, and everything whose
 -- | number varies is drawn by a keyed `forEach` inside a group of its own.
 module GE.Diagram.Draw
   ( diagramTree
   , LegendMode(..)
-  , legendTree
+  , Legend
+  , legendTrees
   ) where
 
 import Prelude
 
-import Data.Array (filter, range)
+import Data.Array (any, filter, find, foldl, mapMaybe, range)
 import Data.Int (toNumber)
 import Data.Maybe (Maybe(..), fromMaybe, maybe)
 import Data.Newtype (unwrap)
-import Data.Number (sqrt)
+import Data.Number (abs, sqrt)
 import Data.Number.Format (fixed, toStringWith)
 import Data.String as String
-import GE.Diagram.Encoding (deadColour, ink, loadingColour, loadingStops, mutedInk, severityWidth, unratedWidth, voltageColour, voltageDomain)
+import GE.Diagram.Encoding (deadColour, ink, loadingColour, loadingStops, mutedInk, openColour, severityWidth, unratedWidth, voltageColour, voltageDomain)
 import GE.Diagram.Layout (Point, Side(..), diagramHeight, diagramWidth, zoneLabel, zoneRegions)
 import GE.Diagram.Scene (BranchMark, BusMark, Emphasis(..), LinePattern(..), LoadMark(..), Scene, Source(..), emphasisLabel, linePatternLabel)
 import Grid.Types (BranchKind(..), Severity(..)) as Grid
@@ -63,7 +65,7 @@ diagramTree caption scene =
     ]
     [ elem Group [ str "class" "ge-zones" ] (map zone zoneRegions)
     , elem Group [ str "class" "ge-halos" ]
-        [ forEach "halos" Line (filter (\b -> b.emphasis == Focused || b.emphasis == Affected) scene.branches)
+        [ forEach "halos" Line (filter (\b -> b.pattern == Closed && (b.emphasis == Focused || b.emphasis == Affected)) scene.branches)
             (\b -> show (unwrap b.id))
             halo
         ]
@@ -71,6 +73,8 @@ diagramTree caption scene =
         [ forEach "branches" Group scene.branches (\b -> show (unwrap b.id)) branchMark ]
     , elem Group [ str "class" "ge-buses" ]
         [ forEach "buses" Group scene.buses (\b -> show (unwrap b.id)) busMark ]
+    , elem Group [ str "class" "ge-tags" ]
+        [ forEach "tags" Group (placeTags scene) _.key tagMark ]
     ]
   where
   zone region =
@@ -100,6 +104,11 @@ halo b =
 
 -- | One branch: a wide invisible line to point at, the line itself, its id,
 -- | an open breaker's glyph and a device's tag.
+-- |
+-- | Only a closed line carries a weight or a halo. An open line, or one with
+-- | no source, is thin and broken whatever its N-1 weight, as the legend
+-- | draws "open" and "no source": a wide pale band would read as a line
+-- | carrying something. Focus on one darkens its dashes instead.
 branchMark :: BranchMark -> Tree
 branchMark b =
   elem Group
@@ -113,10 +122,13 @@ branchMark b =
     ( [ segment [ str "class" "ge-hit", str "stroke" "transparent", num "stroke-width" 16.0 ]
       , segment
           [ str "class" "ge-line"
-          , str "stroke" b.colour
+          , str "stroke" (case b.pattern of
+              Closed -> b.colour
+              Open -> if marked then ink else openColour
+              Dead -> if marked then ink else deadColour)
           , num "stroke-width" (case b.pattern of
               Closed -> b.width
-              _ -> 2.0)
+              _ -> if marked then 2.5 else 2.0)
           , str "stroke-dasharray" (case b.pattern of
               Closed -> "none"
               Open -> "7 5"
@@ -133,9 +145,9 @@ branchMark b =
       ]
         <> transformer
         <> openBreaker
-        <> tag
     )
   where
+  marked = b.emphasis == Focused || b.emphasis == Affected
   segment attrs = elem Line ([ num "x1" b.from.x, num "y1" b.from.y, num "x2" b.to.x, num "y2" b.to.y ] <> attrs) []
   dx = b.to.x - b.from.x
   dy = b.to.y - b.from.y
@@ -170,28 +182,62 @@ branchMark b =
         [ elem Rect [ num "x" (p.x - 5.5), num "y" (p.y - 5.5), num "width" 11.0, num "height" 11.0, str "class" "ge-breaker-open" ] [] ]
     _ -> []
 
-  tag = case b.tag of
-    Nothing -> []
-    Just words ->
-      let
-        p = { x: middle.x - normal.x * 16.0, y: middle.y - normal.y * 16.0 }
-      in
-        tagBox p words
-
--- | About how wide a run of bold text is, at a font size. LOCAL STAND-IN
--- | (columns/web/NEEDS.md): hylograph-components has `estimateTextWidth` in
--- | `Hylograph.Components.Legend` but does not export it.
+-- | About how wide a run of bold text is, at a font size.
+-- | WORKAROUND, HYLOGRAPH-GAPS.md, gap B: hylograph-components has
+-- | `estimateTextWidth` in `Hylograph.Components.Legend` but does not
+-- | export it, so this is a local stand-in.
 boldTextWidth :: Number -> String -> Number
 boldTextWidth fontSize words = fontSize * 0.6 * toNumber (String.length words)
 
+-- =============================================================================
+-- Device tags: one layer above everything, placed so that none overlap
+-- =============================================================================
+
+type PlacedTag = { key :: String, at :: Point, width :: Number, words :: String }
+
+tagHeight :: Number
+tagHeight = 20.0
+
+-- | Where each device's words go. A line's tag starts beside the middle of
+-- | the line, a bus's above its bar; in a busy run two can land on one spot,
+-- | so each is moved up or down, a step at a time, until it overlaps none
+-- | placed before it. Lines come first, in id order, then buses.
+placeTags :: Scene -> Array PlacedTag
+placeTags scene = foldl place [] (branchTags <> busTags)
+  where
+  branchTags = scene.branches # mapMaybe \b -> b.tag <#> \words ->
+    let
+      dx = b.to.x - b.from.x
+      dy = b.to.y - b.from.y
+      len = max 1.0 (sqrt (dx * dx + dy * dy))
+      nx = dy / len
+      ny = negate dx / len
+      normal = if ny > 0.0 || (ny == 0.0 && nx > 0.0) then { x: negate nx, y: negate ny } else { x: nx, y: ny }
+      middle = { x: b.from.x + dx / 2.0, y: b.from.y + dy / 2.0 }
+    in
+      { key: "branch-" <> show (unwrap b.id), at: { x: middle.x - normal.x * 16.0, y: middle.y - normal.y * 16.0 }, words }
+  busTags = scene.buses # mapMaybe \b -> b.tag <#> \words ->
+    { key: "bus-" <> show (unwrap b.id), at: { x: b.placement.at.x, y: b.placement.at.y - 46.0 }, words }
+
+  place placed wanted =
+    let
+      width = boldTextWidth 14.0 wanted.words + 12.0
+      candidates = map (\offset -> wanted.at { y = wanted.at.y + offset }) [ 0.0, 24.0, -24.0, 48.0, -48.0, 72.0, -72.0, 96.0, -96.0 ]
+      clear point = not (any (overlaps { at: point, width }) placed)
+      chosen = fromMaybe wanted.at (find clear candidates)
+    in
+      placed <> [ { key: wanted.key, at: chosen, width, words: wanted.words } ]
+
+  overlaps a b =
+    abs (a.at.x - b.at.x) < (a.width + b.width) / 2.0 + 2.0
+      && abs (a.at.y - b.at.y) < tagHeight + 2.0
+
 -- | A device's words on a white box, so a line under it does not cut them.
-tagBox :: Point -> String -> Array Tree
-tagBox p words =
-  let
-    width = boldTextWidth 11.0 words + 12.0
-  in
-    [ elem Rect [ num "x" (p.x - width / 2.0), num "y" (p.y - 9.0), num "width" width, num "height" 17.0, num "rx" 2.0, str "class" "ge-tag-box" ] []
-    , text [ num "x" p.x, num "y" (p.y + 3.5), str "text-anchor" "middle", str "class" "ge-tag" ] words
+tagMark :: PlacedTag -> Tree
+tagMark tag =
+  elem Group [ str "class" "ge-device-tag", str "data-tag-for" tag.key ]
+    [ elem Rect [ num "x" (tag.at.x - tag.width / 2.0), num "y" (tag.at.y - 10.5), num "width" tag.width, num "height" tagHeight, num "rx" 2.0, str "class" "ge-tag-box" ] []
+    , text [ num "x" tag.at.x, num "y" (tag.at.y + 4.5), str "text-anchor" "middle", str "class" "ge-tag" ] tag.words
     ]
 
 -- | One bus: its bar, coloured by voltage (hollow when de-energised), its id,
@@ -221,7 +267,6 @@ busMark b =
               []
           , label
           ]
-        <> tag
     )
   where
   at = b.placement.at
@@ -298,74 +343,96 @@ busMark b =
         , elem Path [ str "d" ("M " <> point wingA <> " L " <> point wingB <> " L " <> point tip <> " Z"), str "class" (kind <> " ge-load-head") ] []
         ]
 
-  tag = case b.tag of
-    Nothing -> []
-    Just words -> tagBox { x: at.x, y: at.y - 46.0 } words
 
 -- =============================================================================
--- The legend: drawn beside the diagram, never on it
+-- The legend: drawn below the diagram, never on it
 -- =============================================================================
 
+-- | WORKAROUND, HYLOGRAPH-GAPS.md, gap C: `Hylograph.Components.Legend`
+-- | draws categorical swatches only, so the two continuous ramps with
+-- | ticks, the line weights and the dash styles are drawn here by hand.
+-- |
+-- | Four small drawings, each at its own size in CSS pixels (no `viewBox`
+-- | scaling), so the legend's text is the size the stylesheet says at every
+-- | window width. The page lays them out in a row that wraps.
 data LegendMode = AnalysisLegend | ProtectionLegend
 
 derive instance eqLegendMode :: Eq LegendMode
 
-legendTree :: LegendMode -> Tree
-legendTree mode =
-  elem SVG
-    [ str "viewBox" ("0 0 " <> show diagramWidth <> " 92")
-    , str "preserveAspectRatio" "xMinYMin meet"
-    , str "class" "ge-legend"
-    , str "role" "img"
-    , str "aria-label" "Legend"
-    ]
-    [ elem Defs []
-        [ elem LinearGradient [ str "id" "ge-loading-ramp", str "x1" "0", str "x2" "1", str "y1" "0", str "y2" "0" ]
-            (map (\s -> elem Stop [ str "offset" (numberText 3 (s.at / 130.0)), str "stop-color" s.colour ] []) loadingStops)
-        , elem LinearGradient [ str "id" "ge-voltage-ramp", str "x1" "0", str "x2" "1", str "y1" "0", str "y2" "0" ]
-            (map (\i -> let t = toNumber i / 10.0 in elem Stop [ str "offset" (numberText 2 t), str "stop-color" (voltageColour (voltageDomain.low + t * (voltageDomain.high - voltageDomain.low))) ] []) (range 0 10))
-        ]
-    , group 0.0 "Line colour: loading, % of rating"
-        ( [ elem Rect [ num "x" 0.0, num "y" 26.0, num "width" 260.0, num "height" 10.0, str "fill" "url(#ge-loading-ramp)" ] [] ]
+type Legend =
+  { loading :: Tree
+  , lines :: Tree
+  , voltage :: Tree
+  , symbols :: Tree
+  }
+
+legendTrees :: LegendMode -> Legend
+legendTrees mode =
+  { loading:
+      part "Line colour: loading, % of rating" 280.0
+        ( [ elem Defs []
+              [ elem LinearGradient [ str "id" "ge-loading-ramp", str "x1" "0", str "x2" "1", str "y1" "0", str "y2" "0" ]
+                  (map (\s -> elem Stop [ str "offset" (numberText 3 (s.at / 130.0)), str "stop-color" s.colour ] []) loadingStops)
+              ]
+          , elem Rect [ num "x" 0.0, num "y" 26.0, num "width" 260.0, num "height" 10.0, str "fill" "url(#ge-loading-ramp)" ] []
+          ]
             <> map (\v -> tick (260.0 * v / 130.0) 36.0 (numberText 0 v)) [ 0.0, 60.0, 80.0, 100.0, 130.0 ]
         )
-    , case mode of
-        AnalysisLegend ->
-          group 300.0 "Line weight: taking it out (N-1)"
-            [ weight 0.0 Grid.Safe "safe"
-            , weight 78.0 Grid.Warning "warning"
-            , weight 172.0 Grid.Critical "critical"
-            ]
-        ProtectionLegend ->
-          group 300.0 "Line state"
-            [ swatchLine 0.0 "none" (loadingColour 40.0) unratedWidth "closed"
-            , swatchLine 72.0 "7 5" (loadingColour 40.0) 2.0 "open"
-            , swatchLine 140.0 "1.5 4" deadColour 2.0 "no source"
-            ]
-    , group 590.0 "Bus fill: voltage, pu"
-        ( [ elem Rect [ num "x" 0.0, num "y" 26.0, num "width" 200.0, num "height" 10.0, str "fill" "url(#ge-voltage-ramp)", str "stroke" ink, num "stroke-width" 0.6 ] [] ]
+  , lines: case mode of
+      AnalysisLegend ->
+        part "Line weight: taking it out (N-1)" 250.0
+          [ weight 0.0 Grid.Safe "safe"
+          , weight 70.0 Grid.Warning "warning"
+          , weight 164.0 Grid.Critical "critical"
+          ]
+      ProtectionLegend ->
+        part "Line state" 250.0
+          [ swatchLine 0.0 "none" (loadingColour 40.0) unratedWidth "closed"
+          , swatchLine 82.0 "7 5" openColour 2.0 "open"
+          , swatchLine 150.0 "1.5 4" deadColour 2.0 "no source"
+          ]
+  , voltage:
+      part "Bus fill: voltage, pu" 220.0
+        ( [ elem Defs []
+              [ elem LinearGradient [ str "id" "ge-voltage-ramp", str "x1" "0", str "x2" "1", str "y1" "0", str "y2" "0" ]
+                  (map (\i -> let t = toNumber i / 10.0 in elem Stop [ str "offset" (numberText 2 t), str "stop-color" (voltageColour (voltageDomain.low + t * (voltageDomain.high - voltageDomain.low))) ] []) (range 0 10))
+              ]
+          , elem Rect [ num "x" 0.0, num "y" 26.0, num "width" 200.0, num "height" 10.0, str "fill" "url(#ge-voltage-ramp)", str "stroke" ink, num "stroke-width" 0.6 ] []
+          ]
             <> map (\v -> tick (200.0 * (v - voltageDomain.low) / (voltageDomain.high - voltageDomain.low)) 36.0 (numberText 2 v)) [ 0.95, 1.0, 1.05 ]
         )
-    , group 830.0 "Symbols"
+  , symbols:
+      part "Symbols" 180.0
         [ elem Rect [ num "x" 0.0, num "y" 27.0, num "width" 24.0, num "height" 7.0, str "fill" "#ffffff", str "class" "ge-busbar" ] []
         , text [ num "x" 30.0, num "y" 35.0, str "class" "ge-legend-text" ] "bus"
-        , elem Circle [ num "cx" 72.0, num "cy" 30.5, num "r" 7.0, str "class" "ge-generator" ] []
-        , text [ num "x" 84.0, num "y" 35.0, str "class" "ge-legend-text" ] "generator"
-        , elem Rect [ num "x" 0.0, num "y" 50.0, num "width" 13.0, num "height" 13.0, str "class" "ge-grid" ] []
+        , elem Circle [ num "cx" 82.0, num "cy" 30.5, num "r" 7.0, str "class" "ge-generator" ] []
+        , text [ num "x" 94.0, num "y" 35.0, str "class" "ge-legend-text" ] "generator"
+        , elem Rect [ num "x" 5.0, num "y" 50.0, num "width" 13.0, num "height" 13.0, str "class" "ge-grid" ] []
         , text [ num "x" 30.0, num "y" 61.0, str "class" "ge-legend-text" ] "grid"
-        , elem Path [ str "d" "M 67 52 L 77 52 L 72 61 Z", str "class" "ge-load ge-load-head" ] []
-        , text [ num "x" 84.0, num "y" 61.0, str "class" "ge-legend-text" ] "load"
+        , elem Path [ str "d" "M 77 52 L 87 52 L 82 61 Z", str "class" "ge-load ge-load-head" ] []
+        , text [ num "x" 94.0, num "y" 61.0, str "class" "ge-legend-text" ] "load"
         ]
-    ]
+  }
   where
-  group x title children =
-    elem Group [ str "transform" ("translate(" <> show (x + 8.0) <> ",0)") ]
+  height = 70.0
+
+  -- One drawing, `width` CSS pixels wide, with its title. It is the same
+  -- element with the same attributes on every render (gap A).
+  part title width children =
+    elem SVG
+      [ str "viewBox" ("0 0 " <> show width <> " " <> show height)
+      , num "width" width
+      , num "height" height
+      , str "class" "ge-legend"
+      , str "role" "img"
+      , str "aria-label" title
+      ]
       ([ text [ num "x" 0.0, num "y" 14.0, str "class" "ge-legend-title" ] title ] <> children)
 
   tick x y label =
     elem Group []
       [ elem Line [ num "x1" x, num "y1" y, num "x2" x, num "y2" (y + 5.0), str "stroke" mutedInk, num "stroke-width" 1.0 ] []
-      , text [ num "x" x, num "y" (y + 17.0), str "text-anchor" "middle", str "class" "ge-legend-text" ] label
+      , text [ num "x" x, num "y" (y + 18.0), str "text-anchor" "middle", str "class" "ge-legend-text" ] label
       ]
 
   weight x severity label = swatchLine x "none" mutedInk (severityWidth severity) label

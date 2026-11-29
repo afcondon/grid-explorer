@@ -26,6 +26,7 @@ module GE.Diagram.Encoding
   , severityWidth
   , unratedWidth
   , deadColour
+  , openColour
   , ink
   , mutedInk
   , focusInk
@@ -56,6 +57,11 @@ paper = "#ffffff"
 deadColour :: String
 deadColour = "#c3c7cd"
 
+-- | An open line: no quantity either, but a definite state, so darker than
+-- | a dead one and drawn dashed.
+openColour :: String
+openColour = "#6b717b"
+
 -- | Loading in % of rating, and the colour at each stop. The page draws its
 -- | legend from the same stops.
 loadingStops :: Array { at :: Number, colour :: String }
@@ -67,6 +73,9 @@ loadingStops =
   , { at: 130.0, colour: "#6e0f0f" }
   ]
 
+-- | WORKAROUND, HYLOGRAPH-GAPS.md, gap D: `Hylograph.Scale` has no scale
+-- | from a numeric domain with several stops to colours, so this walks the
+-- | stops and interpolates between two with `interpolateRgb`.
 loadingColour :: Number -> String
 loadingColour percent =
   case find (\(Tuple _ upper) -> percent <= upper.at) (zip loadingStops (drop 1 loadingStops)) of
