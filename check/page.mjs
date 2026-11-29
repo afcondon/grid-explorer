@@ -14,6 +14,7 @@
 //   5. the browser logged no error.
 //
 // Uses the Chrome that is installed; set CHROME to point at another.
+// PAGE_URL=http://host:port checks a page that is already being served.
 // SCREENSHOT=file.png also saves the page as it stands after the cascade.
 
 import { spawn } from 'node:child_process';
@@ -46,9 +47,13 @@ const waitFor = async (url, what) => {
   throw new Error(`${what} did not answer at ${url} within 30 s`);
 };
 
-const apiPort = await sparePort();
-const webPort = await sparePort();
-const children = [
+// PAGE_URL=http://host:port checks a page that is already being served (the
+// supervised one, say) instead of starting a private copy.
+const served = process.env.PAGE_URL?.replace(/\/$/, '');
+const apiPort = served ? null : await sparePort();
+const webPort = served ? null : await sparePort();
+const pageUrl = served ?? `http://127.0.0.1:${webPort}`;
+const children = served ? [] : [
   spawn(path.join(ROOT, '.venv/bin/python'), ['columns/python/output-py'],
     { cwd: ROOT, env: { ...process.env, GE_API_PORT: String(apiPort) }, stdio: 'ignore' }),
   spawn('node', ['serve.mjs'],
@@ -67,8 +72,9 @@ const check = (name, ok, detail = '') => {
 };
 
 try {
-  await waitFor(`http://127.0.0.1:${apiPort}/`, 'the API');
-  await waitFor(`http://127.0.0.1:${webPort}/`, 'the page server');
+  if (!served) await waitFor(`http://127.0.0.1:${apiPort}/`, 'the API');
+  await waitFor(`${pageUrl}/`, 'the page server');
+  console.log(`checking ${pageUrl}`);
 
   browser = await puppeteer.launch({ executablePath: CHROME, headless: true });
   const page = await browser.newPage();
@@ -81,7 +87,7 @@ try {
   const until = (fn, ...args) => page.waitForFunction(fn, { timeout: 30000 }, ...args);
 
   // 1. the network loads
-  await page.goto(`http://127.0.0.1:${webPort}/`);
+  await page.goto(`${pageUrl}/`);
   await until(() => document.querySelector('#total-load') || document.querySelector('#error-message'));
   const loadError = await page.$('#error-message');
   check('the network loads', !loadError, loadError ? await text('#error-message') : '');
