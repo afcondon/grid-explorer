@@ -14,11 +14,12 @@ module Check.Entry
   , network
   , contingency
   , metrics
-  , cascade
+  , machines
+  , protection
   , encodeNetwork
   , encodeContingency
   , encodeMetrics
-  , encodeCascade
+  , encodeProtection
   , transcriptText
   ) where
 
@@ -27,13 +28,18 @@ import Prelude
 import Data.Argonaut.Core (Json, stringify)
 import Data.Array (find, mapMaybe)
 import Data.Codec.Argonaut as CA
+import Data.Either (Either(..))
+import Data.String (joinWith)
 import Effect (Effect)
-import Grid.Api (CascadeReport, ContingencyReport, NetworkMetrics, cascadeReportCodec, contingencyReportCodec, networkMetricsCodec)
-import Grid.Cascade as Cascade
+import Effect.Exception (throw)
+import Grid.Api (ContingencyReport, NetworkMetrics, ProtectionReport, contingencyReportCodec, networkMetricsCodec, protectionReportCodec)
 import Grid.Contingency as Contingency
+import Grid.Protection (Machines, describeProblem, machinesFrom, overcurrentMachine, protect, underVoltageMachine)
+import Grid.Request (protectionRequestIn)
+import Server.Files (readTextFile)
 import Grid.Metrics as Metrics
 import Grid.Pandapower (solver)
-import Grid.Scenarios (answers, demoCase)
+import Grid.Scenarios (answers, demoCase, demoLoadFactor)
 import Grid.Scenarios as Scenarios
 import Grid.Severity (defaultLimits)
 import Grid.Dispatch (operatingPoint, withBranchesOut, withBusesShed)
@@ -76,9 +82,25 @@ contingency described lf = Contingency.analyse solver defaultLimits described (L
 metrics :: CaseData -> Number -> Effect NetworkMetrics
 metrics described lf = Metrics.metrics <$> network described lf
 
-cascade :: CaseData -> Number -> Array Int -> Effect CascadeReport
-cascade described lf initial =
-  Cascade.simulate solver Cascade.defaultConfig described (LoadFactor lf) (map BranchId initial)
+-- | The device artifacts, from a machines directory, as the API reads them.
+machines :: String -> Effect Machines
+machines directory = do
+  overcurrent <- readTextFile (directory <> "/" <> overcurrentMachine <> ".json")
+  underVoltage <- readTextFile (directory <> "/" <> underVoltageMachine <> ".json")
+  case machinesFrom { overcurrent, underVoltage } of
+    Left why -> throw why
+    Right decoded -> pure decoded
+
+-- | A protection run for a request body, exactly as `POST /api/protection`
+-- | checks and runs it. A refused request, or a layout that will not run,
+-- | throws with the reason.
+protection :: Machines -> CaseData -> String -> Effect ProtectionReport
+protection decoded described requestBody =
+  case protectionRequestIn decoded described demoLoadFactor requestBody of
+    Left why -> throw ("refused: " <> why)
+    Right parameters -> protect solver decoded described parameters >>= case _ of
+      Left problems -> throw (joinWith "; " (map describeProblem problems))
+      Right report -> pure report
 
 encodeNetwork :: NetworkState -> String
 encodeNetwork = stringify <<< CA.encode networkStateCodec
@@ -89,14 +111,15 @@ encodeContingency = stringify <<< CA.encode contingencyReportCodec
 encodeMetrics :: NetworkMetrics -> String
 encodeMetrics = stringify <<< CA.encode networkMetricsCodec
 
-encodeCascade :: CascadeReport -> String
-encodeCascade = stringify <<< CA.encode cascadeReportCodec
+encodeProtection :: ProtectionReport -> String
+encodeProtection = stringify <<< CA.encode protectionReportCodec
 
 -- | The scenarios run against pandapower, with the solver's side written
 -- | down: the transcript the JavaScript test replays (`columns/node`).
-transcriptText :: Effect String
-transcriptText = do
+transcriptText :: String -> Effect String
+transcriptText machinesDirectory = do
+  decoded <- machines machinesDirectory
   recorder <- recording solver
-  result <- answers recorder.solver
+  result <- answers decoded recorder.solver
   calls <- recorder.calls
   pure (stringify (CA.encode transcriptCodec { calls, answers: result }))

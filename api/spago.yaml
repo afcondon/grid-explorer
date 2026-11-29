@@ -5,14 +5,26 @@
 # responses with these codecs; the web column decodes with the same ones. A
 # field renamed here changes both sides at once.
 #
+# The protection timeline's types and codecs are the devices package's
+# (`Grid.Devices.Codec`); this package re-exports the identifiers and refers
+# to the timeline codec, so the page decodes with the value the API encodes
+# with.
+#
 # FFI-free, and it must stay so: it compiles under the JavaScript backend and
 # under purepy (argonaut-core and foreign-object have purepy shims since
 # Pythia ADR-0005).
 package:
   name: grid-explorer-api
   dependencies:
+    - argonaut-core
     - arrays
+    - codec
     - codec-argonaut
+    - either
+    - foreign-object
+    - glassbox
+    - grid-explorer-devices
     - maybe
     - newtype
     - prelude
+    - tuples

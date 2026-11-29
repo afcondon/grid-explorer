@@ -24,7 +24,7 @@ if len(sys.argv) != 2:
     sys.exit("usage: record.py <transcript.json>")
 
 t = time.perf_counter()
-text = Entry.transcriptText()
+text = Entry.transcriptText(os.path.join(ROOT, "devices", "machines"))()
 with open(sys.argv[1], "w", encoding="utf-8") as f:
     f.write(text)
 print(f"recorded {len(text):,} characters in {time.perf_counter() - t:.1f} s: {sys.argv[1]}")

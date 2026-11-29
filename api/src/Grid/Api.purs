@@ -15,10 +15,18 @@ module Grid.Api
   , networkPath
   , contingencyPath
   , metricsPath
-  , simulatePath
+  , protectionPath
   , loadFactorParam
-  , SimulateRequest
-  , simulateRequestCodec
+  , SettingScope(..)
+  , Setting
+  , settingCodec
+  , ProtectionRequest
+  , protectionRequestCodec
+  , DeviceLayout
+  , deviceLayoutCodec
+  , ProtectionReport
+  , protectionReportCodec
+  , module Grid.Devices.Codec
   , Limits
   , limitsCodec
   , Overload
@@ -33,10 +41,6 @@ module Grid.Api
   , branchExposureCodec
   , ContingencyReport
   , contingencyReportCodec
-  , CascadeStep
-  , cascadeStepCodec
-  , CascadeReport
-  , cascadeReportCodec
   , TopologyMetrics
   , topologyMetricsCodec
   , LoadingMetrics
@@ -45,10 +49,21 @@ module Grid.Api
   , networkMetricsCodec
   ) where
 
+import Prelude
+
+import Data.Argonaut.Core as J
+import Data.Codec as Codec
 import Data.Codec.Argonaut as CA
 import Data.Codec.Argonaut.Record as CAR
-import Data.Maybe (Maybe)
-import Grid.Types (BranchId, BranchKind, BusId, CaseName, LoadFactor, NetworkState, Severity, branchIdCodec, branchKindCodec, busIdCodec, caseNameCodec, loadFactorCodec, networkStateCodec, severityCodec)
+import Data.Either (Either(..), note)
+import Data.Maybe (Maybe(..))
+import Data.Tuple (Tuple(..))
+import Foreign.Object as Object
+import Glassbox.Codec.JSON (specCodec)
+import Glassbox.Spec (ConfigId(..), Spec, Value(..))
+import Grid.Devices.Codec (attachmentCodec, deviceIdCodec, timelineCodec)
+import Grid.Devices.Types (Attachment, DeviceId, Timeline)
+import Grid.Types (BranchId, BranchKind, BusId, CaseName, LoadFactor, Severity, branchIdCodec, branchKindCodec, busIdCodec, caseNameCodec, loadFactorCodec, severityCodec)
 
 -- | Every answer is wrapped the same way.
 type Envelope a =
@@ -89,24 +104,129 @@ contingencyPath = "/api/contingency"
 metricsPath :: String
 metricsPath = "/api/metrics"
 
-simulatePath :: String
-simulatePath = "/api/simulate"
+protectionPath :: String
+protectionPath = "/api/protection"
 
 -- | The query parameter (and request-body field) carrying the load factor.
 loadFactorParam :: String
 loadFactorParam = "loadFactor"
 
--- | Body of `POST /api/simulate`. With no `loadFactor` the API's default is
--- | used.
-type SimulateRequest =
-  { initialFailures :: Array BranchId
-  , loadFactor :: Maybe LoadFactor
+-- | Which devices a setting is for: every device running a machine (named by
+-- | the artifact's `id`), or one device.
+data SettingScope
+  = EveryDeviceOf String
+  | OneDevice DeviceId
+
+derive instance eqSettingScope :: Eq SettingScope
+
+-- | One config value overridden for a run. `config` is a config the
+-- | machine declares and `value` must be of the kind of its default
+-- | (`Grid.Request` checks both before anything runs).
+type Setting =
+  { scope :: SettingScope
+  , config :: ConfigId
+  , value :: Value
   }
 
-simulateRequestCodec :: CA.JsonCodec SimulateRequest
-simulateRequestCodec = CAR.object "SimulateRequest"
-  { initialFailures: CA.array branchIdCodec
+-- | `{"machine": "overcurrent-relay", "config": "reclose-attempts", "value": 0}`,
+-- | or `{"device": "oc-39", ...}` for one device. Exactly one of the two.
+-- | A value is its bare JSON self, as in a Glassbox artifact.
+settingCodec :: CA.JsonCodec Setting
+settingCodec = Codec.codec' decode encode
+  where
+  encode setting = J.fromObject (Object.fromFoldable (scopePart <> rest))
+    where
+    scopePart = case setting.scope of
+      EveryDeviceOf machine -> [ Tuple "machine" (J.fromString machine) ]
+      OneDevice device -> [ Tuple "device" (CA.encode deviceIdCodec device) ]
+    rest =
+      [ Tuple "config" (CA.encode configIdCodec setting.config)
+      , Tuple "value" (CA.encode valueCodec setting.value)
+      ]
+  decode json = do
+    o <- note (CA.TypeMismatch "Setting") (J.toObject json)
+    scope <- case Object.lookup "machine" o, Object.lookup "device" o of
+      Just machine, Nothing -> EveryDeviceOf <$> CA.decode (CA.string) machine
+      Nothing, Just device -> OneDevice <$> CA.decode deviceIdCodec device
+      _, _ -> Left (CA.TypeMismatch "a setting names exactly one of machine or device")
+    config <- note (CA.AtKey "config" CA.MissingValue) (Object.lookup "config" o) >>= CA.decode configIdCodec
+    value <- note (CA.AtKey "value" CA.MissingValue) (Object.lookup "value" o) >>= CA.decode valueCodec
+    pure { scope, config, value }
+
+configIdCodec :: CA.JsonCodec ConfigId
+configIdCodec = CA.prismaticCodec "ConfigId" (Just <<< ConfigId) (\(ConfigId c) -> c) CA.string
+
+valueCodec :: CA.JsonCodec Value
+valueCodec = Codec.codec' decode encode
+  where
+  encode = case _ of
+    VNumber n -> J.fromNumber n
+    VBoolean b -> J.fromBoolean b
+    VString t -> J.fromString t
+  wrong :: forall a. a -> Either CA.JsonDecodeError Value
+  wrong = const (Left (CA.TypeMismatch "a number, a boolean or a string"))
+  decode = J.caseJson wrong (Right <<< VBoolean) (Right <<< VNumber) (Right <<< VString) wrong wrong
+
+-- | Body of `POST /api/protection`: the branches taken out at time zero
+-- | (`forcedOut`, may be empty), and optionally the load factor (the API's
+-- | default otherwise), whether every bus with load has an under-voltage
+-- | relay (`underVoltage`, default true), and settings.
+type ProtectionRequest =
+  { forcedOut :: Array BranchId
+  , loadFactor :: Maybe LoadFactor
+  , underVoltage :: Maybe Boolean
+  , settings :: Maybe (Array Setting)
+  }
+
+protectionRequestCodec :: CA.JsonCodec ProtectionRequest
+protectionRequestCodec = CAR.object "ProtectionRequest"
+  { forcedOut: CA.array branchIdCodec
   , loadFactor: CAR.optional loadFactorCodec
+  , underVoltage: CAR.optional CA.boolean
+  , settings: CAR.optional (CA.array settingCodec)
+  }
+
+-- | One device as it ran: its machine (an artifact's `id`, found in the
+-- | report's `machines`), what it is attached to, and the settings that
+-- | override that machine's defaults for it, one per config, by config id.
+type DeviceLayout =
+  { id :: DeviceId
+  , machine :: String
+  , attachment :: Attachment
+  , settings :: Array { config :: ConfigId, value :: Value }
+  }
+
+deviceLayoutCodec :: CA.JsonCodec DeviceLayout
+deviceLayoutCodec = CAR.object "DeviceLayout"
+  { id: deviceIdCodec
+  , machine: CA.string
+  , attachment: attachmentCodec
+  , settings: CA.array (CAR.object "DeviceSetting" { config: configIdCodec, value: valueCodec })
+  }
+
+-- | The answer to `POST /api/protection`. `machines` are the artifacts
+-- | verbatim (Glassbox's own codec), so a reader has the labels and every
+-- | state's deadline; `devices` say which runs where; `timeline` is the run
+-- | (`Grid.Devices.Codec.timelineCodec`, `devices/README.md`, "Semantics").
+type ProtectionReport =
+  { caseName :: CaseName
+  , loadFactor :: LoadFactor
+  , forcedOut :: Array BranchId
+  , underVoltage :: Boolean
+  , machines :: Array Spec
+  , devices :: Array DeviceLayout
+  , timeline :: Timeline
+  }
+
+protectionReportCodec :: CA.JsonCodec ProtectionReport
+protectionReportCodec = CAR.object "ProtectionReport"
+  { caseName: caseNameCodec
+  , loadFactor: loadFactorCodec
+  , forcedOut: CA.array branchIdCodec
+  , underVoltage: CA.boolean
+  , machines: CA.array specCodec
+  , devices: CA.array deviceLayoutCodec
+  , timeline: timelineCodec
   }
 
 -- | The thresholds a planner would argue about, in one record, and sent with
@@ -275,52 +395,6 @@ contingencyReportCodec = CAR.object "ContingencyReport"
   , safeCount: CA.int
   , outages: CA.array outageVerdictCodec
   , branches: CA.array branchExposureCodec
-  }
-
--- | One round of a cascade: what was over its rating, what tripped, which
--- | buses lost their last path to a source, and the load that went with them.
-type CascadeStep =
-  { round :: Int
-  , overloadedLines :: Array BranchId
-  , trippedLines :: Array BranchId
-  , islandedBuses :: Array BusId
-  , loadShedMw :: Number
-  , cumulativeLoadLostMw :: Number
-  }
-
-cascadeStepCodec :: CA.JsonCodec CascadeStep
-cascadeStepCodec = CAR.object "CascadeStep"
-  { round: CA.int
-  , overloadedLines: CA.array branchIdCodec
-  , trippedLines: CA.array branchIdCodec
-  , islandedBuses: CA.array busIdCodec
-  , loadShedMw: CA.number
-  , cumulativeLoadLostMw: CA.number
-  }
-
-type CascadeReport =
-  { caseName :: CaseName
-  , loadFactor :: LoadFactor
-  , converged :: Boolean
-  , initialFailures :: Array BranchId
-  , steps :: Array CascadeStep
-  , totalLoadLostMw :: Number
-  , totalLinesLost :: Int
-  , cascadeDepth :: Int
-  , finalNetwork :: NetworkState
-  }
-
-cascadeReportCodec :: CA.JsonCodec CascadeReport
-cascadeReportCodec = CAR.object "CascadeReport"
-  { caseName: caseNameCodec
-  , loadFactor: loadFactorCodec
-  , converged: CA.boolean
-  , initialFailures: CA.array branchIdCodec
-  , steps: CA.array cascadeStepCodec
-  , totalLoadLostMw: CA.number
-  , totalLinesLost: CA.int
-  , cascadeDepth: CA.int
-  , finalNetwork: networkStateCodec
   }
 
 type TopologyMetrics =

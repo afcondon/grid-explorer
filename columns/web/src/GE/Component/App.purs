@@ -1,36 +1,35 @@
--- | The Grid Explorer page: the network, the load-factor knob, N-1 and the
--- | cascade.
+-- | The Grid Explorer page: the network, the load-factor knob and N-1.
+-- |
+-- | The old threshold cascade was retired with its endpoint in phase 2 of the
+-- | rework; the protection simulation that replaced it (`POST
+-- | /api/protection`) is drawn by the page's phase 3 rewrite, not here.
 module GE.Component.App where
 
 import Prelude
 
-import Data.Array (elem, filter, length, snoc)
+import Data.Array (length)
 import Data.Either (Either(..))
-import Data.Maybe (Maybe(..), isJust)
+import Data.Maybe (Maybe(..))
 import Data.Number (fromString)
 import Data.Number.Format (fixed, toStringWith)
 import Effect.Aff.Class (class MonadAff, liftAff)
 import Effect.Class (liftEffect)
 import GE.Data.Loader as Loader
 import GE.Types (AppPhase(..))
-import GE.Viz.CascadeTimeline as CascadeTimeline
 import GE.Viz.NetworkGraph as NetworkGraph
 import Data.Newtype (unwrap)
-import Grid.Api (CascadeReport, ContingencyReport)
-import Grid.Types (BranchId(..), LoadFactor(..), NetworkState)
+import Grid.Api (ContingencyReport)
+import Grid.Types (LoadFactor(..), NetworkState)
 import Halogen as H
 import Halogen.HTML as HH
 import Halogen.HTML.Events as HE
 import Halogen.HTML.Properties as HP
-import Halogen.Subscription as HS
 
 type State =
   { phase :: AppPhase
   , loadFactor :: LoadFactor
   , network :: Maybe NetworkState
   , contingency :: Maybe ContingencyReport
-  , cascade :: Maybe CascadeReport
-  , selectedLines :: Array BranchId
   , statusMessage :: String
   }
 
@@ -38,9 +37,6 @@ data Action
   = Initialize
   | SetLoadFactor String
   | RunContingency
-  | SimulateCascade
-  | LineClicked BranchId
-  | ClearSelection
 
 -- | The operating point the page opens at. The API's own default is the same
 -- | figure; the page always sends its own, so the two cannot disagree.
@@ -63,8 +59,6 @@ initialState _ =
   , loadFactor: initialLoadFactor
   , network: Nothing
   , contingency: Nothing
-  , cascade: Nothing
-  , selectedLines: []
   , statusMessage: "Loading..."
   }
 
@@ -90,15 +84,9 @@ render state = case state.phase of
       , HH.div [ HP.class_ (H.ClassName "main-content") ]
           [ HH.div [ HP.class_ (H.ClassName "panel network-panel") ]
               [ HH.h3_ [ HH.text "Network Topology" ]
-              , HH.p [ HP.class_ (H.ClassName "panel-hint") ]
-                  [ HH.text "Click lines to take them out, then simulate the cascade. A toy model: lines trip at once at 100 % of rating, generation is scaled with load but never redispatched after a trip, and an island with no slack bus is shed whole." ]
               , HH.div [ HP.id "network-container" ] []
               ]
           , renderInfoPanel state
-          ]
-      , HH.div [ HP.class_ (H.ClassName "panel cascade-panel") ]
-          [ HH.h3_ [ HH.text "Cascade Timeline" ]
-          , HH.div [ HP.id "cascade-container" ] []
           ]
       ]
 
@@ -107,7 +95,7 @@ renderHeader =
   HH.header_
     [ HH.h1_ [ HH.text "Grid Explorer" ]
     , HH.p [ HP.class_ (H.ClassName "subtitle") ]
-        [ HH.text "IEEE 30-bus network: power flow, N-1 and cascading failure" ]
+        [ HH.text "IEEE 30-bus network: power flow and N-1" ]
     , HH.div [ HP.class_ (H.ClassName "tech-badges") ]
         [ badge "PureScript analysis"
         , badge "compiled to Python by Pythia"
@@ -141,17 +129,6 @@ renderControls state =
             , HE.onClick \_ -> RunContingency
             ]
             [ HH.text "N-1 Analysis" ]
-        , HH.button
-            [ HP.class_ (H.ClassName "btn btn-primary")
-            , HP.id "simulate-cascade"
-            , HE.onClick \_ -> SimulateCascade
-            ]
-            [ HH.text ("Simulate Cascade (" <> show (length state.selectedLines) <> " lines)") ]
-        , HH.button
-            [ HP.class_ (H.ClassName "btn btn-secondary")
-            , HE.onClick \_ -> ClearSelection
-            ]
-            [ HH.text "Clear Selection" ]
         ]
     , HH.div [ HP.class_ (H.ClassName "status"), HP.id "status" ]
         [ HH.text state.statusMessage ]
@@ -167,7 +144,7 @@ renderInfoPanel state =
 renderNetworkStats :: forall m. State -> H.ComponentHTML Action () m
 renderNetworkStats state =
   HH.div [ HP.class_ (H.ClassName "info-section") ]
-    [ HH.h4_ [ HH.text (if isJust state.cascade then "Network Statistics (after the cascade)" else "Network Statistics") ]
+    [ HH.h4_ [ HH.text "Network Statistics" ]
     , case state.network of
         Nothing -> HH.text "..."
         Just network ->
@@ -213,13 +190,9 @@ handleAction = case _ of
       Right network -> do
         H.modify_ _ { phase = Ready, network = Just network, statusMessage = "Ready" }
         liftEffect $ NetworkGraph.create "#network-container" network NetworkGraph.defaultConfig
-        { emitter, listener } <- liftEffect HS.create
-        void $ H.subscribe emitter
-        liftEffect $ NetworkGraph.setLineClickCallback \lineId ->
-          HS.notify listener (LineClicked (BranchId lineId))
 
   -- A new operating point is a new experiment: the picture is re-solved, and
-  -- the N-1 and cascade results, which were for the old one, are dropped.
+  -- the N-1 results, which were for the old one, are dropped.
   SetLoadFactor raw -> case fromString raw of
     Nothing -> pure unit
     Just factor -> do
@@ -231,11 +204,9 @@ handleAction = case _ of
           H.modify_ _
             { network = Just network
             , contingency = Nothing
-            , cascade = Nothing
             , statusMessage = "Solved at load factor " <> decimals 2 factor
             }
           liftEffect $ NetworkGraph.update "#network-container" network
-          liftEffect $ CascadeTimeline.clear "#cascade-container"
 
   RunContingency -> do
     state <- H.modify _ { statusMessage = "Running N-1 contingency analysis..." }
@@ -247,52 +218,6 @@ handleAction = case _ of
         current <- H.gets _.loadFactor
         when (current == state.loadFactor) do
           H.modify_ _ { contingency = Just report, statusMessage = "N-1 analysis complete" }
-
-  SimulateCascade -> do
-    state <- H.get
-    case state.selectedLines of
-      [] -> H.modify_ _ { statusMessage = "Select lines first (click on lines)" }
-      selected -> do
-        H.modify_ _ { statusMessage = "Simulating cascade..." }
-        liftAff (Loader.simulateCascade state.loadFactor selected) >>= case _ of
-          Left err -> H.modify_ _ { statusMessage = "Error: " <> err }
-          Right report -> do
-            current <- H.gets _.loadFactor
-            when (current == state.loadFactor) do
-              H.modify_ _
-                { cascade = Just report
-                -- The figures beside the picture are the picture's: the
-                -- network as the cascade left it.
-                , network = Just report.finalNetwork
-                , statusMessage = cascadeSummary report
-                }
-              liftEffect $ CascadeTimeline.create "#cascade-container" report
-              liftEffect $ NetworkGraph.update "#network-container" report.finalNetwork
-
-  LineClicked lineId -> do
-    state <- H.modify \s -> s { selectedLines = toggle lineId s.selectedLines }
-    H.modify_ _ { statusMessage = show (length state.selectedLines) <> " lines selected" }
-
-  ClearSelection -> do
-    H.modify_ _ { selectedLines = [], statusMessage = "Selection cleared" }
-    liftEffect NetworkGraph.clearSelection
-
--- | What a cascade came to. A network that stopped solving is said to have
--- | done so: its load-shed figure is only what was counted before that.
-cascadeSummary :: CascadeReport -> String
-cascadeSummary report
-  | not report.converged =
-      "Cascade: " <> show report.totalLinesLost
-        <> " more lines lost, then the power flow no longer solves (collapse)"
-  | otherwise =
-      "Cascade: " <> show report.totalLinesLost <> " more lines lost, "
-        <> decimals 2 report.totalLoadLostMw
-        <> " MW shed"
-
-toggle :: forall a. Eq a => a -> Array a -> Array a
-toggle x xs
-  | elem x xs = filter (_ /= x) xs
-  | otherwise = snoc xs x
 
 decimals :: Int -> Number -> String
 decimals n = toStringWith (fixed n)

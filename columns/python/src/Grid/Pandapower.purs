@@ -1,4 +1,4 @@
--- | The solver the Python column supplies: pandapower, behind three foreign
+-- | The solver the Python column supplies: pandapower, behind four foreign
 -- | calls that each take a JSON description and answer JSON.
 -- |
 -- | The JSON is encoded and decoded here with the codecs in `Grid.Solver`,
@@ -17,12 +17,14 @@ import Data.Either (Either(..))
 import Effect (Effect)
 import Effect.Exception (throw)
 import Effect.Uncurried (EffectFn1, runEffectFn1)
-import Grid.Solver (Solver, caseDataCodec, solveResultCodec, solveSpecCodec, sweepResultCodec, sweepSpecCodec)
+import Grid.Solver (Solver, caseDataCodec, flowsCodec, solveResultCodec, solveSpecCodec, sweepResultCodec, sweepSpecCodec)
 import Grid.Types (caseNameCodec)
 
 foreign import describeImpl :: EffectFn1 Json Json
 
 foreign import solveImpl :: EffectFn1 Json Json
+
+foreign import flowsImpl :: EffectFn1 Json Json
 
 foreign import sweepImpl :: EffectFn1 Json Json
 
@@ -30,6 +32,7 @@ solver :: Solver Effect
 solver =
   { describe: call "describe" describeImpl caseNameCodec caseDataCodec
   , solve: call "solve" solveImpl solveSpecCodec solveResultCodec
+  , flows: call "flows" flowsImpl solveSpecCodec flowsCodec
   , sweep: call "sweep" sweepImpl sweepSpecCodec sweepResultCodec
   }
 

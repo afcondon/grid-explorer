@@ -8,14 +8,15 @@
 //   1. the network loads: 30 buses and 41 branches drawn, total load shown;
 //   2. the load factor moves it: a different operating point, a different load;
 //   3. N-1 reports what the API's README says it reports at 0.7;
-//   4. breaking a line recomputes: take out line 9, simulate, and the line
-//      the cascade trips is drawn out of service, with the load shed in the
-//      status line and the statistics those of the network left;
-//   5. the browser logged no error.
+//   4. the browser logged no error.
+//
+// The old threshold cascade, and its check here, were retired in phase 2 of
+// the rework with `/api/simulate`. The protection simulation that replaced it
+// is checked over HTTP (`check/api.py`); the page draws it from phase 3.
 //
 // Uses the Chrome that is installed; set CHROME to point at another.
 // PAGE_URL=http://host:port checks a page that is already being served.
-// SCREENSHOT=file.png also saves the page as it stands after the cascade.
+// SCREENSHOT=file.png also saves the page as it stands after N-1.
 
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
@@ -104,39 +105,23 @@ try {
   check('N-1 at 0.7: 2 critical, 5 warning, 34 safe',
     summary === '2 Critical5 Warning34 Safe' || summary === '2 Critical 5 Warning 34 Safe', summary);
 
-  // 4. break a line, see it recomputed
-  const strokeOf = (id) => page.$eval(`[data-line-id="${id}"]`, (el) => el.getAttribute('stroke'));
-  const before = await strokeOf(39);
-  await page.$eval('[data-line-id="9"]', (el) => el.dispatchEvent(new MouseEvent('click', { bubbles: true })));
-  await until(() => document.querySelector('#simulate-cascade').textContent.includes('(1 lines)'));
-  await page.click('#simulate-cascade');
-  await until(() => document.querySelector('#status').textContent.startsWith('Cascade:'));
-  const status = await text('#status');
-  check('line 9 out: 1 more line lost, 21.00 MW shed', status === 'Cascade: 1 more lines lost, 21.00 MW shed', status);
-  const after = await Promise.all([39].map(strokeOf));
-  check('the tripped line 39 is redrawn out of service',
-    before !== '#bdbdbd' && after.every((s) => s === '#bdbdbd'), `before ${before}, after ${after.join(' ')}`);
-  check('the cascade timeline is drawn', (await count('#cascade-container rect.bar')) === 1);
-  const loadAfterCascade = await text('#total-load');
-  check('the figures beside the picture are the network after the cascade: 111.44 MW',
-    loadAfterCascade === '111.44 MW', loadAfterCascade);
   if (process.env.SCREENSHOT) {
     await page.setViewport({ width: 1280, height: 900 });
     await new Promise((r) => setTimeout(r, 3000)); // let the layout settle
     await page.screenshot({ path: process.env.SCREENSHOT });
   }
 
-  // 2. the load factor moves it (last, because it clears the cascade)
+  // 2. the load factor moves it (last, because it clears N-1)
   await page.$eval('#load-factor', (el) => {
     el.value = '1';
     el.dispatchEvent(new Event('change', { bubbles: true }));
   });
-  await until((was) => document.querySelector('#total-load').textContent.trim() !== was, loadAfterCascade);
+  await until((was) => document.querySelector('#total-load').textContent.trim() !== was, loadAt07);
   const loadAt10 = await text('#total-load');
   check('total load at 1.0 is 189.20 MW', loadAt10 === '189.20 MW', loadAt10);
-  check('a new operating point clears the cascade', (await count('#cascade-container rect.bar')) === 0);
+  check('a new operating point clears N-1', (await page.$('#contingency-summary')) === null);
 
-  // 5. nothing went wrong quietly
+  // 4. nothing went wrong quietly
   check('no browser errors', errors.length === 0, errors.join(' | '));
 } catch (err) {
   console.log(`FAIL  ${err.message}`);

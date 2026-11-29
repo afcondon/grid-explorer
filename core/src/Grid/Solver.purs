@@ -37,8 +37,8 @@ module Grid.Solver
   , solveResultCodec
   , SweepSpec
   , sweepSpecCodec
-  , OutageRow
-  , outageRowCodec
+  , Flows
+  , flowsCodec
   , Extreme
   , SweepResult
   , sweepResultCodec
@@ -57,6 +57,10 @@ import Grid.Types (BranchId(..), BranchKind(..), BusId, CaseName, branchKindCode
 -- |
 -- | - `describe`: the elements of a reference case, as the case defines them.
 -- | - `solve`: one AC power flow at a described operating point.
+-- | - `flows`: the same solve, answered narrowly: bus voltages and branch
+-- |   loadings only, the three quantities the N-1 verdict and the protection
+-- |   relays read. The protection simulation solves once per wave and reads
+-- |   nothing else, so this is what it asks for.
 -- | - `sweep`: N-1 over a described set of outages, in one call. The Python
 -- |   column answers it with pandapower's `run_contingency`.
 -- |
@@ -65,6 +69,7 @@ import Grid.Types (BranchId(..), BranchKind(..), BusId, CaseName, branchKindCode
 type Solver m =
   { describe :: CaseName -> m CaseData
   , solve :: SolveSpec -> m SolveResult
+  , flows :: SolveSpec -> m Flows
   , sweep :: SweepSpec -> m SweepResult
   }
 
@@ -264,18 +269,20 @@ sweepSpecCodec = CAR.object "SweepSpec"
   , outages: CA.array branchElementCodec
   }
 
--- | What one solve of the sweep left: the three quantities the verdict reads,
--- | in table order. Narrower than a `SolveResult` on purpose: forty-two of
--- | these cross at once.
-type OutageRow =
+-- | What one solve left, narrowed to the three quantities the N-1 verdict and
+-- | the protection relays read, in table order. Narrower than a
+-- | `SolveResult` on purpose: forty-two of these cross at once in a sweep, and
+-- | one per wave in a protection run. When the power flow did not converge
+-- | every array is empty.
+type Flows =
   { converged :: Boolean
   , busVoltagePu :: Array (Maybe Number)
   , lineLoadingPercent :: Array (Maybe Number)
   , transformerLoadingPercent :: Array (Maybe Number)
   }
 
-outageRowCodec :: CA.JsonCodec OutageRow
-outageRowCodec = CAR.object "OutageRow"
+flowsCodec :: CA.JsonCodec Flows
+flowsCodec = CAR.object "Flows"
   { converged: CA.boolean
   , busVoltagePu: CA.array (CAC.maybe CA.number)
   , lineLoadingPercent: CA.array (CAC.maybe CA.number)
@@ -293,16 +300,16 @@ type Extreme =
 -- | has one row per outage asked for, in the order asked; the extremes are
 -- | pandapower's, one per line and one per transformer, in table order.
 type SweepResult =
-  { intact :: OutageRow
-  , outages :: Array { outage :: BranchElement, row :: OutageRow }
+  { intact :: Flows
+  , outages :: Array { outage :: BranchElement, row :: Flows }
   , lineExtremes :: Array Extreme
   , transformerExtremes :: Array Extreme
   }
 
 sweepResultCodec :: CA.JsonCodec SweepResult
 sweepResultCodec = CAR.object "SweepResult"
-  { intact: outageRowCodec
-  , outages: CA.array (CAR.object "SweptOutage" { outage: branchElementCodec, row: outageRowCodec })
+  { intact: flowsCodec
+  , outages: CA.array (CAR.object "SweptOutage" { outage: branchElementCodec, row: flowsCodec })
   , lineExtremes: CA.array extremeCodec
   , transformerExtremes: CA.array extremeCodec
   }

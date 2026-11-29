@@ -12,10 +12,8 @@
 module Grid.Types
   ( CaseName(..)
   , caseNameCodec
-  , BusId(..)
-  , busIdCodec
-  , BranchId(..)
-  , branchIdCodec
+  , module Grid.Devices.Types
+  , module Grid.Devices.Codec
   , GeneratorId(..)
   , generatorIdCodec
   , LoadFactor(..)
@@ -46,6 +44,8 @@ import Data.Codec.Argonaut as CA
 import Data.Codec.Argonaut.Record as CAR
 import Data.Maybe (Maybe(..))
 import Data.Newtype (class Newtype)
+import Grid.Devices.Codec (branchIdCodec, busIdCodec)
+import Grid.Devices.Types (BranchId(..), BusId(..))
 
 -- | Name of a pandapower reference network.
 newtype CaseName = CaseName String
@@ -58,29 +58,11 @@ derive newtype instance showCaseName :: Show CaseName
 caseNameCodec :: CA.JsonCodec CaseName
 caseNameCodec = CA.coercible "CaseName" CA.string
 
--- | A bus: pandapower's bus index.
-newtype BusId = BusId Int
-
-derive instance newtypeBusId :: Newtype BusId _
-derive newtype instance eqBusId :: Eq BusId
-derive newtype instance ordBusId :: Ord BusId
-derive newtype instance showBusId :: Show BusId
-
-busIdCodec :: CA.JsonCodec BusId
-busIdCodec = CA.coercible "BusId" CA.int
-
--- | A branch: a line or a transformer. Lines keep their pandapower index;
--- | transformers are numbered from 1000 (`Grid.Solver.branchIdOf`), so one
--- | number names one branch on the page and in a request.
-newtype BranchId = BranchId Int
-
-derive instance newtypeBranchId :: Newtype BranchId _
-derive newtype instance eqBranchId :: Eq BranchId
-derive newtype instance ordBranchId :: Ord BranchId
-derive newtype instance showBranchId :: Show BranchId
-
-branchIdCodec :: CA.JsonCodec BranchId
-branchIdCodec = CA.coercible "BranchId" CA.int
+-- A bus (`BusId`, pandapower's bus index) and a branch (`BranchId`: a line
+-- keeps its pandapower index, a transformer is numbered from 1000, see
+-- `Grid.Solver.branchIdOf`) are defined by the protection package, the
+-- lowest layer, with their codecs, and re-exported here. One branch has one
+-- type and one codec, in the analysis, the protection simulation and the page.
 
 -- | A source of power: a generator keeps its pandapower index; the external
 -- | grid (the slack) is numbered from 1000.

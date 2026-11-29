@@ -25,7 +25,7 @@ import Grid.Api (BranchExposure, ContingencyReport, IntactCase, Limits, Overload
 import Grid.Dispatch (operatingPoint)
 import Grid.Network (loadAtBuses, resultAt)
 import Grid.Severity (chargedLoadingLevel, chargedVoltageLevel, loadingLevel, outageSeverity, voltageLevel)
-import Grid.Solver (BranchElement, CaseData, Extreme, OutageRow, Solver, SolveSpec, SweepResult, branchIdOf)
+import Grid.Solver (BranchElement, CaseData, Extreme, Flows, Solver, SolveSpec, SweepResult, branchIdOf)
 import Grid.Types (BranchKind(..), BusId, LoadFactor, Severity(..), severityRank)
 
 -- | Branches worth opening: those in service in the case. An already-open
@@ -52,7 +52,7 @@ slots caseData =
 
 -- | A branch's loading in a row, if it carries a defined flow there: in
 -- | service in the case, not the branch taken out, and with a result.
-loadingIn :: OutageRow -> Maybe BranchElement -> Slot -> Maybe Number
+loadingIn :: Flows -> Maybe BranchElement -> Slot -> Maybe Number
 loadingIn row outage slot
   | not slot.inService = Nothing
   | outage == Just slot.element = Nothing
@@ -106,7 +106,7 @@ report limits caseData loadFactor base swept =
 
   verdicts = map (\swept' -> verdict swept'.outage swept'.row) swept.outages
 
-  verdict :: BranchElement -> OutageRow -> OutageVerdict
+  verdict :: BranchElement -> Flows -> OutageVerdict
   verdict outage row
     | not row.converged =
         { outage: branchIdOf outage

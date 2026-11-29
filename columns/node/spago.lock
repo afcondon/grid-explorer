@@ -699,11 +699,19 @@
       }
     },
     "extra_packages": {
+      "glassbox": {
+        "git": "https://github.com/afcondon/purescript-glassbox.git",
+        "ref": "31150a4595ed9953bce4054b291af1bac1d54844",
+        "subdir": "core"
+      },
       "grid-explorer-api": {
         "path": "../../api"
       },
       "grid-explorer-core": {
         "path": "../../core"
+      },
+      "grid-explorer-devices": {
+        "path": "../../devices"
       }
     }
   },
@@ -1056,15 +1064,49 @@
         "unfoldable"
       ]
     },
+    "glassbox": {
+      "type": "git",
+      "url": "https://github.com/afcondon/purescript-glassbox.git",
+      "rev": "31150a4595ed9953bce4054b291af1bac1d54844",
+      "subdir": "core",
+      "dependencies": [
+        "argonaut-core",
+        "arrays",
+        "bifunctors",
+        "codec",
+        "codec-argonaut",
+        "control",
+        "either",
+        "foldable-traversable",
+        "foreign-object",
+        "integers",
+        "maybe",
+        "numbers",
+        "ordered-collections",
+        "parsing",
+        "prelude",
+        "record",
+        "strings",
+        "tuples",
+        "variant"
+      ]
+    },
     "grid-explorer-api": {
       "type": "local",
       "path": "../../api",
       "dependencies": [
+        "argonaut-core",
         "arrays",
+        "codec",
         "codec-argonaut",
+        "either",
+        "foreign-object",
+        "glassbox",
+        "grid-explorer-devices",
         "maybe",
         "newtype",
-        "prelude"
+        "prelude",
+        "tuples"
       ]
     },
     "grid-explorer-core": {
@@ -1078,7 +1120,9 @@
         "either",
         "foldable-traversable",
         "foreign-object",
+        "glassbox",
         "grid-explorer-api",
+        "grid-explorer-devices",
         "integers",
         "maybe",
         "newtype",
@@ -1087,6 +1131,28 @@
         "prelude",
         "refs",
         "strings",
+        "tailrec",
+        "tuples"
+      ]
+    },
+    "grid-explorer-devices": {
+      "type": "local",
+      "path": "../../devices",
+      "dependencies": [
+        "argonaut-core",
+        "arrays",
+        "codec",
+        "codec-argonaut",
+        "either",
+        "foldable-traversable",
+        "glassbox",
+        "integers",
+        "maybe",
+        "newtype",
+        "ordered-collections",
+        "prelude",
+        "strings",
+        "tailrec",
         "tuples"
       ]
     },
@@ -1367,6 +1433,38 @@
         "transformers"
       ]
     },
+    "parsing": {
+      "type": "registry",
+      "version": "11.0.0",
+      "integrity": "sha256-N88gb/XbM29vw/Uop83shuMFT4wieQCz4wlQAct5eMs=",
+      "dependencies": [
+        "arrays",
+        "control",
+        "effect",
+        "either",
+        "enums",
+        "foldable-traversable",
+        "functions",
+        "identity",
+        "integers",
+        "lazy",
+        "lists",
+        "maybe",
+        "newtype",
+        "nullable",
+        "numbers",
+        "partial",
+        "prelude",
+        "st",
+        "strings",
+        "tailrec",
+        "transformers",
+        "tuples",
+        "unfoldable",
+        "unicode",
+        "unsafe-coerce"
+      ]
+    },
     "partial": {
       "type": "registry",
       "version": "4.0.1",
@@ -1538,6 +1636,21 @@
         "partial",
         "prelude",
         "tuples"
+      ]
+    },
+    "unicode": {
+      "type": "registry",
+      "version": "6.0.0",
+      "integrity": "sha256-5KugCNyYxscmZpnMbssOQA96XimuBN/bjHpdrtd5qaY=",
+      "dependencies": [
+        "arrays",
+        "enums",
+        "integers",
+        "maybe",
+        "partial",
+        "prelude",
+        "strings",
+        "unsafe-coerce"
       ]
     },
     "unsafe-coerce": {

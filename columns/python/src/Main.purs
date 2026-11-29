@@ -12,18 +12,21 @@ import Data.Argonaut.Core (stringify)
 import Data.Codec.Argonaut as CA
 import Data.Either (Either(..))
 import Data.Newtype (unwrap)
+import Data.String (joinWith)
 import Effect (Effect)
 import Effect.Console (log)
-import Grid.Api (contingencyPath, contingencyReportCodec, envelopeCodec, failure, failureCodec, loadFactorParam, metricsPath, networkMetricsCodec, networkPath, ok, simulatePath, cascadeReportCodec)
-import Grid.Cascade (defaultConfig, simulate)
+import Effect.Exception (throw)
+import Grid.Api (contingencyPath, contingencyReportCodec, envelopeCodec, failure, failureCodec, loadFactorParam, metricsPath, networkMetricsCodec, networkPath, ok, protectionPath, protectionReportCodec)
 import Grid.Contingency (analyse)
 import Grid.Metrics (metrics)
 import Grid.Pandapower (solver)
-import Grid.Request (loadFactorIn, simulateRequestIn)
+import Grid.Protection (describeProblem, machinesFrom, overcurrentMachine, protect, ready, underVoltageMachine)
+import Grid.Request (loadFactorIn, protectionRequestIn)
 import Grid.Scenarios (demoCase, demoLoadFactor, network)
 import Grid.Severity (defaultLimits)
 import Grid.Types (LoadFactor, networkStateCodec)
 import Server.Env (envInt, envString)
+import Server.Files (readTextFile)
 import Server.Flask (Request, Response, body, createApp, get, post, queryParam, respond, serve, stopOnSignal)
 
 main :: Effect Unit
@@ -41,11 +44,25 @@ main = do
   -- The case's elements do not change; they cross once, at start-up.
   caseData <- solver.describe demoCase
 
+  -- The protection devices are data. A machine that does not decode, or a
+  -- layout the host cannot run, stops the server: it does not start with
+  -- relays that silently do nothing. Paths are relative to the repository
+  -- root, where the server is started.
+  machinesDirectory <- envString "GE_MACHINES_DIR" "devices/machines"
+  overcurrent <- readTextFile (machinesDirectory <> "/" <> overcurrentMachine <> ".json")
+  underVoltage <- readTextFile (machinesDirectory <> "/" <> underVoltageMachine <> ".json")
+  machines <- case machinesFrom { overcurrent, underVoltage } of
+    Left why -> throw why
+    Right machines -> pure machines
+  case ready machines caseData demoLoadFactor of
+    Left why -> throw ("the protection layout cannot run: " <> why)
+    Right _ -> log ("  protection: " <> overcurrentMachine <> ", " <> underVoltageMachine <> " from " <> machinesDirectory)
+
   app <- createApp "GridExplorer"
 
   get app "/" \_ ->
     pure $ respond 200 $ stringify $ CA.encode CA.string
-      "Grid Explorer API: GET /api/network, /api/contingency, /api/metrics (?loadFactor=); POST /api/simulate"
+      "Grid Explorer API: GET /api/network, /api/contingency, /api/metrics (?loadFactor=); POST /api/protection"
 
   get app networkPath \req -> atLoadFactor req \lf -> do
     state <- network solver caseData lf
@@ -59,12 +76,13 @@ main = do
     state <- network solver caseData lf
     pure (answer "MetricsResponse" networkMetricsCodec (metrics state))
 
-  post app simulatePath \req ->
-    case simulateRequestIn caseData demoLoadFactor (body req) of
+  post app protectionPath \req ->
+    case protectionRequestIn machines caseData demoLoadFactor (body req) of
       Left why -> pure (refuse why)
-      Right request -> do
-        report <- simulate solver defaultConfig caseData request.loadFactor request.failures
-        pure (answer "SimulateResponse" cascadeReportCodec report)
+      Right request -> protect solver machines caseData request >>= case _ of
+        -- The request was checked; a layout that will not run is ours.
+        Left problems -> pure (respond 500 (stringify (CA.encode failureCodec (failure (joinWith "; " (map describeProblem problems))))))
+        Right report -> pure (answer "ProtectionResponse" protectionReportCodec report)
 
   serve app host port
 

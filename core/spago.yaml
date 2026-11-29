@@ -1,5 +1,5 @@
-# The analysis: the operating point, N-1 verdicts, the cascade, graph search,
-# metrics, and the solver as an interface.
+# The analysis: the operating point, N-1 verdicts, the protection simulation
+# wired to the solver, graph search, metrics, and the solver as an interface.
 #
 # FFI-free, and it must stay so. No module here has a foreign import: the
 # solver is a record of functions the caller supplies (`Grid.Solver`). That is
@@ -15,7 +15,9 @@ package:
     - either
     - foldable-traversable
     - foreign-object
+    - glassbox
     - grid-explorer-api
+    - grid-explorer-devices
     - integers
     - maybe
     - newtype
@@ -24,4 +26,5 @@ package:
     - prelude
     - refs
     - strings
+    - tailrec
     - tuples

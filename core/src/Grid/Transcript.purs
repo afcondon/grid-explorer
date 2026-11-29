@@ -25,7 +25,7 @@ import Data.Map as Map
 import Data.Tuple (Tuple(..))
 import Effect (Effect)
 import Effect.Ref as Ref
-import Grid.Solver (Solver, caseDataCodec, solveResultCodec, solveSpecCodec, sweepResultCodec, sweepSpecCodec)
+import Grid.Solver (Solver, caseDataCodec, flowsCodec, solveResultCodec, solveSpecCodec, sweepResultCodec, sweepSpecCodec)
 import Grid.Types (caseNameCodec)
 
 -- | One call: which operation, what was asked, what came back.
@@ -56,6 +56,7 @@ recording inner = do
     { solver:
         { describe: record "describe" caseNameCodec caseDataCodec inner.describe
         , solve: record "solve" solveSpecCodec solveResultCodec inner.solve
+        , flows: record "flows" solveSpecCodec flowsCodec inner.flows
         , sweep: record "sweep" sweepSpecCodec sweepResultCodec inner.sweep
         }
     , calls: Ref.read log
@@ -68,6 +69,7 @@ replaying :: Array Call -> Solver (Either String)
 replaying calls =
   { describe: answer "describe" caseNameCodec caseDataCodec
   , solve: answer "solve" solveSpecCodec solveResultCodec
+  , flows: answer "flows" solveSpecCodec flowsCodec
   , sweep: answer "sweep" sweepSpecCodec sweepResultCodec
   }
   where

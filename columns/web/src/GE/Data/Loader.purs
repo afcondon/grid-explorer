@@ -3,23 +3,20 @@
 module GE.Data.Loader
   ( fetchNetwork
   , fetchContingency
-  , simulateCascade
   ) where
 
 import Prelude
 
 import Affjax (Error, Response)
-import Affjax.RequestBody as RequestBody
 import Affjax.ResponseFormat as ResponseFormat
 import Affjax.Web as AX
 import Data.Argonaut.Parser (jsonParser)
 import Data.Codec.Argonaut as CA
 import Data.Either (Either(..))
-import Data.Maybe (Maybe(..))
 import Data.Newtype (unwrap)
 import Effect.Aff (Aff)
-import Grid.Api (CascadeReport, ContingencyReport, cascadeReportCodec, contingencyPath, contingencyReportCodec, envelopeCodec, failureCodec, loadFactorParam, networkPath, simulatePath, simulateRequestCodec)
-import Grid.Types (BranchId, LoadFactor, NetworkState, networkStateCodec)
+import Grid.Api (ContingencyReport, contingencyPath, contingencyReportCodec, envelopeCodec, failureCodec, loadFactorParam, networkPath)
+import Grid.Types (LoadFactor, NetworkState, networkStateCodec)
 
 -- | The solved network at a load factor.
 fetchNetwork :: LoadFactor -> Aff (Either String NetworkState)
@@ -30,13 +27,6 @@ fetchNetwork loadFactor =
 fetchContingency :: LoadFactor -> Aff (Either String ContingencyReport)
 fetchContingency loadFactor =
   answer contingencyReportCodec <$> AX.get ResponseFormat.string (withLoadFactor loadFactor contingencyPath)
-
--- | A cascade seeded with a set of branches out.
-simulateCascade :: LoadFactor -> Array BranchId -> Aff (Either String CascadeReport)
-simulateCascade loadFactor initialFailures =
-  answer cascadeReportCodec <$> AX.post ResponseFormat.string simulatePath (Just (RequestBody.json request))
-  where
-  request = CA.encode simulateRequestCodec { initialFailures, loadFactor: Just loadFactor }
 
 -- | Same origin: `serve.mjs` forwards /api to the Python process.
 withLoadFactor :: LoadFactor -> String -> String

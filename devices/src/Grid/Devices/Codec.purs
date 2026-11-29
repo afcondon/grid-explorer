@@ -12,6 +12,7 @@ module Grid.Devices.Codec
   , deviceIdCodec
   , millisecondsCodec
   , causeCodec
+  , attachmentCodec
   , entryCodec
   , frameCodec
   , terminationCodec
@@ -34,7 +35,7 @@ import Data.Either (Either(..), note)
 import Data.Maybe (Maybe(..))
 import Foreign.Object as Object
 import Glassbox.Spec (CommandId(..), EventId(..), RefusalId(..), StateId(..))
-import Grid.Devices.Types (BranchId(..), BusId(..), Cause(..), DeviceId(..), Entry(..), Disturbance, FinalState, Frame, Milliseconds(..), Termination(..), Timeline, Topology)
+import Grid.Devices.Types (Attachment(..), BranchId(..), BusId(..), Cause(..), DeviceId(..), Entry(..), Disturbance, FinalState, Frame, Milliseconds(..), Termination(..), Timeline, Topology)
 
 branchIdCodec :: CA.JsonCodec BranchId
 branchIdCodec = CA.prismaticCodec "BranchId" (Just <<< BranchId) (\(BranchId i) -> i) CA.int
@@ -88,6 +89,20 @@ causeCodec = Codec.codec' decode encode
   decode json = tagOf "Cause" json >>= case _ of
     "device" -> ByDevice <<< _.device <$> CA.decode deviceFields json
     "disturbance" -> Right ByDisturbance
+    other -> Left (CA.AtKey "type" (CA.UnexpectedValue (J.fromString other)))
+
+-- | `{"type": "branch", "branch": 35}` or `{"type": "bus", "bus": 7}`.
+attachmentCodec :: CA.JsonCodec Attachment
+attachmentCodec = Codec.codec' decode encode
+  where
+  branchFields = CAR.object "OnBranch" { branch: branchIdCodec }
+  busFields = CAR.object "OnBus" { bus: busIdCodec }
+  encode = case _ of
+    OnBranch branch -> tagged "branch" (CA.encode branchFields { branch })
+    OnBus bus -> tagged "bus" (CA.encode busFields { bus })
+  decode json = tagOf "Attachment" json >>= case _ of
+    "branch" -> OnBranch <<< _.branch <$> CA.decode branchFields json
+    "bus" -> OnBus <<< _.bus <$> CA.decode busFields json
     other -> Left (CA.AtKey "type" (CA.UnexpectedValue (J.fromString other)))
 
 entryCodec :: CA.JsonCodec Entry

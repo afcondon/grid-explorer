@@ -1,7 +1,7 @@
 -- | The analysis on JavaScript, against the solver's answers recorded on
 -- | Python.
 -- |
--- |   node columns/node/run.mjs <transcript.json>
+-- |   node columns/node/run.mjs <transcript.json> <machines directory>
 -- |
 -- | The transcript holds every call the scenarios made to pandapower and the
 -- | answers the analysis gave, both from a run under purepy. Here the same
@@ -9,6 +9,10 @@
 -- | solver that answers from the transcript. The analysis's answers must be
 -- | the same text, byte for byte. A request the transcript does not hold is
 -- | a failure too: it means the two runs asked different questions.
+-- |
+-- | The protection runs read the device artifacts from the machines
+-- | directory, as the API does at start-up; the solver's answers for them
+-- | (`flows`) are in the transcript like every other call.
 module Test.Main where
 
 import Prelude
@@ -23,6 +27,7 @@ import Data.String.CodeUnits (charAt, drop, take)
 import Data.String.CodeUnits as String
 import Effect (Effect)
 import Effect.Console (log)
+import Grid.Protection (machinesFrom, overcurrentMachine, underVoltageMachine)
 import Grid.Scenarios (answers)
 import Grid.Transcript (replaying, transcriptCodec)
 import Node.Encoding (Encoding(..))
@@ -32,15 +37,17 @@ import Node.Process (argv, exit')
 main :: Effect Unit
 main = do
   args <- argv
-  case index args 2 of
-    Nothing -> fail "usage: run.mjs <transcript.json>"
-    Just path -> do
+  case index args 2, index args 3 of
+    Just path, Just machinesDirectory -> do
       text <- readTextFile UTF8 path
-      case jsonParser text of
-        Left why -> fail ("the transcript is not JSON: " <> why)
-        Right json -> case CA.decode transcriptCodec json of
+      overcurrent <- readTextFile UTF8 (machinesDirectory <> "/" <> overcurrentMachine <> ".json")
+      underVoltage <- readTextFile UTF8 (machinesDirectory <> "/" <> underVoltageMachine <> ".json")
+      case machinesFrom { overcurrent, underVoltage }, jsonParser text of
+        Left why, _ -> fail why
+        _, Left why -> fail ("the transcript is not JSON: " <> why)
+        Right machines, Right json -> case CA.decode transcriptCodec json of
           Left err -> fail ("the transcript does not decode: " <> CA.printJsonDecodeError err)
-          Right transcript -> case answers (replaying transcript.calls) of
+          Right transcript -> case answers machines (replaying transcript.calls) of
             Left why -> fail why
             Right mine -> do
               let
@@ -54,6 +61,7 @@ main = do
                 let at = firstDifference expected actual
                 fail ("the answers differ from character " <> show at
                   <> ":\n  python: " <> excerpt at expected <> "\n  js:     " <> excerpt at actual)
+    _, _ -> fail "usage: run.mjs <transcript.json> <machines directory>"
   where
   fail why = do
     log ("FAIL  " <> why)

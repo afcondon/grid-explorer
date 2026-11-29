@@ -18,9 +18,12 @@ package:
     - functions
     - grid-explorer-api
     - grid-explorer-core
+    - grid-explorer-devices
+    - glassbox
     - maybe
     - newtype
     - prelude
+    - strings
 
 workspace:
   packageSet:
@@ -28,6 +31,13 @@ workspace:
   extraPackages:
     grid-explorer-api:
       path: ../../api
+    grid-explorer-devices:
+      path: ../../devices
+    # As devices/spago.yaml pins it.
+    glassbox:
+      git: https://github.com/afcondon/purescript-glassbox.git
+      ref: 31150a4595ed9953bce4054b291af1bac1d54844
+      subdir: core
     grid-explorer-core:
       path: ../../core
   backend:

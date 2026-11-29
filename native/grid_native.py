@@ -1,8 +1,9 @@
 # Native reference implementation of the Grid Explorer analysis.
 #
 # NO PURESCRIPT. This is the control: the same answers (N-1 verdicts,
-# topology and loading metrics, the cascade) computed the way a pandapower
-# user would write them, with networkx for the graph questions.
+# topology and loading metrics) computed the way a pandapower user would
+# write them, with networkx for the graph questions. The protection
+# simulation's reference is `protection_native.py`.
 #
 # It exists for two reasons.
 #
@@ -410,109 +411,3 @@ def metrics(case_name="case30", load_factor=0.7):
 
     clock.stop()
     return result, clock
-
-
-# -------------------------------------------------------------------- cascade
-
-LOADING_TRIP = 100.0
-MAX_ROUNDS = 10
-
-
-def _apply_outages(net, lines_out, loads_out_buses):
-    net.line.in_service = True
-    net.trafo.in_service = True
-    net.load.in_service = True
-    for bid in lines_out:
-        if bid >= TRAFO_ID_OFFSET:
-            net.trafo.at[bid - TRAFO_ID_OFFSET, "in_service"] = False
-        else:
-            net.line.at[bid, "in_service"] = False
-    if loads_out_buses:
-        mask = net.load.bus.astype(int).isin(list(loads_out_buses))
-        net.load.loc[mask, "in_service"] = False
-
-
-def _overloaded(net):
-    """Branches carrying flow past the trip threshold."""
-    out = []
-    for bid, table, idx in _branches(net):
-        v = float(net[f"res_{table}"].at[idx, "loading_percent"])
-        if bool(net[table].at[idx, "in_service"]) and np.isfinite(v) and v > LOADING_TRIP:
-            out.append(bid)
-    return out
-
-
-def _islanded(net, lines_out):
-    """Buses with no path to a slack bus once `lines_out` is open."""
-    g = nx.Graph()
-    g.add_nodes_from(int(i) for i in net.bus.index)
-    for idx, row in net.line.iterrows():
-        if int(idx) not in lines_out:
-            g.add_edge(int(row.from_bus), int(row.to_bus))
-    for idx, row in net.trafo.iterrows():
-        if TRAFO_ID_OFFSET + int(idx) not in lines_out:
-            g.add_edge(int(row.hv_bus), int(row.lv_bus))
-
-    reachable = set()
-    for s in (int(b) for b in net.ext_grid.bus.values):
-        if s in g:
-            reachable |= nx.node_connected_component(g, s)
-    return [int(b) for b in net.bus.index if int(b) not in reachable]
-
-
-def cascade(case_name="case30", load_factor=0.7, initial_failures=(35,)):
-    """Trip what is overloaded, shed what is islanded, re-solve, repeat."""
-    clock = Clock()
-    clock.start()
-
-    net = build_net(case_name, load_factor)
-    seeds = list(dict.fromkeys(int(i) for i in initial_failures))
-    out = list(seeds)
-    shed_buses = []
-    steps = []
-    lost = 0.0
-
-    _apply_outages(net, out, shed_buses)
-    ok = _run(net, clock)
-
-    for rnd in range(MAX_ROUNDS):
-        if not ok:
-            break
-        overloaded = _overloaded(net)
-        tripped = [i for i in overloaded if i not in out]
-        islanded = [b for b in _islanded(net, out + tripped) if b not in shed_buses]
-        if not tripped and not islanded:
-            break
-
-        live = net.load[net.load.in_service]
-        shed = float(sum(float(p) for b, p in zip(live.bus.astype(int), live.p_mw) if b in islanded))
-
-        out = out + tripped
-        shed_buses = shed_buses + islanded
-        lost += shed
-        steps.append({
-            "round": rnd,
-            "overloadedLines": overloaded,
-            "trippedLines": tripped,
-            "islandedBuses": islanded,
-            "loadShedMw": shed,
-            "cumulativeLoadLostMw": lost,
-        })
-
-        _apply_outages(net, out, shed_buses)
-        ok = _run(net, clock)
-
-    clock.stop()
-    return (
-        {
-            "caseName": case_name,
-            "loadFactor": load_factor,
-            "converged": ok,
-            "initialFailures": seeds,
-            "steps": steps,
-            "totalLoadLostMw": lost,
-            "totalLinesLost": len(out) - len(seeds),
-            "cascadeDepth": len(steps),
-        },
-        clock,
-    )

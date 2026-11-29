@@ -1,11 +1,12 @@
 # The seam: pandapower.
 #
-# Three calls into the library, each taking a JSON description and answering
+# Four calls into the library, each taking a JSON description and answering
 # JSON (a `Json` on this backend is the native value: None, bool, float, str,
 # list, dict; Pythia ADR-0005):
 #
 #   describeImpl  the elements of a reference case, as the case defines them
 #   solveImpl     one AC power flow (`pp.runpp`) at a described operating point
+#   flowsImpl     the same, answering only bus voltages and branch loadings
 #   sweepImpl     N-1 over described outages (`run_contingency`), in one call
 #
 # What is here is library calls and the copying of their tables into JSON.
@@ -304,6 +305,25 @@ def _result(net, converged):
         "generators": rows(net.res_gen, ["p_mw", "q_mvar"], ["pMw", "qMvar"]),
         "externalGrids": rows(net.res_ext_grid, ["p_mw", "q_mvar"], ["pMw", "qMvar"]),
     }
+
+
+def flowsImpl(spec):
+    """EffectFn1 Json Json: one AC power flow, answered narrowly: the bus
+    voltages and the line and transformer loadings, and nothing else. What
+    the protection simulation reads after each wave."""
+    with _SOLVE_LOCK:
+        t = time.perf_counter()
+        net = _apply(spec)
+        d = time.perf_counter() - t
+        PERF["seam"] += d
+        PERF["copy"] += d
+        converged = _runpp(net)
+        t = time.perf_counter()
+        out = _row(net, converged)
+        d = time.perf_counter() - t
+        PERF["seam"] += d
+        PERF["marshal"] += d
+        return out
 
 
 # ------------------------------------------------------------------- sweep

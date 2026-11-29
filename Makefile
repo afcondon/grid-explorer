@@ -41,7 +41,7 @@ check: check-js check-api check-page
 check-js:
 	@mkdir -p build
 	.venv/bin/python check/record.py build/transcript.json
-	node columns/node/run.mjs build/transcript.json
+	node columns/node/run.mjs build/transcript.json devices/machines
 
 check-api:
 	.venv/bin/python native/compare.py
