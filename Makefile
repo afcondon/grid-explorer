@@ -2,8 +2,10 @@
 #
 #   make          the Python environment, the API (PureScript -> Python), the
 #                 analysis on JavaScript (the test column) and the page
-#   make check    the analysis on JavaScript against the Python run, the API
-#                 against its native reference, then the page in a headless browser
+#   make check    the device machines (conformance vectors and the scenario
+#                 differential, Node against Python), the analysis on JavaScript
+#                 against the Python run, the API against its native reference,
+#                 then the page in a headless browser
 #   make run      both processes in the foreground, on the ports below
 #
 # Nothing built is committed. purepy comes from a Pythia checkout: by default
@@ -14,7 +16,7 @@ PUREPY   ?= stack exec --stack-yaml $(abspath $(PYTHIA))/stack.yaml purepy --
 API_PORT ?= 3033
 WEB_PORT ?= 3034
 
-.PHONY: all env api node web check check-js check-api check-page run clean
+.PHONY: all env api node web check check-devices check-js check-api check-page run clean
 
 all: env api node web
 
@@ -33,7 +35,15 @@ web:
 	cd columns/web && npm ci --silent
 	cd columns/web && spago bundle
 
-check: check-js check-api check-page
+check: check-devices check-js check-api check-page
+
+# The protection devices on their own (devices/README.md): each machine's
+# conformance vectors generated on Node and on Python and compared with the
+# committed ones, then the scenarios against the toy solver, Node against
+# Python, line for line. The first builds the package; the second reuses it.
+check-devices:
+	cd devices && PYTHIA=$(abspath $(PYTHIA)) PUREPY="$(PUREPY)" ./check-vectors.sh
+	cd devices && ./check-differential.sh --skip-build
 
 # The same analysis source on two backends: record the scenarios against
 # pandapower under purepy, replay the solver's answers to the JavaScript
@@ -62,4 +72,5 @@ run:
 clean:
 	rm -rf .venv columns/python/output columns/python/output-py columns/python/.spago \
 	  columns/web/output columns/web/.spago columns/web/node_modules columns/web/public/bundle.js \
-	  columns/node/output columns/node/.spago check/node_modules build
+	  columns/node/output columns/node/.spago check/node_modules build \
+	  devices/output devices/output-py devices/.spago

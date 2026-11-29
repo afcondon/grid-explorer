@@ -10,12 +10,17 @@
 #      load factors;
 #   2. a request the API should refuse is refused: a 4xx, a JSON body with
 #      `success: false` and a reason, and never a solve at a default;
-#   3. a duplicate initial failure is counted once;
+#   3. a branch named twice is taken out once;
 #   4. requests in flight together do not change each other's answers;
-#   5. the figures the README quotes are what the API answers.
+#   5. the figures the README quotes are what the API answers, including the
+#      protection timelines: one that settles with nothing tripped, the
+#      headline (shedding arrests it), a reclose that holds, a reclose that
+#      fails to lockout, a cascade, and a run the solver stops;
+#   6. the API will not start with a machine that does not decode.
 
 import json
 import os
+import shutil
 import socket
 import subprocess
 import sys
@@ -97,9 +102,9 @@ try:
             status, parsed, _ = call(f"{path}?loadFactor={lf}")
             if status != 200 or parsed is None or parsed.get("success") is not True or has_null(parsed):
                 bad.append(f"{path}@{lf}:{status}")
-        status, parsed, _ = call("/api/simulate", {"initialFailures": [9], "loadFactor": lf})
+        status, parsed, _ = call("/api/protection", {"forcedOut": [9], "loadFactor": lf})
         if status != 200 or parsed is None or parsed.get("success") is not True or has_null(parsed):
-            bad.append(f"/api/simulate@{lf}:{status}")
+            bad.append(f"/api/protection@{lf}:{status}")
     check("four endpoints at five load factors answer strict JSON, with no null", not bad, ", ".join(bad))
 
     # 2. refusals
@@ -108,14 +113,35 @@ try:
         ("loadFactor=inf", "/api/network?loadFactor=inf", None, None),
         ("loadFactor=-1", "/api/network?loadFactor=-1", None, None),
         ("loadFactor=x", "/api/metrics?loadFactor=x", None, None),
-        ("a body that is not JSON", "/api/simulate", None, b"not json"),
-        ("initialFailures not an array", "/api/simulate", {"initialFailures": "abc"}, None),
-        ("initialFailures [35.9]", "/api/simulate", {"initialFailures": [35.9]}, None),
-        ("a branch that does not exist", "/api/simulate", {"initialFailures": [9999]}, None),
-        ("no initialFailures", "/api/simulate", {}, None),
-        ("a loadFactor that is a string", "/api/simulate", {"initialFailures": [9], "loadFactor": "x"}, None),
-        ("a loadFactor in the body out of range", "/api/simulate", {"initialFailures": [9], "loadFactor": 9}, None),
-        ("an empty body", "/api/simulate", None, b""),
+        ("a body that is not JSON", "/api/protection", None, b"not json"),
+        ("forcedOut not an array", "/api/protection", {"forcedOut": "abc"}, None),
+        ("forcedOut [35.9]", "/api/protection", {"forcedOut": [35.9]}, None),
+        ("a branch that does not exist", "/api/protection", {"forcedOut": [9999]}, None),
+        ("no forcedOut", "/api/protection", {}, None),
+        ("a loadFactor that is a string", "/api/protection", {"forcedOut": [9], "loadFactor": "x"}, None),
+        ("a loadFactor in the body out of range", "/api/protection", {"forcedOut": [9], "loadFactor": 9}, None),
+        ("underVoltage that is not a boolean", "/api/protection", {"forcedOut": [9], "underVoltage": "yes"}, None),
+        ("settings not an array", "/api/protection", {"forcedOut": [9], "settings": {}}, None),
+        ("a setting for no machine", "/api/protection",
+         {"forcedOut": [9], "settings": [{"machine": "distance-relay", "config": "trip-delay-ms", "value": 1}]}, None),
+        ("a setting for no device", "/api/protection",
+         {"forcedOut": [9], "settings": [{"device": "oc-999", "config": "trip-delay-ms", "value": 1}]}, None),
+        ("a setting the machine does not declare", "/api/protection",
+         {"forcedOut": [9], "settings": [{"machine": "overcurrent-relay", "config": "trip-delay", "value": 1}]}, None),
+        ("a setting of the wrong kind", "/api/protection",
+         {"forcedOut": [9], "settings": [{"machine": "overcurrent-relay", "config": "trip-delay-ms", "value": True}]}, None),
+        ("a negative setting", "/api/protection",
+         {"forcedOut": [9], "settings": [{"device": "oc-39", "config": "trip-delay-ms", "value": -1}]}, None),
+        ("a setting naming both a machine and a device", "/api/protection",
+         {"forcedOut": [9], "settings": [{"machine": "overcurrent-relay", "device": "oc-39",
+                                          "config": "trip-delay-ms", "value": 1}]}, None),
+        ("a setting with no value", "/api/protection",
+         {"forcedOut": [9], "settings": [{"machine": "overcurrent-relay", "config": "trip-delay-ms"}]}, None),
+        ("a setting for an under-voltage relay that is switched off", "/api/protection",
+         {"forcedOut": [9], "underVoltage": False,
+          "settings": [{"device": "uv-7", "config": "shed-delay-ms", "value": 500}]}, None),
+        ("an empty body", "/api/protection", None, b""),
+        ("the retired /api/simulate", "/api/simulate", {"initialFailures": [9]}, None),
         ("no such route", "/api/nothing", None, None),
     ]
     for name, path, body, raw in refusals:
@@ -125,12 +151,13 @@ try:
         check(f"refused: {name}", ok, f"{status} {text[:70]!r}")
 
     # 3. duplicates
-    _, once, _ = call("/api/simulate", {"initialFailures": [9], "loadFactor": 0.7})
-    _, twice, _ = call("/api/simulate", {"initialFailures": [9, 9], "loadFactor": 0.7})
-    check("a branch named twice is one failure",
-          twice["data"]["totalLinesLost"] == once["data"]["totalLinesLost"] == 1
-          and twice["data"]["initialFailures"] == [9],
-          f"{twice['data']['initialFailures']} -> {twice['data']['totalLinesLost']} lines")
+    _, once, once_text = call("/api/protection", {"forcedOut": [9], "loadFactor": 0.7})
+    _, twice, twice_text = call("/api/protection", {"forcedOut": [9, 9], "loadFactor": 0.7})
+    opened_by_disturbance = [e for e in twice["data"]["timeline"]["entries"]
+                             if e["type"] == "branch-opened" and e["cause"]["type"] == "disturbance"]
+    check("a branch named twice is taken out once",
+          twice["data"]["forcedOut"] == [9] and len(opened_by_disturbance) == 1 and once_text == twice_text,
+          f"{twice['data']['forcedOut']}, {len(opened_by_disturbance)} opened")
 
     # 4. together
     def n1(lf):
@@ -153,12 +180,20 @@ try:
     workers = [threading.Thread(target=background, daemon=True) for _ in range(3)]
     for w in workers:
         w.start()
+    def cascade_text():
+        _, parsed, text = call("/api/protection", {"forcedOut": [27], "loadFactor": 1.0})
+        return text if parsed else None
+
+    serial_cascade = cascade_text()
     under_load = [n1(0.9) for _ in range(3)]
+    cascades_under_load = [cascade_text() for _ in range(3)]
     stop.set()
     for w in workers:
         w.join(timeout=120)
     check("N-1 answers the same with other requests in flight",
           all(a == serial for a in under_load))
+    check("a protection run, which solves once per wave, answers the same with other requests in flight",
+          serial_cascade is not None and all(c == serial_cascade for c in cascades_under_load))
     check("and those other requests are answered rightly too",
           wrong[0] == 0 and wrong[1] > 0, f"{wrong[0]} wrong of {wrong[1]}")
 
@@ -230,18 +265,160 @@ try:
           and r10["criticalCount"] == 12,
           f"{intact10[9]['loadingPercent']:.2f} {r10['criticalCount']}")
 
-    c9 = once["data"]
-    check("a cascade from line 9 at 0.7 trips line 39, islands bus 7 and sheds 21.00 MW",
-          [s["trippedLines"] for s in c9["steps"]] == [[39]]
-          and [s["islandedBuses"] for s in c9["steps"]] == [[7]]
-          and near(c9["totalLoadLostMw"], 21.0) and c9["converged"],
-          str([(s["trippedLines"], s["islandedBuses"], s["loadShedMw"]) for s in c9["steps"]]))
-    _, c35, _ = call("/api/simulate", {"initialFailures": [35], "loadFactor": 0.7})
-    check("line 35 out at 0.7 trips nothing (the old headline cascade)",
-          c35["data"]["totalLinesLost"] == 0 and c35["data"]["totalLoadLostMw"] == 0)
+    # The protection simulation. Helpers read a timeline the way a reader
+    # of the page would.
+    def run(body):
+        status, parsed, _ = call("/api/protection", body)
+        return parsed["data"] if status == 200 and parsed and parsed.get("success") else None
+
+    def relay_trips(tl):
+        return [(e["time"], e["branch"]) for e in tl["entries"]
+                if e["type"] == "branch-opened" and e["cause"]["type"] == "device"]
+
+    def recloses(tl):
+        return [(e["time"], e["branch"]) for e in tl["entries"] if e["type"] == "branch-closed"]
+
+    def sheds(tl):
+        return [(e["time"], e["bus"], round(e["megawatts"], 2)) for e in tl["entries"] if e["type"] == "load-shed"]
+
+    def moves(tl, device):
+        return [(e["time"], e["from"], e["to"]) for e in tl["entries"]
+                if e["type"] == "device-moved" and e["device"] == device]
+
+    def state(tl, device):
+        return [d["state"] for d in tl["final"]["devices"] if d["device"] == device][0]
+
+    def last(tl):
+        return tl["frames"][-1]
+
+    def loading_at(tl, frame, branch):
+        return [b["loadingPercent"] for b in tl["frames"][frame]["branches"] if b["branch"] == branch][0]
+
+    def voltage_at(tl, frame, bus):
+        return [b["voltagePu"] for b in tl["frames"][frame]["buses"] if b["bus"] == bus][0]
+
+    headline = once["data"]
+    tl = headline["timeline"]
+    layout = headline["devices"]
+    check("the answer carries both artifacts, a relay on each of the 41 branches and an"
+          " under-voltage relay on each of the 20 buses with load",
+          [m["id"] for m in headline["machines"]] == ["overcurrent-relay", "under-voltage-shedding"]
+          and sum(1 for d in layout if d["machine"] == "overcurrent-relay") == 41
+          and sum(1 for d in layout if d["machine"] == "under-voltage-shedding") == 20
+          and all(d["settings"] == [] for d in layout),
+          f"{len(layout)} devices")
+
+    quiet = run({"forcedOut": [], "loadFactor": 0.7})["timeline"]
+    check("intact at 0.7: one solve, no relay moves, settled at 0 s with 132.44 MW served",
+          len(quiet["frames"]) == 1 and not any(e["type"] == "device-moved" for e in quiet["entries"])
+          and quiet["termination"] == {"type": "settled"} and quiet["final"]["time"] == 0
+          and near(last(quiet)["servedMw"], 132.44),
+          f"{quiet['termination']} {len(quiet['frames'])} frames")
+    radial = run({"forcedOut": [33], "loadFactor": 0.7})["timeline"]
+    check("line 33 out at 0.7: bus 25 is cut off (2.45 MW lost), nothing trips, settled at 0 s",
+          relay_trips(radial) == [] and radial["termination"] == {"type": "settled"}
+          and [(e["buses"], round(e["megawatts"], 2)) for e in radial["entries"] if e["type"] == "buses-deenergised"]
+          == [([25], 2.45)] and near(last(radial)["lostMw"], 2.45),
+          str(radial["final"]["deenergisedBuses"]))
+
+    # The headline: the disturbance N-1 calls critical at the default
+    # operating point, in time.
+    check("HEADLINE, line 9 out at 0.7: line 39 picks up at 101.7 % and bus 7 falls to 0.912 pu at 0 s",
+          moves(tl, "oc-39")[0] == (0, "closed", "picked-up") and near(loading_at(tl, 1, 39), 101.72, 0.01)
+          and moves(tl, "uv-7")[0] == (0, "normal", "timing") and near(voltage_at(tl, 1, 7), 0.912, 0.0005),
+          f"{loading_at(tl, 1, 39):.2f} % {voltage_at(tl, 1, 7):.4f} pu")
+    check("HEADLINE: bus 7's relay sheds its 21.00 MW at 1.0 s, line 39 drops out at 1.0 s, before its 2 s"
+          " delay; nothing trips, settled at 1.0 s, 111.44 MW served, nothing lost",
+          sheds(tl) == [(1000, 7, 21.0)] and moves(tl, "oc-39")[1] == (1000, "picked-up", "closed")
+          and relay_trips(tl) == [] and tl["termination"] == {"type": "settled"} and tl["final"]["time"] == 1000
+          and near(last(tl)["servedMw"], 111.44) and near(last(tl)["shedMw"], 21.0) and last(tl)["lostMw"] == 0
+          and len(tl["frames"]) == 3,
+          f"{sheds(tl)} {relay_trips(tl)} {tl['termination']}")
+    unshed = run({"forcedOut": [9], "loadFactor": 0.7, "underVoltage": False})["timeline"]
+    check("HEADLINE without under-voltage relays: line 39 trips at 2.0 s (bus 7 and its 21.00 MW lost),"
+          " recloses at 7.0 s onto the same overload, trips at 9.0 s and locks out",
+          relay_trips(unshed) == [(2000, 39), (9000, 39)] and recloses(unshed) == [(7000, 39)]
+          and state(unshed, "oc-39") == "locked-out" and unshed["final"]["deenergisedBuses"] == [7]
+          and near(last(unshed)["lostMw"], 21.0) and unshed["termination"] == {"type": "settled"}
+          and unshed["final"]["time"] == 9000,
+          f"{relay_trips(unshed)} {recloses(unshed)} {state(unshed, 'oc-39')}")
+
+    holds = run({"forcedOut": [], "loadFactor": 1.0})["timeline"]
+    check("intact at 1.0: line 9 (111.8 %) trips at 2.0 s, bus 7 sheds 30.00 MW at 3.0 s, line 9 recloses"
+          " at 7.0 s and holds; the reclaim ends at 27 s and its count resets",
+          relay_trips(holds) == [(2000, 9)] and sheds(holds) == [(3000, 7, 30.0)]
+          and recloses(holds) == [(7000, 9)] and moves(holds, "oc-9")[-1] == (27000, "reclosing", "closed")
+          and state(holds, "oc-9") == "closed"
+          and [d["recloseAttemptsUsed"] for d in holds["final"]["devices"] if d["device"] == "oc-9"] == [0]
+          and holds["termination"] == {"type": "settled"} and holds["final"]["time"] == 27000,
+          f"{relay_trips(holds)} {sheds(holds)} {recloses(holds)}")
+
+    cascade = run({"forcedOut": [27], "loadFactor": 1.0})["timeline"]
+    check("line 27 out at 1.0: eight relay trips over 13 s, six recloses, lines 29 and 31 lock out,"
+          " 47.50 MW shed at buses 7 and 20, bus 22 (3.20 MW) lost, settled at 33 s",
+          relay_trips(cascade) == [(2000, 9), (2000, 28), (4000, 29), (4000, 30), (6000, 31), (8000, 34),
+                                   (11000, 29), (13000, 31)]
+          and len(recloses(cascade)) == 6
+          and sorted(d["device"] for d in cascade["final"]["devices"] if d["state"] == "locked-out")
+          == ["oc-27", "oc-29", "oc-31"]
+          and sheds(cascade) == [(3000, 7, 30.0), (3000, 20, 17.5)]
+          and cascade["final"]["deenergisedBuses"] == [22] and near(last(cascade)["lostMw"], 3.2)
+          and cascade["termination"] == {"type": "settled"} and cascade["final"]["time"] == 33000
+          and len(cascade["frames"]) == 11,
+          f"{relay_trips(cascade)} {cascade['final']['time']}")
+    no_reclose = run({"forcedOut": [27], "loadFactor": 1.0,
+                      "settings": [{"machine": "overcurrent-relay", "config": "reclose-attempts", "value": 0}]})
+    nr = no_reclose["timeline"]
+    check("the same with reclose-attempts 0: no recloses, every tripped relay locks out, 15.40 MW lost",
+          recloses(nr) == [] and all(state(nr, f"oc-{b}") == "locked-out" for _, b in relay_trips(nr))
+          and near(last(nr)["lostMw"], 15.4)
+          and all(d["settings"] == [{"config": "reclose-attempts", "value": 0}]
+                  for d in no_reclose["devices"] if d["machine"] == "overcurrent-relay"),
+          f"{relay_trips(nr)} lost {last(nr)['lostMw']:.2f}")
+    slow = run({"forcedOut": [9], "loadFactor": 0.7, "underVoltage": False,
+                "settings": [{"machine": "overcurrent-relay", "config": "trip-delay-ms", "value": 4000},
+                             {"device": "oc-39", "config": "trip-delay-ms", "value": 3000}]})
+    check("a device's own setting beats its machine's: oc-39 at 3 s trips at 3.0 s and 11.0 s",
+          relay_trips(slow["timeline"]) == [(3000, 39), (11000, 39)]
+          and [d["settings"] for d in slow["devices"] if d["id"] == "oc-39"]
+          == [[{"config": "trip-delay-ms", "value": 3000}]],
+          str(relay_trips(slow["timeline"])))
+
+    failed = run({"forcedOut": [40], "loadFactor": 1.2})["timeline"]
+    check("line 40 out at 1.2: after the first trips the power flow does not converge; the run says"
+          " solver-failed and keeps its timeline",
+          failed["termination"] == {"type": "solver-failed", "detail": "the power flow did not converge"}
+          and len(failed["frames"]) == 2 and relay_trips(failed) != [],
+          f"{failed['termination']} {relay_trips(failed)}")
 finally:
     api.terminate()
     api.wait(timeout=10)
+
+# 6. a machine that does not decode stops the server
+broken = os.path.join(ROOT, "build", "broken-machines")
+shutil.rmtree(broken, ignore_errors=True)
+shutil.copytree(os.path.join(ROOT, "devices", "machines"), broken)
+with open(os.path.join(broken, "overcurrent-relay.json"), encoding="utf-8") as f:
+    artifact = json.load(f)
+artifact["initial"] = 7
+with open(os.path.join(broken, "overcurrent-relay.json"), "w", encoding="utf-8") as f:
+    json.dump(artifact, f)
+refused_port = spare_port()
+refusing = subprocess.Popen(
+    [os.path.join(ROOT, ".venv", "bin", "python"), "columns/python/output-py"],
+    cwd=ROOT, env={**os.environ, "GE_API_PORT": str(refused_port), "GE_MACHINES_DIR": broken},
+    stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+)
+try:
+    code = refusing.wait(timeout=60)
+    why = refusing.stderr.read().decode()
+except subprocess.TimeoutExpired:
+    refusing.kill()
+    code, why = None, ""
+check("a machine that does not decode stops the API at start-up",
+      code not in (None, 0) and "overcurrent-relay.json does not decode" in why,
+      f"exit {code}: {why.strip().splitlines()[-1][:90] if why.strip() else ''}")
+shutil.rmtree(broken, ignore_errors=True)
 
 print("\napi check: all passed" if failures == 0 else f"\napi check: {failures} failed")
 sys.exit(0 if failures == 0 else 1)
