@@ -9,7 +9,7 @@
 -- | bottom right.
 -- |
 -- | **Ids are pandapower's, from 0**, the same numbers the API, its README
--- | and every request use. IEEE bus n is bus n − 1 here. The page labels a
+-- | and every request use. MATPOWER's bus n is bus n − 1 here. The page labels a
 -- | bus or a line with its id and nothing else, so a label and an id never
 -- | disagree.
 -- |

@@ -23,26 +23,38 @@ every field it reads is typed against `api/` and `devices/`.
   (0.95 to 1.05, clamped). Case30 at 0.7 runs from 0.974 to 1.00 pu.
 - **The load factor**, as before. An answer for a load factor the slider
   has left is dropped.
-- **A protection run.** Choose a line (or click one), run, and scrub. The
-  cursor is the entry index; the time is the label (`devices/INTEGRATION.md`,
-  section 5). At each event the diagram is the network as the timeline has
-  it: breakers from the switching entries so far, flows, voltages and dead
-  elements from the last solve, and each device that is not resting in its
-  initial state says what it is doing and how long its timer has left. The
-  current event's subject is marked. Totals: served, shed, lost, and how the
-  run ended.
+- **A protection run**, from `POST /api/protection`. The page opens on one:
+  the headline, line 9 out at load factor 0.70 with under-voltage shedding
+  off, at its end. A sentence under the title says that 0.70 is otherwise
+  quiet and where the busy operating points are. Choose a line (or click
+  one), run, and scrub. The cursor is the entry index; the time is the label
+  (`devices/INTEGRATION.md`, section 5). At each event the diagram is the
+  network as the timeline has it: breakers from the switching entries so
+  far, flows, voltages and dead elements from the last solve, and each
+  device that is not resting in its initial state says what it is doing and
+  how long its timer has left. The current event's subject is marked.
+  Totals at the moment on the slider: served, shed, lost. How the run ends
+  is said apart, in its own box, as a statement about its end.
+- **The relays' settings**, per machine: the overcurrent relay's pick-up,
+  trip delay, dead time and reclose attempts; under-voltage shedding on or
+  off, its pick-up and its delay. Each shows the machine's own default, read
+  from the artifact in the answer. A changed setting is sent for every
+  device of that machine with the next run, and the run says what was
+  changed. A running timer's time left is computed from the artifact under
+  the settings the answer reports for that device, not from the defaults.
 
 ## Conventions
 
 - **Ids are pandapower's, from 0**, as in the API, its README and every
-  request. IEEE bus n is bus n − 1 here. A mark is labelled with its id and
+  request. MATPOWER's bus n is bus n − 1 here. A mark is labelled with its id and
   nothing else.
 - **One channel, one meaning** (`GE.Diagram.Encoding`): colour of a line is
   loading; weight of a line is the N-1 verdict; fill of a bus is voltage;
   shape is identity (bar bus, circle generator, square external grid, arrow
   load); state is drawn apart (dashed with a hollow square: breaker open;
   dotted grey or hollow: no source; words in a box: a device at work; a dark
-  halo: focus; fading: not involved).
+  halo, or dark dashes on a line that is open or dead: focus; fading: not
+  involved). An open line is thin and dashed whatever its N-1 weight.
 
 ## Where the state is
 
@@ -52,36 +64,18 @@ decided; `GE.Diagram.Draw` turns marks into a HATS tree and decides nothing.
 The drawing has no handlers. One Halogen listener on the diagram's box reads
 the `data-branch` or `data-bus` of what the pointer is on.
 
-## Protection runs: the fixtures, and connecting the endpoint
+## Where runs come from
 
-The API does not serve protection runs yet. Until it does, the page reads
-**fixtures**: runs of the devices package's own simulation on case30, with
-the device layout `devices/INTEGRATION.md` recommends (an overcurrent relay
-on every line; under-voltage relays on every bus with load, when asked) at
-default settings, against power flows pandapower computed through the API's
-own seam. One file per request, for each line out alone at load factor 0.70,
-with and without shedding: `public/fixtures/protection/`. Each is the
-envelope the proposed `POST /api/protection` would answer.
+`GE.Data.Loader` posts the request to `Grid.Api.protectionPath` and decodes
+the answer with `Grid.Api.protectionReportCodec`: the codecs the API encodes
+with, compiled into the page from `api/` and `devices/`. The page has no
+codec of its own for any answer.
 
-```bash
-make api                                  # from the repository root
-cd columns/web && spago build && cd ../..
-node columns/web/fixtures/generate.mjs    # ~5 s; writes the 82 fixtures
-```
+## What it works around
 
-`fixtures/generate.mjs` runs `GE.Fixture.Generate` on Node with a solver
-that answers from a table; any run that asks for a topology the table lacks
-stops and names it, `fixtures/solve.py` has pandapower solve those, and the
-runs go again until none asks for anything new. Nothing in `GE.Main`
-reaches the generator, so it is not in the bundle.
-
-To connect the endpoint, change one constant in `GE.Data.Loader`:
-
-```purescript
-protectionSource = Endpoint "/api/protection"
-```
-
-and see `NEEDS.md` for what the API side must match.
+Four things the page needed from Hylograph and did not find are written up,
+with minimal reproductions, in `HYLOGRAPH-GAPS.md` at the repository root.
+Each workaround is marked in the code (`git grep "HYLOGRAPH-GAPS.md, gap"`).
 
 ## Check
 

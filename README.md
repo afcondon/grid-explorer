@@ -5,7 +5,8 @@
 N-1 contingency analysis, a simulation of protection relays acting over time,
 and topology metrics, over pandapower's `case30` (the MATPOWER case, a
 modified IEEE 30-bus system), with a page to drive them: move the load
-factor, take out a line, see what the network does. The operating point, the
+factor, take out a line, change a relay's settings, scrub through what the
+relays do. The operating point, the
 verdicts, the relays' runtime, the graph search and the arithmetic are
 PureScript, compiled to Python by [Pythia](https://github.com/afcondon/Pythia)
 (`purepy`). The relays' behaviour is data: two
@@ -27,6 +28,11 @@ Pythia checkout with `purepy` built (`stack build` there). The Makefile looks
 for it at `../../purescript-backends/purescript-python`; say
 `make PYTHIA=/path/to/Pythia` if yours is elsewhere, or `make PUREPY=purepy` if
 the binary is on your `PATH`. `make check` also needs Chrome.
+
+`columns/python/output-py/PUREPY_REVISION` says which purepy built the API:
+the Pythia checkout's HEAD, the binary's path and build time, and
+`stale-binary` (with a warning) if that binary is older than HEAD's commit.
+purepy cannot say what it was built from (`bin/purepy-revision.sh`).
 
 Nothing built is committed: `make` produces the Python from the PureScript and
 the page bundle from its source every time. The Python packages are pinned by
@@ -64,11 +70,14 @@ columns/python/          the API server
   src/Check/Entry.purs     entry points for native/compare.py and check/record.py
   ffi-py/                  the foreigns (pandapower, Flask, os.environ, open)
 columns/node/            the same core on the stock JS backend, against a transcript
-columns/web/             the page (Halogen; draws with D3 foreigns until phase 3)
+columns/web/             the page: Halogen, drawn with Hylograph's HATS, no D3 and no foreign
+                           drawing code (columns/web/README.md)
 native/                  the same analysis in plain Python, and the differ
   protection_native.py     the protection simulation, with a small Glassbox interpreter
 serve.mjs                serves the page and forwards /api to the API
 check/                   the HTTP check, the page check, the transcript recorder
+bin/purepy-revision.sh   records which purepy built the API
+HYLOGRAPH-GAPS.md        what the page needed from Hylograph and worked around
 ```
 
 **One codec per wire type.** `api/` declares each answer's type and one
@@ -169,6 +178,33 @@ machine that does not decode, or a layout the host cannot run, stops it with
 exit code 1. It holds no lock, file or device afterwards, so stopping it is
 only letting go of the socket.
 
+## The page
+
+`make run`, then `http://localhost:3034`. Halogen, drawn with Hylograph's
+HATS, with no D3 and no foreign drawing code (`columns/web/README.md`). It
+reads every answer with the API's own codecs.
+
+- **It opens on a protection run**: the headline below, line 9 out at 0.70
+  with shedding off, at its end, and a sentence on where the busy operating
+  points are.
+- **N-1**: case30 as a single-line diagram at fixed coordinates, line colour
+  for loading (now, or the worst under N-1), line weight for the verdict on
+  taking that line out, bus fill for voltage, and the 41 outages listed
+  worst first with their reasons. Pointing at either side marks the other.
+- **A protection run** for any line, at any load factor, with or without
+  shedding, and with the relays' settings changed (pick-up, trip delay, dead
+  time, reclose attempts; the shedding relay's pick-up and delay). The run
+  comes from `POST /api/protection`. A slider steps through its events; the
+  diagram is the network at that event; a device at work says so, with the
+  time left on its timer under the run's own settings. How the run ends is
+  said apart from the moment on the slider.
+
+`check/page.mjs` drives it in headless Chrome against a real API: the
+opening run's figures, every event of three runs drawn as their timelines
+say (including one at load factor 1.0 and one with a 4 s trip delay, which
+it also asks the API for directly and compares), the N-1 figures below, the
+diagram unclipped at four window widths, and no browser errors.
+
 ## What it shows, and how to check it
 
 At the default operating point, **case30 at load factor 0.7**, the intact
@@ -181,9 +217,11 @@ network has nothing over a limit; its heaviest line is at 76.5 %. N-1 over the
 - **line 15** out strands the generator at bus 12 (25.9 MW) and cuts off no
   load: a warning.
 
-**The protection headline: line 9 out at 0.7.** N-1 calls it critical
-because it puts line 39 over its rating. The protection simulation says what
-the relays then do:
+**Line 9 out at 0.7, the one outage there that sets a relay going.** N-1
+calls it critical because it puts line 39 over its rating. Line 9 is the
+only single outage at 0.7 that moves any relay but its own, with shedding
+on or off (asserted). With the under-voltage relays on, the API's default,
+the protection simulation says what the relays then do:
 
 - at 0 s line 39 carries 101.7 % of its rating and its relay picks up; bus 7,
   now fed through line 39 alone, falls to 0.912 pu, under the shedding
@@ -193,11 +231,20 @@ the relays then do:
 - nothing trips. The run settles at 1.0 s with 111.44 MW served, 21.00 MW
   shed and nothing lost.
 
-Without the shedding relays (`"underVoltage": false`) the same disturbance
-goes the other way: line 39 trips at 2.0 s and bus 7 goes dark (21.00 MW
-lost), the relay recloses at 7.0 s onto the same overload, trips again at
-9.0 s and locks out. The old threshold rule, which this replaces, gave the
-end state of the second run and no time.
+**The headline, which the page opens on**: the same disturbance without the
+shedding relays (`"underVoltage": false`) goes the other way. Line 39 trips
+at 2.0 s and bus 7 goes dark (21.00 MW lost), the relay recloses at 7.0 s
+onto the same overload, trips again at 9.0 s and locks out; at rest at
+9.0 s. `check/api.py` and `check/page.mjs` both assert these figures. The
+old threshold rule, which this replaces, gave the end state and no time.
+
+The page opens on this run, at its end, because at 0.7 it is the one place
+the relays do something visible; a quieter opening (nothing trips) would
+show no protection at all. It does not pretend 0.7 is busy: a sentence
+under the title says that line 9 is the only outage there that sets a relay
+going, that with shedding on even that trips nothing, and that the relays
+get busy from 0.9 (19 of 41 single outages set them going, asserted) and at
+1.0 (line 9 trips with nothing out, asserted).
 
 Other operating points, with the default settings (`compare.py --sweep` lists
 them; `check/api.py` asserts the ones marked):
@@ -205,9 +252,9 @@ them; `check/api.py` asserts the ones marked):
 | load factor | what the relays do with one branch out |
 |---|---|
 | 0.6 | nothing, for any branch |
-| 0.7 | only line 9 moves anything (the headline). Line 33 out cuts off bus 25 (2.45 MW lost) with no relay involved (asserted) |
+| 0.7 | only line 9 moves anything (asserted). Line 33 out cuts off bus 25 (2.45 MW lost) with no relay involved (asserted) |
 | 0.8 | line 9 as at 0.7 (24.00 MW shed); line 39 out: line 9 trips, recloses onto its overload and locks out, bus 7 lost |
-| 0.9 | 19 of 41 branches move something. Most push line 9 over: it trips at 2.0 s, bus 7 sheds 27.00 MW at 3.0 s, and line 9 recloses at 7.0 s and holds |
+| 0.9 | 19 of 41 branches move something (asserted). Most push line 9 over: it trips at 2.0 s, bus 7 sheds 27.00 MW at 3.0 s, and line 9 recloses at 7.0 s and holds |
 | 1.0 | every branch, and the intact network too: line 9 (111.8 %) trips at 2.0 s, bus 7 sheds 30.00 MW at 3.0 s, the reclose at 7.0 s holds, the reclaim ends at 27 s (asserted). Line 27 out is the longest cascade: eight trips over 13 s, six recloses, lines 29 and 31 lock out, 47.50 MW shed at buses 7 and 20, bus 22 lost (3.20 MW), settled at 33 s (asserted) |
 | 1.2 | every branch; line 40 out drives the power flow to non-convergence after the first trips, and the run stops with `solver-failed`, keeping its timeline (asserted) |
 
@@ -337,7 +384,8 @@ independence strategy and from several threads at once.
 Two independent reviews on 29 November 2026 (`reviews/`) found the physics to
 be a toy presented as an analysis. Phase 1 of the rework fixed the dispatch
 and the N-1 verdict. Phase 2 replaced the threshold cascade with protection
-relays that act over time. The page is redrawn in phase 3.
+relays that act over time. Phases 3 and 4 redrew the page on HATS and
+connected it to the protection endpoint.
 
 - **The load factor scales load and generation.** Every load's P and Q is
   multiplied by it. So is every generator's set-point except the slack's,
@@ -406,8 +454,8 @@ decision of ours is PureScript, and most of it moved there in this phase:
 what a load factor means, which bus is the slack, a line's rating in MVA, the
 transformer id offset (a transformer is branch `1000 + index`), which
 elements count as energised and what stands in for a missing result, and the
-totals. Bus positions are no longer computed in the solver: the page starts
-its layout from a circle of its own.
+totals. Bus positions are no longer computed in the solver: the page draws
+a single-line diagram at fixed coordinates of its own (`GE.Diagram.Layout`).
 
 The protection relays' behaviour is not PureScript either: it is the two
 artifacts in `devices/machines/`, read at start-up and run by Glassbox's

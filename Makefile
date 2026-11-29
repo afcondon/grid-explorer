@@ -26,7 +26,7 @@ env:
 api:
 	cd columns/python && spago build
 	cd columns/python && rm -rf output-py && $(PUREPY) output output-py
-	@git -C $(PYTHIA) rev-parse HEAD > columns/python/output-py/PUREPY_REVISION 2>/dev/null || true
+	@./bin/purepy-revision.sh $(PYTHIA) columns/python/output-py/PUREPY_REVISION
 
 node:
 	cd columns/node && spago build
