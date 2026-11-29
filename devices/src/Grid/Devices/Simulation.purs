@@ -37,7 +37,7 @@ import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..))
 import Glassbox.Run (World, alarmFor, setConfig, startCommands, step, worldFrom)
 import Glassbox.Spec (CommandId, EventId, Outcome(..), Spec, StateId, eventIds, millisecondsPer)
-import Grid.Devices.Host (HostCommand(..), branchFacts, busFacts, check, commandFor, forcedOpenEvent, refreshEvent)
+import Grid.Devices.Host (HostCommand(..), branchFacts, busFacts, checkMachine, commandFor, forcedOpenEvent, refreshEvent)
 import Grid.Devices.Types (Attachment(..), BranchId(..), BusDecl, BusId(..), Cause(..), DeviceDecl, DeviceId, Disturbance, Entry(..), Frame, Limits, Milliseconds(..), Network, Problem(..), SolveResult(..), Solution, Solver, Termination(..), Timeline)
 
 -- =============================================================================
@@ -85,7 +85,7 @@ prepare network decls = case problems of
       <> duplicates
       <> Array.concatMap attachmentProblems decls
       <> Array.concatMap settingProblems decls
-      <> Array.concatMap check decls
+      <> machineProblems decls
 
   duplicates =
     map DuplicateDevice
@@ -115,6 +115,27 @@ prepare network decls = case problems of
     , alarm: Nothing
     , recloseAttemptsUsed: 0
     }
+
+-- | `Grid.Devices.Host.check` for every device, in declaration order, asking
+-- | once per distinct machine and kind of attachment. A layout with a relay
+-- | on every branch runs one machine sixty times; linting it sixty times
+-- | was most of a request's time on Python.
+machineProblems :: Array DeviceDecl -> Array Problem
+machineProblems decls = (foldl one { seen: [], problems: [] } decls).problems
+  where
+  one acc d = case Array.find (\c -> sameKind c.attachment d.attachment && c.machine == d.machine) acc.seen of
+    Just c -> acc { problems = acc.problems <> map (\problem -> problem d.id) c.found }
+    Nothing ->
+      let
+        found = checkMachine d.attachment d.machine
+      in
+        { seen: Array.snoc acc.seen { attachment: d.attachment, machine: d.machine, found }
+        , problems: acc.problems <> map (\problem -> problem d.id) found
+        }
+  sameKind a b = case a, b of
+    OnBranch _, OnBranch _ -> true
+    OnBus _, OnBus _ -> true
+    _, _ -> false
 
 -- | Branches the disturbance names that the network does not have. Call it
 -- | before `simulate`, which skips such a branch rather than invent one.

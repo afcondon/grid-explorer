@@ -26,6 +26,7 @@ module Grid.Devices.Host
   , refreshEvent
   , forcedOpenEvent
   , check
+  , checkMachine
   ) where
 
 import Prelude
@@ -36,8 +37,8 @@ import Data.Maybe (Maybe(..))
 import Glassbox.Host (dispatch, reportCommands, reportEvents, reportFacts, reportClock, supplyDeclaredFacts)
 import Glassbox.Host as Host
 import Glassbox.Lint (explain, lint, rejections)
-import Glassbox.Spec (Clock(..), CommandId, EventId(..), FactId, Value)
-import Grid.Devices.Types (Attachment(..), DeviceDecl, Problem(..))
+import Glassbox.Spec (Clock(..), CommandId, EventId(..), FactId, Spec, Value)
+import Grid.Devices.Types (Attachment(..), DeviceDecl, DeviceId, Problem(..))
 import Type.Proxy (Proxy(..))
 
 -- | What the host can do when a machine asks. Closed, because the host is.
@@ -139,28 +140,35 @@ forcedOpenEvent = Host.event @"forced-open" (Proxy :: Proxy (BranchEvents Unit))
 -- |   * its deadlines are in a clock the host keeps (wall-clock units only:
 -- |     the simulation has no tempo and no frame rate).
 check :: DeviceDecl -> Array Problem
-check device =
+check device = map (\problem -> problem device.id) (checkMachine device.attachment device.machine)
+
+-- | `check` before a device is named: what is wrong with this machine at
+-- | this kind of attachment. It depends on nothing else, so a caller with
+-- | many devices running one machine (a relay on every branch) can ask once
+-- | per machine and attachment kind rather than once per device
+-- | (`Grid.Devices.Simulation.prepare` does).
+checkMachine :: Attachment -> Spec -> Array (DeviceId -> Problem)
+checkMachine attachment spec =
   lintProblems
-    <> nonEmpty (CommandsNotHonoured device.id) commandsReport.missing
-    <> nonEmpty (FactsNotSupplied device.id) factsReport.missing
-    <> nonEmpty (EventsNotSent device.id) unsentEvents
+    <> nonEmpty CommandsNotHonoured commandsReport.missing
+    <> nonEmpty FactsNotSupplied factsReport.missing
+    <> nonEmpty EventsNotSent unsentEvents
     <> clockProblems
   where
-  spec = device.machine
   rejected = rejections (lint spec)
   lintProblems = case rejected of
     [] -> []
-    _ -> [ MachineRejected device.id (explain rejected) ]
+    _ -> [ \device -> MachineRejected device (explain rejected) ]
 
-  commandsReport = case device.attachment of
+  commandsReport = case attachment of
     OnBranch _ -> reportCommands (Proxy :: Proxy (BranchCommands Unit)) spec
     OnBus _ -> reportCommands (Proxy :: Proxy (BusCommands Unit)) spec
 
-  factsReport = case device.attachment of
+  factsReport = case attachment of
     OnBranch _ -> reportFacts (Proxy :: Proxy BranchFacts) spec
     OnBus _ -> reportFacts (Proxy :: Proxy BusFacts) spec
 
-  eventsReport = case device.attachment of
+  eventsReport = case attachment of
     OnBranch _ -> reportEvents (Proxy :: Proxy (BranchEvents Unit)) spec
     OnBus _ -> reportEvents (Proxy :: Proxy (BusEvents Unit)) spec
 
@@ -169,11 +177,11 @@ check device =
 
   clockProblems = case reportClock [ Milliseconds, Seconds, Minutes ] spec of
     Nothing -> []
-    Just why -> [ ClockNotKept device.id why ]
+    Just why -> [ \device -> ClockNotKept device why ]
 
-  nonEmpty :: (Array String -> Problem) -> Array String -> Array Problem
+  nonEmpty :: (DeviceId -> Array String -> Problem) -> Array String -> Array (DeviceId -> Problem)
   nonEmpty make = case _ of
     [] -> []
-    names -> [ make names ]
+    names -> [ \device -> make device names ]
 
   unEvent (EventId e) = e
