@@ -63,7 +63,7 @@ except ImportError as e:
 
 CASE = "case30"
 LOAD_FACTOR = 0.7
-INITIAL_FAILURE = 35
+INITIAL_FAILURE = 9
 TOL = 1e-9
 
 # The case's elements cross once, as they do in the API, outside every timer.
@@ -279,7 +279,7 @@ def check_independence():
 def check_sweep():
     """Agreement away from the one demo point.
 
-    The timed comparison runs at case30, 0.7, line 35. This runs the same
+    The timed comparison runs at case30, 0.7, line 9. This runs the same
     diff, every field, across load factors and from every branch: N-1 at
     seven load factors, metrics at five, and a cascade started from each of
     the 41 branches at three. It says nothing about whether the model is
