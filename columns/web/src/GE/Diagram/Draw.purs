@@ -24,7 +24,7 @@ import Data.Maybe (Maybe(..), fromMaybe, maybe)
 import Data.Newtype (unwrap)
 import Data.Number (sqrt)
 import Data.Number.Format (fixed, toStringWith)
-import Data.String (length) as String
+import Data.String as String
 import GE.Diagram.Encoding (deadColour, ink, loadingColour, loadingStops, mutedInk, severityWidth, unratedWidth, voltageColour, voltageDomain)
 import GE.Diagram.Layout (Point, Side(..), diagramHeight, diagramWidth, zoneLabel, zoneRegions)
 import GE.Diagram.Scene (BranchMark, BusMark, Emphasis(..), LinePattern(..), LoadMark(..), Scene, Source(..), emphasisLabel, linePatternLabel)
@@ -178,11 +178,17 @@ branchMark b =
       in
         tagBox p words
 
+-- | About how wide a run of bold text is, at a font size. LOCAL STAND-IN
+-- | (columns/web/NEEDS.md): hylograph-components has `estimateTextWidth` in
+-- | `Hylograph.Components.Legend` but does not export it.
+boldTextWidth :: Number -> String -> Number
+boldTextWidth fontSize words = fontSize * 0.6 * toNumber (String.length words)
+
 -- | A device's words on a white box, so a line under it does not cut them.
 tagBox :: Point -> String -> Array Tree
 tagBox p words =
   let
-    width = 6.4 * toNumber (String.length words) + 12.0
+    width = boldTextWidth 11.0 words + 12.0
   in
     [ elem Rect [ num "x" (p.x - width / 2.0), num "y" (p.y - 9.0), num "width" width, num "height" 17.0, num "rx" 2.0, str "class" "ge-tag-box" ] []
     , text [ num "x" p.x, num "y" (p.y + 3.5), str "text-anchor" "middle", str "class" "ge-tag" ] words
@@ -327,8 +333,8 @@ legendTree mode =
         AnalysisLegend ->
           group 300.0 "Line weight: taking it out (N-1)"
             [ weight 0.0 Grid.Safe "safe"
-            , weight 72.0 Grid.Warning "warning"
-            , weight 156.0 Grid.Critical "critical"
+            , weight 78.0 Grid.Warning "warning"
+            , weight 172.0 Grid.Critical "critical"
             ]
         ProtectionLegend ->
           group 300.0 "Line state"
@@ -336,11 +342,11 @@ legendTree mode =
             , swatchLine 72.0 "7 5" (loadingColour 40.0) 2.0 "open"
             , swatchLine 140.0 "1.5 4" deadColour 2.0 "no source"
             ]
-    , group 560.0 "Bus fill: voltage, pu"
+    , group 590.0 "Bus fill: voltage, pu"
         ( [ elem Rect [ num "x" 0.0, num "y" 26.0, num "width" 200.0, num "height" 10.0, str "fill" "url(#ge-voltage-ramp)", str "stroke" ink, num "stroke-width" 0.6 ] [] ]
             <> map (\v -> tick (200.0 * (v - voltageDomain.low) / (voltageDomain.high - voltageDomain.low)) 36.0 (numberText 2 v)) [ 0.95, 1.0, 1.05 ]
         )
-    , group 800.0 "Symbols"
+    , group 830.0 "Symbols"
         [ elem Rect [ num "x" 0.0, num "y" 27.0, num "width" 24.0, num "height" 7.0, str "fill" "#ffffff", str "class" "ge-busbar" ] []
         , text [ num "x" 30.0, num "y" 35.0, str "class" "ge-legend-text" ] "bus"
         , elem Circle [ num "cx" 72.0, num "cy" 30.5, num "r" 7.0, str "class" "ge-generator" ] []

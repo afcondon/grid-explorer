@@ -38,7 +38,7 @@ import GE.Protection.Timeline (DeviceNow, Moment, Run, formatTime)
 import GE.Protection.Wire (Attachment(..))
 import Grid.Api (ContingencyReport, OutageVerdict)
 import Grid.Devices.Types as Devices
-import Grid.Types (BranchId(..), BranchKind, BusId, BusState, BusType(..), NetworkState)
+import Grid.Types (BranchId(..), BranchKind, BusId(..), BusState, BusType(..), NetworkState)
 
 -- | What the page is pointing at or has selected.
 data Focus
@@ -242,7 +242,6 @@ protectionScene { network, run, moment, focus } =
   , buses: mapMaybe bus network.buses
   }
   where
-  forcedOut = map (\(Devices.BranchId i) -> BranchId i) run.request.forcedOut
   frameBranch id = moment.frame >>= \frame -> find (\f -> f.branch == Devices.BranchId (unwrap id)) frame.branches
   frameBus id = moment.frame >>= \frame -> find (\f -> f.bus == Devices.BusId (unwrap id)) frame.buses
 
@@ -269,7 +268,7 @@ protectionScene { network, run, moment, focus } =
       , width: unratedWidth
       , loadingPercent: loading
       , pattern
-      , emphasis: emphasisFor (FocusBranch b.id) (elem b.id forcedOut)
+      , emphasis: emphasisFor (FocusBranch b.id)
       , tag: deviceOn (OnBranch (Devices.BranchId (unwrap b.id))) >>= deviceTag moment
       }
 
@@ -285,7 +284,7 @@ protectionScene { network, run, moment, focus } =
       , placement
       , fill: map voltageColour voltage
       , voltagePu: voltage
-      , emphasis: emphasisFor (FocusBus b.id) false
+      , emphasis: emphasisFor (FocusBus b.id)
       , source: sourceOf network b
       , load:
           if b.loadMw <= 0.0 then Nothing
@@ -295,11 +294,32 @@ protectionScene { network, run, moment, focus } =
       , tag: deviceOn (OnBus (Devices.BusId (unwrap b.id))) >>= deviceTag moment
       }
 
-  emphasisFor mark isDisturbance = case focus of
-    Just focused
-      | focused == mark -> Focused
-      | otherwise -> if isDisturbance then Normal else Dimmed
-    Nothing -> Normal
+  -- Nothing fades here: the run is the story, and all of it matters. The
+  -- mark the pointer is on is focused, and what the current event is about
+  -- (the line that switched, the bus that was shed or lost, the device that
+  -- moved) is marked.
+  emphasisFor mark = case focus of
+    Just focused | focused == mark -> Focused
+    _ -> if elem mark subjects then Affected else Normal
+
+  subjects = case moment.entry of
+    Nothing -> []
+    Just entry -> case entry of
+      Devices.DeviceMoved r -> deviceSubject r.device
+      Devices.DeviceRefused r -> deviceSubject r.device
+      Devices.BranchOpened r -> [ branchFocus r.branch ]
+      Devices.BranchClosed r -> [ branchFocus r.branch ]
+      Devices.LoadShed r -> [ busFocus r.bus ]
+      Devices.BusesDeenergised r -> map busFocus r.buses
+      Devices.BusesReenergised r -> map busFocus r.buses
+      Devices.PowerFlowSolved _ -> []
+
+  deviceSubject id = case find (\d -> d.id == id) run.answer.devices of
+    Just { attachment: OnBranch branchId } -> [ branchFocus branchId ]
+    Just { attachment: OnBus busId } -> [ busFocus busId ]
+    Nothing -> []
+  branchFocus (Devices.BranchId i) = FocusBranch (BranchId i)
+  busFocus (Devices.BusId i) = FocusBus (BusId i)
 
 -- | A device that is not resting in its initial state says what it is doing,
 -- | in the artifact's words (the label up to its first comma), and how long
