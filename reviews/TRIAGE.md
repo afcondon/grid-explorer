@@ -33,11 +33,18 @@ So for now the model is **described as what it is**, in the README ("What
 the model is, and is not") and in one sentence on the page. Nothing here
 should be hung in public before the rework.
 
+**Phase 1 of the rework, later on 29 November 2026,** changed two parts of
+the model: the dispatch (generation scales with load) and the N-1 verdict
+(through `run_contingency`, with the intact case subtracted and islanded
+load and generation counted). Their rows are now under Fixed, marked
+"Phase 1". The cascade (O11, F15) is unchanged and waits for phase 2; the
+page (O13, F18, O20) for phase 3. By Claude (Opus 5.5).
+
 ## Fixed
 
 | Finding | What | Held by |
 |---|---|---|
-| O1, F1 | Concurrent requests corrupted each other: one shared pandapower network, four server threads, wrong answers marked `success: true`. A lock now makes each solve atomic. | `compare.py --check-independence` has a six-thread case: 0 wrong of 246 with the lock, 29 wrong with it removed. `check/api.py` repeats it over HTTP. Re-run against the live service: 0 wrong of 79. |
+| O1, F1 | Concurrent requests corrupted each other: one shared pandapower network, four server threads, wrong answers marked `success: true`. A lock now makes each solve atomic. | `compare.py --check-independence` has a concurrent case (since phase 1, seven threads with sweeps among them: 0 wrong of 249); with the lock removed, 29 of 246 were wrong. `check/api.py` repeats it over HTTP. Re-run against the live service: 0 wrong of 79. |
 | F7 | `compare.py` dropped the 41 contingency cases before diffing while the README said they were compared. | The drop is gone; `--sweep` diffs every field of every case at five load factors, and a cascade from each of the 41 branches at two. |
 | O6, F2 | `loadFactor=nan` (and `inf`, `-1`) reached the solver; NaN reached the JSON. | `Grid.Request.loadFactorIn` (PureScript) refuses anything not finite or outside 0.1 to 3.0. The JSON encoder refuses a non-finite number. `check/api.py` parses every answer strictly. |
 | O7, O8, F3 | Bad requests were answered as good ones at defaults; errors were Flask's HTML pages; unknown branch ids were ignored. | The binding now reports a parameter as absent, malformed or present, and PureScript decides. Refusals are 400 with `{success: false, error}`; 404 and 500 use the same shape. Eleven cases in `check/api.py`. The page reads `success` before `data`. |
@@ -55,27 +62,28 @@ should be hung in public before the rework.
 | F C | `_to_json_safe` encoded the backend's ADT representation, which a foreign file may not know. | The encoder now refuses anything that is not a record, array or scalar. |
 | O18, F22 (part) | Unused binding functions (`route`, `getRequestJson`, the old request readers); an unused import; networkx as a runtime dependency. | Removed; networkx is in a development group. |
 | O21 | "7 fields each": there are 8. | The sentence is rewritten. |
+| O2, F12 | The load factor scaled load and not generation; the slack absorbed 31.9 MW at 0.7. | Phase 1. Generator set-points scale with load, clamped to their limits, in PureScript (`Grid.Dispatch`). `check/api.py`: the slack gives 17.62 MW at 0.7 with the five generators at 115.97 MW, and at 1.2 only the bus-12 generator is held at its 40 MW limit. The reference applies the same dispatch and `compare.py` diffs every field. |
+| O3, F13 | N-1 did not count islanded load or generation. | Phase 1. Each verdict lists the islanded buses with the load and generation lost; lost load is critical, lost generation a warning. `check/api.py`: line 33 (2.45 MW of load, critical) and line 15 (25.9 MW of generation, warning). |
+| O4, F14 | N-1 did not subtract the intact case, so it saturated above 0.8. | Phase 1. A violation is charged to an outage only if it is new at that level or worse by more than a margin (5 points, 0.01 pu); the intact network's own violations are reported apart. `check/api.py`: at 1.0 line 9 is over with nothing out and N-1 finds 12 critical, not 41. The count is not monotonic (20 at 0.9); the README says why. |
+| F17 (remedy) | Check N-1 against pandapower's own `run_contingency`. | Phase 1 uses it as the implementation: one crossing, with its evaluation hook supplying a row per outage. `compare.py --sweep` diffs its per-branch summary against a hand loop at seven load factors; `--check-independence` checks every row against a single solve. Its own verdict flag is not used, and `--sweep` shows why (41 of 41 at 1.0). |
+| O16, F C | About sixty lines of our decisions were in the solver's foreign file. | Phase 1 moved them to PureScript: the load factor (`Grid.Dispatch`), the transformer id offset (`Grid.Solver.branchIdOf`), bus types, ratings, `energised`, the stand-ins for missing results and the totals (`Grid.Network`), and the layout (to the page). Two things stay, named in the file's header: NaN crosses as `null`, and the working network is restored between solves. |
+| O17 | `Server.*` lived in `core/`, so the package was not FFI-free and could not compile on JavaScript; nothing tested the analysis there. | Phase 1. `core/` has no foreign import; the solver is a record of functions. `columns/node` compiles the core with purs and replays a transcript of the solver recorded on Python; `make check-js` requires the same answers byte for byte (186 solver calls, every scenario). |
+| O17, F10 | Comments that cited files deleted long ago, as history. | The modules were rewritten in phase 1; `git grep _foreign.py` finds only the seam's own files. |
+| O18, F22 (most) | Unused newtypes; `severity` and `busType` as strings; `inServiceLines` naming; `branchCount` and adjacency over different edge sets. | Phase 1. One codec per wire type in `api/`; `Severity`, `BusType` and `BranchKind` are ADTs with explicit labels; `BusId`, `BranchId`, `GeneratorId`, `CaseName` and `LoadFactor` are used throughout. `carryingFlow` replaces `inServiceLines`; `branchCount` is the closed branches, the same edges the degree is taken over. The Flask binding takes and returns text. `check/api.py` asserts no answer contains `null`. |
 
 ## Ledger
 
 | Finding | What | Why not now, and where it goes |
 |---|---|---|
-| O2, F12 | The load factor scales load and not generation; the slack absorbs 31.9 MW at 0.7. | The rework. Disclosed in the README. |
-| O3, F13 | N-1 does not count islanded load or generation. | The rework. Disclosed. |
-| O4, F14 | N-1 does not subtract the intact case, so it saturates above 0.8. | The rework. Disclosed. |
 | O11, F15 | The cascade is a threshold rule with no time, no balance in islands, no generator limits. | The rework: this is what Glassbox devices replace. Disclosed, on the page too. |
-| F17 (remedy) | Check N-1 against pandapower's own `run_contingency`. | The rework uses it as the implementation, which settles it. |
 | O13, F18 | The page shows three counts for 41 cases; the picture is clipped, the legend is on the network, the voltage colour is constant, labels are 1-based and ids 0-based, `/api/metrics` is never shown. | The rework. `REPORT.md` found the clipping, the legend and the three counts; the constant voltage colour and the label mismatch are new. |
 | O20, F C | 667 lines of D3 drawing logic behind foreign imports; selection state kept twice. | The rework redraws on HATS. `REPORT.md` finding 1; both reviewers reached it independently. |
-| O16, F C | About sixty lines of our decisions are still in the solver's foreign file: what a load factor means, the transformer id scheme, `energised`, the NaN substitutes, the totals, the layout. | The rework moves scaling into the spec and the layout to the page. Now listed in the file's header. |
-| F C | `Grid.Graph` reimplements what networkx does, at about four times the cost on the metrics scenario; its queue is quadratic. | A position to decide in the rework, not a defect at 30 nodes. My own review argues against keeping it. |
-| O17 | `Server.*` live in `core/`, so the package is not FFI-free and cannot compile on JavaScript; nothing tests the analysis there. | True, and it is the benefit the seam rule exists for. Needs the analysis split from the solver effect; with the rework. |
-| O17, F10 | Comments that cite files deleted long ago, as history. | Cleanup with the rework, when those modules are rewritten. |
+| F C | `Grid.Graph` reimplements what networkx does, at about three times the cost on the metrics scenario; its queue is quadratic. | Still open after phase 1. The cascade uses the same search for islands, so it stays until phase 2 decides what finds islands. |
 | F10 | The 1.85x history and "9.15 ms to 1.33 ms" cannot be verified from this repository. | Kept as the README's account of July; the implementation it measured is not here. |
-| O18, F22 | Unused newtypes (`CaseName`, `LineId`, `BusId`, `LoadFactor`); `severity` and `busType` as strings; unused JavaScript exports; `inServiceLines` naming; `branchCount` and adjacency over different edge sets. | The wire types are rewritten when Pythia has Argonaut (step 3 of the brief): one codec, ADTs for the closed sets. |
 | O19, F20 | purepy is not pinned; `PUREPY_REVISION` records whatever checkout was used. | Pythia has no releases to pin to. Belongs with Pythia: a `purepy --version` that names its commit. |
 | O19 | The published timings were all taken without numba. | True and now stated in the comment at the solver. Both arms are on the same footing. |
 | F21 | No health endpoint that exercises a solve, no request log, no limit on concurrent N-1 runs. | Tailnet-only for now. Before anything is reachable from outside. |
+| F22 (part) | Unused JavaScript exports in the page's D3 foreigns. | Phase 3 replaces the drawing. |
 | F19 (part) | The page check pins `#bdbdbd`. | Minor. Goes when the page is redrawn. |
 | F C | The Flask binding is byte-identical in the two apps. | One Pythia companion library. `REPORT.md` said the same. |
 | O15, F4 (part) | The malformed-URL fix has no committed check. | A page-server check, with F21. |

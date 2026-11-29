@@ -297,6 +297,21 @@ def check_sweep():
               + f"N-1 at {lf}: {len(poly['outages'])} outages and {len(poly['branches'])} branches, every field"
               + f"  [{poly['criticalCount']} critical, {poly['warningCount']} warning, {poly['safeCount']} safe]"
               + (f" ({len(bad)} mismatches, first {bad[0]})" if bad else ""))
+    # pandapower's own verdict, for contrast: the flag `run_contingency` sets
+    # on an outage that leaves anything over its limit. It does not ask
+    # whether the intact network was already over, which is why it is not
+    # used (README, "N-1 through run_contingency").
+    from pandapower.contingency.contingency import run_contingency
+    for lf in (0.7, 1.0):
+        net = native.build_net(CASE, lf)
+        summary = run_contingency(net, {"line": {"index": list(net.line.index)}}, write_to_net=False)
+        flagged = int(summary["line"]["causes_overloading"].sum())
+        # The README says the flag is set on every outage at 1.0.
+        held = lf != 1.0 or flagged == len(net.line)
+        failures += not held
+        print(("  PASS  " if held else "  FAIL  ")
+              + f"pandapower's own flag at {lf}: {flagged} of {len(net.line)} outages 'cause overloading'"
+              f"  [ours: {poly_contingency(lf)[0]['criticalCount']} critical]")
     for lf in (0.5, 0.7, 1.0, 1.2, 2.0):
         poly, _ = poly_metrics(lf)
         nat, _ = native.metrics(CASE, lf)

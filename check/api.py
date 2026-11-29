@@ -169,11 +169,13 @@ try:
     _, net07, _ = call("/api/network?loadFactor=0.7")
     n = net07["data"]
     slack = [g["pMw"] for g in n["generators"] if g["isSlack"]][0]
+    slack_bus = [g["bus"] for g in n["generators"] if g["isSlack"]]
     set_points = sum(g["setPointMw"] for g in n["generators"] if not g["isSlack"])
     check("at 0.7: load 132.44, generation 133.59, losses 1.15 MW; the slack gives 17.62 MW,"
           " the five generators are set to 115.97 MW",
           near(n["totalLoadMw"], 132.44) and near(n["totalGenMw"], 133.59)
-          and near(n["totalLossMw"], 1.15) and near(slack, 17.62) and near(set_points, 115.97),
+          and near(n["totalLossMw"], 1.15) and near(slack, 17.62) and near(set_points, 115.97)
+          and slack_bus == [0],
           f"{n['totalLoadMw']:.2f} {n['totalGenMw']:.2f} {n['totalLossMw']:.2f} {slack:.2f} {set_points:.2f}")
     _, net12, _ = call("/api/network?loadFactor=1.2")
     capped = [g for g in net12["data"]["generators"] if not g["isSlack"] and g["setPointMw"] == g["maxPMw"]]
@@ -181,12 +183,20 @@ try:
           [(g["bus"], g["setPointMw"]) for g in capped] == [(12, 40)],
           str([(g["bus"], g["setPointMw"]) for g in capped]))
 
+    _, m07, _ = call("/api/metrics?loadFactor=0.7")
+    t = m07["data"]["topology"]
+    check("the graph at 0.7: 30 buses, 41 branches, average degree 2.733, max degree 7, diameter 6, connected",
+          (t["busCount"], t["branchCount"], round(t["averageDegree"], 3), t["maxDegree"], t["diameter"],
+           t["componentCount"]) == (30, 41, 2.733, 7, 6, 1), str(t))
+
     _, n1, _ = call("/api/contingency?loadFactor=0.7")
     r = n1["data"]
     by_outage = {v["outage"]: v for v in r["outages"]}
-    check("N-1 at 0.7: 2 critical, 5 warning, 34 safe; nothing over a limit with nothing out",
+    check("N-1 at 0.7: 2 critical, 5 warning, 34 safe; nothing over a limit with nothing out,"
+          " the heaviest line at 76.5 %",
           (r["criticalCount"], r["warningCount"], r["safeCount"]) == (2, 5, 34)
-          and r["intact"]["overloads"] == [] and r["intact"]["underVoltages"] == [],
+          and r["intact"]["overloads"] == [] and r["intact"]["underVoltages"] == []
+          and near(r["intact"]["maxLoadingPercent"], 76.5, 0.05),
           f"{r['criticalCount']}/{r['warningCount']}/{r['safeCount']}")
     v33, v9, v15 = by_outage[33], by_outage[9], by_outage[15]
     check("line 33 out islands bus 25 and its 2.45 MW of load: critical",

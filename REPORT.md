@@ -184,3 +184,118 @@ it did.
   Pythia branch `examples/moved-to-their-own-repos` (`24716ab`) that removes
   the two examples and gives `perf-seam` its own pinned environment.
 - No licence file yet. The old `package.json` said MIT.
+
+# Phase 1 of the rework: codecs, an FFI-free core, the dispatch, N-1
+
+29 November 2026, on the Mac Mini, branch `rework`, by Claude (Opus 5.5),
+working alone overnight. Phase 1 of three: phase 2 replaces the cascade
+with Glassbox protection devices, phase 3 redraws the page. Built with
+purepy from Pythia `main` (`fc2b43c`), registry package set 85.2.0.
+
+## What was done
+
+1. **One codec per wire type** (`api/`). Every answer has one
+   `codec-argonaut` value. The API prints with it; the page reads with it.
+   `_to_json` in the Flask foreign, which walked PureScript values knowing
+   that records are dicts, is gone: the binding takes and returns text.
+   `Severity`, `BusType` and `BranchKind` are ADTs with explicit wire
+   labels. `BusId`, `BranchId`, `GeneratorId`, `CaseName` and `LoadFactor`
+   are used throughout. An absent value is an absent field, never `null`.
+2. **The analysis split from the server.** `core/` has no foreign import.
+   The solver is a record of three operations (`describe`, `solve`,
+   `sweep`) over JSON descriptions (`Grid.Solver`). The Python column
+   supplies pandapower (`Grid.Pandapower`); `Server.*` moved there.
+   `columns/node` compiles the core with purs and runs it against a
+   transcript of the solver recorded on Python (`make check-js`): 186
+   solver calls, every scenario, the same answers byte for byte. A
+   deliberately altered transcript fails it, in either the answers or a
+   solver row.
+3. **The dispatch** (`Grid.Dispatch`). Generator set-points scale with
+   load, clamped to `min_p_mw`/`max_p_mw`; the slack takes the rest. At 0.7
+   the slack gives 17.62 MW (it was 31.9 MW); at 1.2 the bus-12 generator
+   sits at its 40 MW limit.
+4. **N-1 through `run_contingency`**, one crossing. See below.
+5. **Layout out of the solver.** No coordinates cross the seam; the page
+   starts its force layout from a circle it computes itself.
+6. **The native reference** follows the new model with its own N-1 loop.
+   `compare.py`, `--sweep` (N-1 at seven load factors, metrics at five,
+   cascades from all 41 branches at three) and `--check-independence` (now
+   also: the sweep under both strategies, every sweep row against a single
+   solve, sweeps among the concurrent threads) pass.
+7. **The cascade** is unchanged in rule. Under the new dispatch the old
+   headline (line 35) trips nothing; line 9 is the example now (trips 39,
+   islands bus 7, 21.00 MW shed).
+
+## What `run_contingency` can and cannot do
+
+It loops, solves, restores, skips elements already out, and survives a
+failed solve. It returns one summary per element over all outages: each
+branch's maximum and minimum loading and the outage behind the maximum,
+each bus's voltage extremes, and a flag per outage, "causes overloading".
+It returns **no row per outage**, and its flag charges an outage with every
+overload in the network, so at load factor 1.0 it flags 41 of 41.
+
+The choice: use its `contingency_evaluation_function` hook. Ours runs
+`runpp` and copies out bus voltages and branch loadings for that outage.
+One call then yields the library's per-branch summary (used for each line's
+worst case and its cause) and the rows PureScript judges. The flag is not
+used. The alternative, using only the summary, could not attribute a
+violation to an outage or count what an outage cuts off, which is what O3,
+O4, F13 and F14 asked for.
+
+## Headline numbers (case30)
+
+- 0.7 (default): intact network inside every limit, heaviest line 76.5 %.
+  N-1: 2 critical (line 33 cuts off bus 25, 2.45 MW; line 9 puts line 39 at
+  101.7 %), 5 warning, 34 safe.
+- N-1 by load factor (critical / warning / safe): 0.5 1/2/38, 0.6 1/3/37,
+  0.7 2/5/34, 0.8 3/11/27, 0.9 20/7/14, 1.0 12/8/21, 1.2 17/18/6.
+- The interesting points are 0.8 (line 9 reaches a warning intact), 0.9
+  (line 9 at 99.9 % intact: almost any outage tips it over, 20 critical)
+  and 1.0 (line 9 over its rating intact, so it is reported as the intact
+  network's and the count drops to 12).
+- Cost, median of three on the Mini: contingency 1.05x (was 1.15x with 42
+  crossings), metrics 3.05x, cascade from line 9 1.25x; structural
+  distortion 0.97 to 1.00 throughout.
+
+## What was found
+
+- **The N-1 count is not monotonic in the load factor** (20 critical at
+  0.9, 12 at 1.0). It is what "do not charge an outage with the intact
+  network's violation" means at a cliff edge, and the README says so rather
+  than smoothing it.
+- **A latent fault in pandapower's summary, not triggered here.** Reading
+  `_update_contingency_results`: an outage's cause is recorded where the
+  new loading beats the stored maximum, and for the branch taken out in the
+  first outage the stored maximum is NaN until the second outage has been
+  folded in, so if the second outage gives that branch its maximum, the
+  recorded cause stays the first outage. On case30 at the seven load
+  factors swept it does not happen: `compare.py --sweep` diffs the summary
+  against a hand loop and they agree. If it ever does, that diff fails.
+  `cause_index` is also uninitialised memory where no maximum exists; the
+  PureScript side reads the cause only where there is a maximum.
+- **The reference can flatter the exhibit.** The first draft of the new
+  native N-1 read results cell by cell with pandas `.at` and made the
+  polyglot side 0.77x of native. Rewritten with numpy columns, it is 1.05x.
+- **A module named `Record` collides with the `record` package**; the
+  check entry points are `Check.Entry`.
+
+## Pythia
+
+Nothing needed fixing. `codec-argonaut`, `argonaut-core` and
+`foreign-object` compiled and ran under purepy on the first build, and the
+JS replay agrees with the purepy run to the byte over 1.36 million
+characters of answers, which is a further check of ADR-0005's printer on a
+real program.
+
+## Not done
+
+- The page is still the D3 force layout, with three counts for N-1; it does
+  not yet colour lines by their exposure, though every branch's summary is
+  in the answer. Phase 3.
+- Graph metrics are still PureScript where the reference uses networkx
+  (3x on that scenario). Kept because the cascade's island search uses the
+  same code; phase 2 decides.
+- Generator outages are not part of N-1. The slack's limit is not enforced.
+- Nothing is pushed. The live service on 3033/3034 runs the code from
+  before this phase until Bosun restarts it; this phase did not restart it.
