@@ -1,0 +1,44 @@
+# Protection devices for the Grid Explorer: Glassbox machines, and a
+# discrete-event simulation that steps them around a power-flow solver.
+#
+# src/  is FFI-free: the simulation, the host vocabulary, the wire codec.
+#       It compiles under the JavaScript backend and under purepy.
+# test/ is the harness: a toy solver and scenarios (FFI-free), and Main,
+#       whose only foreign code reads files, writes files and reads argv
+#       (test/Main.js for Node, ffi-py/Main_foreign.py for Python).
+#
+# Its own workspace, so it builds without the rest of the exhibit and cannot
+# conflict with it. See README.md and INTEGRATION.md.
+package:
+  name: grid-explorer-devices
+  dependencies:
+    - argonaut-core
+    - arrays
+    - codec
+    - codec-argonaut
+    - either
+    - foldable-traversable
+    - glassbox
+    - integers
+    - maybe
+    - ordered-collections
+    - prelude
+    - strings
+    - tailrec
+    - tuples
+  test:
+    main: Main
+    dependencies:
+      - console
+      - effect
+      - identity
+workspace:
+  extraPackages:
+    # Pinned to a commit of the public repo, as Pythia's examples/glassbox
+    # does, so this builds from a fresh clone with nothing beside it.
+    glassbox:
+      git: https://github.com/afcondon/purescript-glassbox.git
+      ref: 31150a4595ed9953bce4054b291af1bac1d54844
+      subdir: core
+  packageSet:
+    registry: 80.8.0
