@@ -219,6 +219,54 @@ try {
     };
   }, id);
 
+  // Marks drawn outside their drawing's rendered box, by the box the
+  // browser lays out, not by the coordinates asked for. Each use is first
+  // shown able to fail: a text put deliberately outside must be reported.
+  const outsideBox = (svgSelector, itemSelector) => page.evaluate((svgSel, itemSel) => {
+    const out = [];
+    for (const svg of document.querySelectorAll(svgSel)) {
+      const box = svg.getBoundingClientRect();
+      for (const el of svg.querySelectorAll(itemSel)) {
+        if (getComputedStyle(el).display === 'none' || el.closest('[display="none"]')) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width === 0 && r.height === 0) continue;
+        if (r.left < box.left - 0.5 || r.right > box.right + 0.5 || r.top < box.top - 0.5 || r.bottom > box.bottom + 0.5) {
+          out.push(`${el.textContent || el.tagName} at ${r.left.toFixed(0)}..${r.right.toFixed(0)} in ${box.left.toFixed(0)}..${box.right.toFixed(0)}`);
+        }
+      }
+    }
+    return out;
+  }, svgSelector, itemSelector);
+  const selfTest = async (svgSelector, itemSelector) => {
+    await page.evaluate((sel) => {
+      const svg = document.querySelector(sel);
+      const t = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      t.setAttribute('x', '-400'); t.setAttribute('y', '20'); t.setAttribute('id', 'deliberately-outside');
+      t.textContent = 'deliberately outside';
+      svg.appendChild(t);
+    }, svgSelector);
+    const found = await outsideBox(svgSelector, itemSelector);
+    await page.evaluate(() => document.querySelector('#deliberately-outside')?.remove());
+    return found.some((f) => f.startsWith('deliberately outside'));
+  };
+  // SVG text that is drawn with a stroke. The only stroke allowed on text is
+  // the white halo some labels carry under their fill (paint-order: stroke).
+  const strokedText = () => page.evaluate(() => [...document.querySelectorAll('svg text')].filter((t) => {
+    const cs = getComputedStyle(t);
+    if (cs.stroke === 'none' || parseFloat(cs.strokeWidth) === 0) return false;
+    const halo = cs.paintOrder.startsWith('stroke') && cs.stroke === 'rgb(255, 255, 255)';
+    return !halo;
+  }).map((t) => `${t.textContent} (${getComputedStyle(t).stroke} ${getComputedStyle(t).strokeWidth})`));
+  const rgb = (c) => (/rgb\((\d+), (\d+), (\d+)\)/.exec(c) ?? []).slice(1).map(Number);
+  const lineStroke = (id) => page.$eval(`#diagram [data-branch="${id}"] .ge-line`, (el) => getComputedStyle(el).stroke);
+  const busLook = (id) => page.$eval(`#diagram [data-bus="${id}"]`, (g) => ({
+    fill: getComputedStyle(g.querySelector('.ge-busbar')).fill,
+    state: g.getAttribute('data-voltage-state'),
+    voltage: g.getAttribute('data-voltage'),
+    outline: getComputedStyle(g.querySelector('.ge-limit-outline')).display,
+    ring: getComputedStyle(g.querySelector('.ge-limit-ring')).display,
+  }));
+
   // The page has no D3 and no foreign drawing code: no .js beside its
   // PureScript, and no d3 package among its dependencies.
   const foreignFiles = fs.readdirSync(path.join(ROOT, 'columns/web/src'), { recursive: true }).filter((f) => f.endsWith('.js'));
@@ -262,6 +310,55 @@ try {
   const look9 = await openLineLook(9);
   check('an open line is drawn thin and dashed, with no halo', look9.pattern === 'open' && look9.width <= 2.5 && look9.dash !== 'none' && look9.halos === 0, JSON.stringify(look9));
   await shot('opening-1440.png');
+
+  // R4, R5, R8, R14 of the review of 30 November: the drawing itself.
+  {
+    const stroked = await strokedText();
+    check('no SVG text is drawn with a stroke, other than a white halo under its fill', stroked.length === 0, stroked.slice(0, 4).join(' | '));
+    check('the legend\'s "inside the box" check can fail: a text put outside is reported', await selfTest('#legend svg', 'text'));
+    const legendOut = await outsideBox('#legend svg', 'text');
+    check('every legend label, the end ticks included, is inside its drawing\'s box', legendOut.length === 0, legendOut.slice(0, 4).join(' | '));
+    check('the diagram\'s "inside the box" check can fail: a text put outside is reported', await selfTest('#diagram svg', 'text'));
+    const diagramOut = await outsideBox('#diagram svg', 'text, [data-bus], [data-branch] .ge-line');
+    check('every bus, line and label of the diagram is inside its box', diagramOut.length === 0, diagramOut.slice(0, 4).join(' | '));
+    const voltageLegend = await page.$eval('#legend-voltage', (el) => el.textContent);
+    const limitsLegend = await page.$eval('#legend-limits', (el) => el.textContent);
+    check('the voltage legend marks N-1\'s limits (0.90, 0.95) and the shedding relay\'s pick-up (0.92)',
+      voltageLegend.includes('0.90') && voltageLegend.includes('0.95') && voltageLegend.includes('shed 0.92')
+        && limitsLegend.includes('under 0.95 pu') && limitsLegend.includes('under 0.90 pu'), `${voltageLegend} | ${limitsLegend}`);
+    const tag9 = await attr('#diagram [data-branch="9"]', 'data-tag');
+    check('the line the disturbance removed is tagged "Taken out", not "Locked out"', tag9.startsWith('Taken out'), tag9);
+    check('the line the relay locked out is tagged "Locked out"', (await attr('#diagram [data-branch="39"]', 'data-tag')).startsWith('Locked out'));
+    check('the tripped line 39 is drawn in the open colour, dashed',
+      same(rgb(await lineStroke(39)), [107, 113, 123])
+        && (await page.$eval('#diagram [data-branch="39"] .ge-line', (el) => el.getAttribute('stroke-dasharray'))) !== 'none');
+    const caveat = await text('#relay-caveat');
+    check('the page says what the relays model: illustrative, overload not faults, real overload protection slower, no reclose onto an overload',
+      caveat.includes('illustrative') && caveat.includes('not on faults') && caveat.includes('minutes') && caveat.includes('reclose'), caveat);
+    // Bus 7 with line 9 out, before anything trips: 0.912 pu.
+    const tl = protectionAnswer.data.timeline;
+    const afterOut = tl.entries.findIndex((e) => e.type === 'power-flow-solved' && e.frame === 1);
+    await setScrubber(afterOut);
+    const bus7 = await busLook(7);
+    const bus0 = await busLook(0);
+    // The lowest voltage within the limits on the drawing: the bus nearest 0.95 from above.
+    const within = await page.evaluate(() => [...document.querySelectorAll('#diagram [data-bus]')]
+      .filter((g) => g.getAttribute('data-voltage-state') === 'within')
+      .sort((a, b) => Number(a.getAttribute('data-voltage')) - Number(b.getAttribute('data-voltage')))[0]?.getAttribute('data-bus'));
+    check('bus 7 at 0.912 pu carries the under-limit mark (below the 0.95 warning, not the 0.90 critical)',
+      Math.abs(Number(bus7.voltage) - 0.912) < 0.0005 && bus7.state === 'below-warning' && bus7.outline !== 'none' && bus7.ring === 'none', JSON.stringify(bus7));
+    check('a bus within the limits carries no mark', bus0.state === 'within' && bus0.outline === 'none' && bus0.ring === 'none', JSON.stringify(bus0));
+    const near95 = within ? await busLook(Number(within)) : null;
+    const darker = (a, b) => rgb(a).reduce((x, y) => x + y, 0) < rgb(b).reduce((x, y) => x + y, 0) - 60;
+    check('0.912 pu is drawn clearly darker than the lowest bus within the limits',
+      near95 !== null && darker(bus7.fill, near95.fill), `bus 7 ${bus7.fill}, bus ${within} (${near95?.voltage}) ${near95?.fill}`);
+    await shot('limits-1440.png');
+    await page.setViewport({ width: 1280, height: 900 });
+    await new Promise((r) => setTimeout(r, 100));
+    await shot('limits-1280.png');
+    await page.setViewport({ width: 1440, height: 1000 });
+    await setScrubber(tl.entries.length - 1);
+  }
   await page.setViewport({ width: 1280, height: 900 });
   await new Promise((r) => setTimeout(r, 100));
   const legendPx = await page.evaluate(() => Math.min(...[...document.querySelectorAll('#legend text')].map((t) => {
@@ -332,8 +429,16 @@ try {
   const read39 = await text('#readout');
   check("the readout gives line 39's worst case and its cause",
     read39.includes('Under N-1 at most 101.7 %, with line 9 out'), read39);
+  {
+    const [r, g, b] = rgb(await lineStroke(39));
+    check('line 39 at 101.7 % is drawn red', r > 150 && g < 80 && b < 80, `rgb ${r} ${g} ${b}`);
+  }
   await page.click('#colour-now');
   check('line 39 coloured by its loading now, 18.9 %', (await attr('#diagram [data-branch="39"]', 'data-loading')) === '18.9');
+  {
+    const [r, g, b] = rgb(await lineStroke(39));
+    check('line 39 at 18.9 % is drawn grey', Math.max(r, g, b) - Math.min(r, g, b) < 30 && r > 150, `rgb ${r} ${g} ${b}`);
+  }
   await page.click('#colour-n1');
 
   // 4. voltage varies on the drawing
@@ -440,6 +545,31 @@ try {
       tags.filter((t) => t.startsWith('Picked up')).join(' | '));
     await page.click('#reset-settings');
     check('"Defaults" puts the trip delay back to 2.0 s', (await page.$eval(field, (el) => el.value)) === '2.0');
+    // Pick-up and drop-out: the drop-out is offered beside the pick-up, a
+    // pick-up under it is refused with the reason, and the two moved
+    // together run.
+    const pickup = '#setting-overcurrent-relay-pickup-percent';
+    const dropout = '#setting-overcurrent-relay-dropout-percent';
+    check('the drop-out is offered beside the pick-up, with its default 95 %',
+      (await page.$eval(dropout, (el) => el.value)) === '95'
+        && (await page.$eval(dropout, (el) => el.closest('.ge-setting').querySelector('.ge-setting-default').textContent)) === 'default 95');
+    check('the page says why pick-up and drop-out must not cross', (await text('#settings-rule')).includes('must not cross'));
+    const setField = (sel, v) => page.$eval(sel, (el, value) => { el.value = value; el.dispatchEvent(new Event('change', { bubbles: true })); }, v);
+    await setField(pickup, '90');
+    const errorsBefore = errors.length;
+    await page.click('#run-protection');
+    await until(() => document.querySelector('#run-error') || document.querySelector('#scrubber'));
+    const refusal = (await page.$('#run-error')) ? await text('#run-error') : '';
+    check('a pick-up of 90 % under the drop-out of 95 % is refused, and the page says why, with both values',
+      refusal.includes('pickup-percent 90') && refusal.includes('dropout-percent 95') && refusal.includes('must not cross'), refusal);
+    // The refusal is a 400, which the browser logs; it is the one error expected.
+    const logged = errors.splice(errorsBefore);
+    check('the only thing the browser logged for it is the 400', logged.every((e) => e.includes('400')), logged.join(' | '));
+    await setField(dropout, '85');
+    await page.click('#run-protection');
+    await until(() => document.querySelector('#run-conditions')?.textContent.includes('drops out below 85'));
+    check('with the drop-out moved to 85 % the run goes ahead', !(await page.$('#run-error')), await text('#run-conditions'));
+    await page.click('#reset-settings');
   }
 
   // 8. a new operating point
@@ -476,6 +606,19 @@ try {
     const { mismatches } = await scrubAll(tl, 29, { 12: 'protection-at-1.0-1440.png' });
     check(`at all ${tl.entries.length} events of the run at 1.0 the drawing is the timeline's state`, mismatches.length === 0, mismatches.slice(0, 4).join('; '));
     check('it says how it ends: at 33.000 s, at rest', (await text('#termination')).startsWith('At 33.000 s every device is at rest'), await text('#termination'));
+  }
+
+  // serve.mjs with no API behind it: a 502 in the API's refusal shape.
+  if (!served) {
+    const deadApi = await sparePort();
+    const lonePort = await sparePort();
+    const lone = spawn('node', ['serve.mjs'], { cwd: ROOT, env: { ...process.env, GE_WEB_PORT: String(lonePort), GE_WEB_HOST: '127.0.0.1', GE_API_PORT: String(deadApi) }, stdio: 'ignore' });
+    children.push(lone);
+    await waitFor(`http://127.0.0.1:${lonePort}/`, 'the second page server');
+    const answer = await fetch(`http://127.0.0.1:${lonePort}/api/network`);
+    const body = await answer.text();
+    check('with the API down, serve.mjs answers 502 in the refusal shape, with no null',
+      answer.status === 502 && !body.includes('null') && JSON.parse(body).success === false && typeof JSON.parse(body).error === 'string', `${answer.status} ${body.slice(0, 80)}`);
   }
 
   // 9. nothing went wrong quietly

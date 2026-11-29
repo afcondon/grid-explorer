@@ -2,7 +2,7 @@
 
 Found while redrawing the page on HATS (phase 3, 30 November 2026). The
 Hylograph libraries were not changed here; each gap has a workaround in this
-repository, marked in the code with `WORKAROUND, HYLOGRAPH-GAPS.md, gap X`.
+repository, marked in the code with `WORKAROUND, upstream/HYLOGRAPH-GAPS.md, gap X`.
 `git grep "HYLOGRAPH-GAPS.md, gap"` finds them all.
 
 Versions: `hylograph-selection` 0.7.0 (registry 85.2.0), and

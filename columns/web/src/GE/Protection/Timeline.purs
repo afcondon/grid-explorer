@@ -19,14 +19,13 @@ module GE.Protection.Timeline
   , formatTime
   , endingText
   , machineFor
-  , configuredWorld
   ) where
 
 import Prelude
 
 import Data.Array (find, foldl, groupBy, last, length, mapMaybe, mapWithIndex, slice, (!!))
 import Data.Array.NonEmpty as NonEmpty
-import Data.Int (round, toNumber)
+import Data.Int (toNumber)
 import Data.Map (Map)
 import Data.Map as Map
 import Data.Maybe (Maybe(..), fromMaybe, maybe)
@@ -34,10 +33,9 @@ import Data.Number.Format (fixed, toStringWith)
 import Data.Set (Set)
 import Data.Set as Set
 import Data.String (joinWith)
-import Glassbox.Run (World, alarmFor, setConfig, worldFrom)
-import Glassbox.Spec (Spec, StateId(..), labelOfEvent, labelOfState, millisecondsPer)
-import Grid.Api (DeviceLayout, ProtectionReport, ProtectionRequest)
-import Grid.Devices.Types (BranchId(..), BusId(..), Cause(..), DeviceId(..), Entry(..), Frame, Milliseconds(..), Termination(..), Timeline, entryTime)
+import Glassbox.Spec (EventId(..), Spec, StateId(..), labelOfEvent, labelOfState)
+import Grid.Api (DeviceLayout, ProtectionReport, ProtectionRequest, machineIdOf)
+import Grid.Devices.Types (BranchId(..), BusId(..), Cause(..), DeviceId(..), Entry(..), Frame, Milliseconds(..), PendingAlarm, Termination(..), Timeline, entryTime)
 
 -- | A run as the page holds it: what was asked, and the answer
 -- | (`Grid.Api.ProtectionReport`, decoded with the API's own codec).
@@ -54,18 +52,10 @@ entryCount run = length run.answer.timeline.entries
 
 -- | The artifact a device runs, from the answer's `machines`.
 machineFor :: Run -> DeviceLayout -> Maybe Spec
-machineFor run device = find (\spec -> spec.id == device.machine) run.answer.machines
-
--- | The world a device's machine ran with in this run: the artifact's
--- | defaults, then the device's own settings as the answer reports them.
--- | The simulation configures a device the same way
--- | (`Grid.Devices.Simulation`), so a deadline read from this world is the
--- | one the run used.
-configuredWorld :: Spec -> DeviceLayout -> World
-configuredWorld spec device = foldl (\world setting -> setConfig setting.config setting.value world) (worldFrom spec) device.settings
+machineFor run device = find (\spec -> machineIdOf spec == device.machine) run.answer.machines
 
 -- | A device at the cursor: its state, since when, and the alarm it is
--- | waiting on, if its state has one.
+-- | waiting on, as the run reports it.
 type DeviceNow =
   { device :: DeviceLayout
   , state :: StateId
@@ -92,7 +82,7 @@ type Moment =
 momentAt :: Run -> Int -> Moment
 momentAt run cursor =
   { cursor
-  , time: maybe (Milliseconds 0) entryTime (last upTo)
+  , time
   , frame: frameIndex >>= \i -> find (\f -> f.index == i) run.answer.timeline.frames
   , openBranches: foldl switch Set.empty upTo
   , shedBuses: Set.fromFoldable (mapMaybe shedBus upTo)
@@ -116,38 +106,39 @@ momentAt run cursor =
     LoadShed r -> Just r.bus
     _ -> Nothing
 
-  moves :: Map DeviceId { state :: StateId, since :: Milliseconds }
+  -- Each device's last move so far, with the alarm that move set, as the
+  -- simulation reports it (`DeviceMoved.alarm`). The page computes no
+  -- deadline of its own.
+  moves :: Map DeviceId { state :: StateId, since :: Milliseconds, alarm :: Maybe PendingAlarm }
   moves = foldl
     ( \m -> case _ of
-        DeviceMoved r -> Map.insert r.device { state: r.to, since: r.time } m
+        DeviceMoved r -> Map.insert r.device { state: r.to, since: r.time, alarm: r.alarm } m
         _ -> m
     )
     Map.empty
     upTo
 
+  time = maybe (Milliseconds 0) entryTime (last upTo)
+
   deviceNow device =
     let
       machine = machineFor run device
       initialState = maybe (StateId "?") _.initial machine
-      now = fromMaybe { state: initialState, since: Milliseconds 0 } (Map.lookup device.id moves)
+      now = fromMaybe { state: initialState, since: Milliseconds 0, alarm: Nothing } (Map.lookup device.id moves)
     in
       { device
       , state: now.state
       , stateLabel: maybe (unwrapState now.state) (\spec -> labelOfState spec now.state) machine
       , since: now.since
       , initial: now.state == initialState
-      , timer: machine >>= \spec -> timerOf spec (configuredWorld spec device) now.state now.since
+      -- An alarm is running until it falls due; one already past has fired.
+      , timer: case now.alarm of
+          Just alarm | alarm.due >= time ->
+            Just { dueAt: alarm.due, fires: maybe (unwrapEvent alarm.fires) (\spec -> labelOfEvent spec alarm.fires) machine }
+          _ -> Nothing
       }
 
-  -- The deadline under the device's settings in this run, rounded and
-  -- floored at zero as `Grid.Devices.Simulation.arm` does.
-  timerOf spec world state (Milliseconds since) = do
-    alarm <- alarmFor spec world state
-    perUnit <- alarm.clock >>= millisecondsPer
-    pure
-      { dueAt: Milliseconds (since + max 0 (round (alarm.after * perUnit)))
-      , fires: labelOfEvent spec alarm.fires
-      }
+  unwrapEvent (EventId e) = e
 
 unwrapState :: StateId -> String
 unwrapState (StateId s) = s
@@ -206,7 +197,7 @@ formatTime (Milliseconds ms) = toStringWith (fixed 3) (toNumber ms / 1000.0) <> 
 endingText :: Timeline -> String
 endingText timeline = case timeline.termination of
   Settled -> "At " <> at <> " every device is at rest and nothing more happens."
-  HorizonReached -> "It stops at the ten-minute horizon, at " <> at <> ", with a deadline still pending."
+  HorizonReached -> "Its last event is at " <> at <> ". A deadline is still running, due after the ten-minute horizon, so the run stops there without coming to rest."
   StepBudgetExhausted -> "It stops at " <> at <> " because the step budget ran out: the devices had not come to rest."
   InstantUnstable -> "It stops at " <> at <> ": too many waves at one instant."
   SolverFailed detail -> "It stops at " <> at <> ": the power flow did not solve (" <> detail <> ")."

@@ -22,14 +22,13 @@ import Data.Array (filter, find, length, mapMaybe, mapWithIndex, null)
 import Data.Array as Array
 import Data.Either (Either(..))
 import Data.Foldable (for_)
-import Data.Int (fromString, round) as Int
+import Data.Int (fromString, round, toNumber) as Int
 import Data.Maybe (Maybe(..), fromMaybe, isJust, maybe)
 import Data.Newtype (unwrap)
 import Data.Number (floor, fromString)
 import Data.Number.Format (fixed, toStringWith)
 import Data.String (joinWith)
 import Data.String as String
-import Data.Int (toNumber)
 import Effect (Effect)
 import Effect.Aff.Class (class MonadAff, liftAff)
 import Effect.Class (liftEffect)
@@ -39,7 +38,7 @@ import GE.Diagram.Scene (ColourBy(..), Focus(..), analysisScene, outagesAffectin
 import GE.Protection.Timeline (Moment, Run, describeEntry, endingText, entryCount, formatTime, instants, momentAt, runOf)
 import GE.Types (AppPhase(..))
 import Glassbox.Spec (ConfigId(..), Spec, Value(..))
-import Grid.Api (ContingencyReport, OutageVerdict, ProtectionRequest, Setting, SettingScope(..))
+import Grid.Api (ContingencyReport, MachineId, OutageVerdict, ProtectionRequest, Setting, SettingScope(..), machineIdOf, overcurrentRelay, underVoltageShedding)
 import Grid.Devices.Types (Attachment(..))
 import Grid.Devices.Types as Devices
 import Grid.Types (BranchId(..), BranchState, BusId(..), LoadFactor(..), NetworkState, Severity(..))
@@ -78,6 +77,7 @@ type State =
   , overrides :: Array Override
   , machines :: Array Spec
   , run :: RunState
+  , asked :: Int
   , cursor :: Int
   , status :: String
   }
@@ -94,7 +94,7 @@ data Action
   | SelectOutage BranchId
   | SetProtectionBranch String
   | SetUnderVoltage Boolean
-  | SetOverride String ConfigId Measure String
+  | SetOverride MachineId ConfigId Measure String
   | ResetOverrides
   | RunProtection
   | SetCursor Int
@@ -118,7 +118,7 @@ headlineUnderVoltage = false
 
 -- | A setting the visitor has changed from its machine's default, for every
 -- | device running that machine.
-type Override = { machine :: String, config :: ConfigId, value :: Value }
+type Override = { machine :: MachineId, config :: ConfigId, value :: Value }
 
 -- | How a setting is shown and typed: the artifacts keep times in
 -- | milliseconds, the page shows seconds.
@@ -129,23 +129,21 @@ derive instance eqMeasure :: Eq Measure
 -- | The settings the page offers, per machine: the knobs that change the
 -- | story. Their defaults and long labels come from the artifacts in the
 -- | answer, never from here.
-type Offer = { machine :: String, config :: ConfigId, measure :: Measure, name :: String }
+type Offer = { machine :: MachineId, config :: ConfigId, measure :: Measure, name :: String }
 
+-- | Pick-up and drop-out sit together: they must not cross, and the API
+-- | refuses a run where they do (`Grid.Protection.configOrders`).
 offers :: Array Offer
 offers =
-  [ { machine: overcurrentMachine, config: ConfigId "pickup-percent", measure: InPercent, name: "Picks up at" }
-  , { machine: overcurrentMachine, config: ConfigId "trip-delay-ms", measure: InSeconds, name: "Trip delay" }
-  , { machine: overcurrentMachine, config: ConfigId "dead-time-ms", measure: InSeconds, name: "Dead time" }
-  , { machine: overcurrentMachine, config: ConfigId "reclose-attempts", measure: AsCount, name: "Reclose attempts" }
-  , { machine: sheddingMachine, config: ConfigId "pickup-percent", measure: InPercent, name: "Picks up below" }
-  , { machine: sheddingMachine, config: ConfigId "shed-delay-ms", measure: InSeconds, name: "Shed delay" }
+  [ { machine: overcurrentRelay, config: ConfigId "pickup-percent", measure: InPercent, name: "Picks up at" }
+  , { machine: overcurrentRelay, config: ConfigId "dropout-percent", measure: InPercent, name: "Drops out below" }
+  , { machine: overcurrentRelay, config: ConfigId "trip-delay-ms", measure: InSeconds, name: "Trip delay" }
+  , { machine: overcurrentRelay, config: ConfigId "dead-time-ms", measure: InSeconds, name: "Dead time" }
+  , { machine: overcurrentRelay, config: ConfigId "reclose-attempts", measure: AsCount, name: "Reclose attempts" }
+  , { machine: underVoltageShedding, config: ConfigId "pickup-percent", measure: InPercent, name: "Picks up below" }
+  , { machine: underVoltageShedding, config: ConfigId "dropout-percent", measure: InPercent, name: "Drops out at" }
+  , { machine: underVoltageShedding, config: ConfigId "shed-delay-ms", measure: InSeconds, name: "Shed delay" }
   ]
-
-overcurrentMachine :: String
-overcurrentMachine = "overcurrent-relay"
-
-sheddingMachine :: String
-sheddingMachine = "under-voltage-shedding"
 
 diagramSelector :: String
 diagramSelector = "#diagram"
@@ -175,6 +173,7 @@ initialState _ =
   , overrides: []
   , machines: []
   , run: NoRun
+  , asked: 0
   , cursor: 0
   , status: "Loading"
   }
@@ -211,7 +210,7 @@ render state = case state.phase of
   Ready ->
     HH.div [ cls "ge-app" ]
       [ renderHeader
-      , HH.main [ cls "ge-grid" ]
+      , HH.main [ cls "ge-layout" ]
           [ HH.section [ cls "ge-figure" ]
               [ renderTabs state
               , HH.div
@@ -226,6 +225,7 @@ render state = case state.phase of
                   [ HH.div [ HP.id "legend-loading" ] []
                   , HH.div [ HP.id "legend-lines" ] []
                   , HH.div [ HP.id "legend-voltage" ] []
+                  , HH.div [ HP.id "legend-limits" ] []
                   , HH.div [ HP.id "legend-symbols" ] []
                   ]
               , HH.p [ HP.id "readout", cls "ge-readout" ] [ HH.text (readout state) ]
@@ -408,6 +408,8 @@ renderProtection state =
       [ HH.h2 [ cls "ge-block-title" ] [ HH.text "Take a line out" ]
       , HH.p [ cls "ge-quiet" ]
           [ HH.text "Every line has an overcurrent relay that trips its breaker on overload and recloses it after a dead time. An under-voltage relay on a bus with load sheds the whole load. The relays are Glassbox machines; their settings are below." ]
+      , HH.p [ cls "ge-quiet ge-caveat", HP.id "relay-caveat" ]
+          [ HH.text "The settings are illustrative. The relays act on overload, not on faults: real overload protection is thermal and acts over minutes, and auto-reclose is for transient faults, so a real scheme would not reclose onto an overload that is still there. An island with no grid connection is lost here even if it holds generators." ]
       , HH.div [ cls "ge-run-controls" ]
           [ HH.label [ cls "ge-field" ]
               [ HH.span_ [ HH.text "Line" ]
@@ -436,21 +438,23 @@ renderProtection state =
 renderSettings :: forall m. State -> H.ComponentHTML Action () m
 renderSettings state =
   HH.div [ cls "ge-settings", HP.id "settings" ]
-    ( map machineGroup [ overcurrentMachine, sheddingMachine ]
+    ( map machineGroup [ overcurrentRelay, underVoltageShedding ]
         <>
-          [ HH.div [ cls "ge-settings-foot" ]
+          [ HH.p [ cls "ge-quiet", HP.id "settings-rule" ]
+              [ HH.text "Pick-up and drop-out must not cross: an overcurrent relay picks up above the loading it drops out below, an under-voltage relay below the voltage it drops out at. Otherwise a relay could pick up on one solve, drop out on the next and rest past its pick-up, so the API refuses the run and says why." ]
+          , HH.div [ cls "ge-settings-foot" ]
               [ HH.button [ HP.id "reset-settings", cls "ge-button ge-button--quiet", HE.onClick \_ -> ResetOverrides ] [ HH.text "Defaults" ]
               , HH.span [ cls "ge-quiet" ] [ HH.text "Changes apply to the next run." ]
               ]
           ]
     )
   where
-  machineGroup machine = case find (\spec -> spec.id == machine) state.machines of
+  machineGroup machine = case find (\spec -> machineIdOf spec == machine) state.machines of
     Nothing -> HH.text ""
     Just spec ->
-      HH.fieldset [ cls "ge-setting-group", HP.attr (HH.AttrName "data-machine") machine ]
+      HH.fieldset [ cls "ge-setting-group", HP.attr (HH.AttrName "data-machine") (unwrap machine) ]
         ( [ HH.legend [ cls "ge-setting-title" ] [ HH.text (machineTitle machine) ] ]
-            <> (if machine == sheddingMachine then [ sheddingSwitch ] else [])
+            <> (if machine == underVoltageShedding then [ sheddingSwitch ] else [])
             <> mapMaybe (field spec) (filter (\o -> o.machine == machine) offers)
         )
   sheddingSwitch =
@@ -468,7 +472,7 @@ renderSettings state =
         [ HH.span [ cls "ge-setting-name" ] [ HH.text offer.name ]
         , HH.input
             [ HP.type_ HP.InputNumber
-            , HP.id ("setting-" <> offer.machine <> "-" <> unwrapConfig offer.config)
+            , HP.id ("setting-" <> unwrap offer.machine <> "-" <> unwrapConfig offer.config)
             , cls "ge-setting-input"
             , HP.min 0.0
             , HP.step (HP.Step (stepOf offer.measure))
@@ -479,11 +483,11 @@ renderSettings state =
         , HH.span [ cls "ge-setting-default" ] [ HH.text ("default " <> shownValue offer.measure declared.default) ]
         ]
 
-machineTitle :: String -> String
+machineTitle :: MachineId -> String
 machineTitle machine
-  | machine == overcurrentMachine = "Overcurrent relay, on every line"
-  | machine == sheddingMachine = "Under-voltage shedding"
-  | otherwise = machine
+  | machine == overcurrentRelay = "Overcurrent relay, on every line"
+  | machine == underVoltageShedding = "Under-voltage shedding"
+  | otherwise = unwrap machine
 
 unwrapConfig :: ConfigId -> String
 unwrapConfig (ConfigId c) = c
@@ -513,7 +517,7 @@ shownValue measure = case _ of
 -- | A value typed into a setting's field, in the artifact's own unit.
 typedValue :: Measure -> String -> Maybe Value
 typedValue measure raw = fromString raw <#> \n -> VNumber case measure of
-  InSeconds -> toNumberInt (Int.round (n * 1000.0))
+  InSeconds -> Int.toNumber (Int.round (n * 1000.0))
   InPercent -> n
   AsCount -> floor n
 
@@ -531,7 +535,7 @@ runSettingsText run = case fromMaybe [] run.request.settings of
         offer = find (\o -> o.machine == machine && o.config == setting.config) offers
         measure = maybe InPercent _.measure offer
         name = maybe (unwrapConfig setting.config) _.name offer
-        default = find (\spec -> spec.id == machine) run.answer.machines >>= \spec -> find (\c -> c.id == setting.config) spec.config
+        default = find (\spec -> machineIdOf spec == machine) run.answer.machines >>= \spec -> find (\c -> c.id == setting.config) spec.config
       in
         machineShort machine <> " " <> String.toLower name <> " " <> withUnit measure setting.value
           <> maybe "" (\c -> " (default " <> withUnit measure c.default <> ")") default
@@ -540,9 +544,9 @@ runSettingsText run = case fromMaybe [] run.request.settings of
     "" -> ""
     unit -> " " <> unit
   machineShort machine
-    | machine == overcurrentMachine = "overcurrent"
-    | machine == sheddingMachine = "shedding"
-    | otherwise = machine
+    | machine == overcurrentRelay = "overcurrent"
+    | machine == underVoltageShedding = "shedding"
+    | otherwise = unwrap machine
 
 renderScrubber :: forall m. State -> Run -> H.ComponentHTML Action () m
 renderScrubber state run =
@@ -567,7 +571,7 @@ renderScrubber state run =
             , HP.id "scrubber"
             , cls "ge-scrubber"
             , HP.min 0.0
-            , HP.max (toNumberInt (total - 1))
+            , HP.max (Int.toNumber (total - 1))
             , HP.step (HP.Step 1.0)
             , HP.value (show state.cursor)
             , HE.onValueInput \raw -> SetCursor (fromMaybe state.cursor (Int.fromString raw))
@@ -771,7 +775,7 @@ handleAction = case _ of
   SetOverride machine config measure raw -> for_ (typedValue measure raw) \value -> do
     state <- H.get
     let
-      default = find (\spec -> spec.id == machine) state.machines >>= \spec -> find (\c -> c.id == config) spec.config
+      default = find (\spec -> machineIdOf spec == machine) state.machines >>= \spec -> find (\c -> c.id == config) spec.config
       others = filter (\o -> not (o.machine == machine && o.config == config)) state.overrides
       kept = if map _.default default == Just value then others else others <> [ { machine, config, value } ]
     H.modify_ _ { overrides = kept }
@@ -819,7 +823,7 @@ data Landing = AtTheStart | AtTheEnd
 -- | load factor. Settings that equal a machine's default are not sent.
 runProtection :: forall o m. MonadAff m => Landing -> H.HalogenM State Action () o m Unit
 runProtection landing = do
-  state <- H.modify _ { run = Running, view = ProtectionView, status = "Running the protection" }
+  state <- H.modify \s -> s { run = Running, view = ProtectionView, status = "Running the protection", asked = s.asked + 1 }
   redraw
   let
     request :: ProtectionRequest
@@ -832,8 +836,11 @@ runProtection landing = do
           else Just (map (\o -> { scope: EveryDeviceOf o.machine, config: o.config, value: o.value }) state.overrides)
       }
   answer <- liftAff (Loader.fetchProtection request)
-  -- The run is for the operating point it was asked at.
-  whenCurrent state.loadFactor do
+  -- The run is for the operating point it was asked at, and only the last
+  -- run asked for is shown: an earlier one answered late is dropped, as an
+  -- N-1 answer for a load factor the slider has left is.
+  latest <- H.gets _.asked
+  when (latest == state.asked) $ whenCurrent state.loadFactor do
     case answer of
       Left why -> H.modify_ _ { run = RunFailed why, status = "The protection run failed" }
       Right report ->
@@ -878,10 +885,11 @@ redraw = do
           ProtectionView, Just _ -> ProtectionLegend
           _, _ -> AnalysisLegend
       void $ rerender diagramSelector (diagramTree "Single-line diagram of case30" scene)
-      let parts = legendTrees legend
+      let parts = legendTrees legend (shedPickup state)
       void $ rerender "#legend-loading" parts.loading
       void $ rerender "#legend-lines" parts.lines
       void $ rerender "#legend-voltage" parts.voltage
+      void $ rerender "#legend-limits" parts.limits
       void $ rerender "#legend-symbols" parts.symbols
     _, _ -> pure unit
 
@@ -933,5 +941,19 @@ decimals n = toStringWith (fixed n)
 clampInt :: Int -> Int -> Int -> Int
 clampInt low high n = max low (min high n)
 
-toNumberInt :: Int -> Number
-toNumberInt = toNumber
+-- | The under-voltage relay's pick-up, in per unit, that the diagram is
+-- | drawn under: the run's machine-wide setting if it has one, else the
+-- | artifact's default.
+shedPickup :: State -> Maybe Number
+shedPickup state = map (_ / 100.0) (fromRun <|> fromArtifact)
+  where
+  pickup = ConfigId "pickup-percent"
+  number = case _ of
+    VNumber n -> Just n
+    _ -> Nothing
+  fromRun = currentRun state >>= \run ->
+    find (\s -> s.scope == EveryDeviceOf underVoltageShedding && s.config == pickup) (fromMaybe [] run.request.settings)
+      >>= (number <<< _.value)
+  fromArtifact = find (\spec -> machineIdOf spec == underVoltageShedding) state.machines
+    >>= \spec -> find (\c -> c.id == pickup) spec.config
+    >>= (number <<< _.default)

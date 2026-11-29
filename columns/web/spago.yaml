@@ -1,8 +1,8 @@
 # The web lowering: the page.
 #
 # It takes the wire types and their codecs from ../../api, the same package
-# the Python column encodes with, and the protection timeline's codecs from
-# ../../devices. It draws with Hylograph's HATS (hylograph-selection): no D3,
+# the Python column encodes with, the protection timeline's codecs from
+# ../../devices, and N-1's voltage limits from ../../core. It draws with Hylograph's HATS (hylograph-selection): no D3,
 # and no foreign drawing code. Build with `make web` from the repository root.
 package:
   name: grid-explorer-web
@@ -23,6 +23,7 @@ package:
     - foreign-object
     - glassbox
     - grid-explorer-api
+    - grid-explorer-core
     - grid-explorer-devices
     - halogen
     - hylograph-selection
@@ -46,6 +47,9 @@ workspace:
   extraPackages:
     grid-explorer-api:
       path: ../../api
+    # For `Grid.Severity.defaultLimits`, the limits the diagram marks.
+    grid-explorer-core:
+      path: ../../core
     grid-explorer-devices:
       path: ../../devices
     # The pin devices/spago.yaml uses.

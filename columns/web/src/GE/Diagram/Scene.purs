@@ -32,7 +32,7 @@ import Data.Newtype (unwrap)
 import Data.Set as Set
 import Data.String (Pattern(..), split)
 import Data.Array as Array
-import GE.Diagram.Encoding (deadColour, loadingColour, severityWidth, unratedWidth, voltageColour)
+import GE.Diagram.Encoding (VoltageState, deadColour, loadingColour, severityWidth, unratedWidth, voltageColour, voltageState)
 import GE.Diagram.Layout (Placement, Point, placementOf)
 import GE.Protection.Timeline (DeviceNow, Moment, Run, formatTime)
 import Grid.Api (ContingencyReport, OutageVerdict)
@@ -109,6 +109,7 @@ type BusMark =
   , placement :: Placement
   , fill :: Maybe String
   , voltagePu :: Maybe Number
+  , voltageState :: Maybe VoltageState
   , emphasis :: Emphasis
   , source :: Maybe Source
   , load :: Maybe LoadMark
@@ -195,6 +196,7 @@ analysisScene { network, contingency, colourBy, focus } =
       , placement
       , fill: if b.energised then Just (voltageColour b.voltagePu) else Nothing
       , voltagePu: if b.energised then Just b.voltagePu else Nothing
+      , voltageState: if b.energised then Just (voltageState b.voltagePu) else Nothing
       , emphasis: busEmphasis b.id
       , source: sourceOf network b
       , load: if b.loadMw > 0.0 then Just (if b.energised then Served else Lost) else Nothing
@@ -284,6 +286,7 @@ protectionScene { network, run, moment, focus } =
       , placement
       , fill: map voltageColour voltage
       , voltagePu: voltage
+      , voltageState: map voltageState voltage
       , emphasis: emphasisFor (FocusBus b.id)
       , source: sourceOf network b
       , load:

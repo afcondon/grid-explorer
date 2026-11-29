@@ -17,6 +17,7 @@
             "foreign-object",
             "glassbox",
             "grid-explorer-api",
+            "grid-explorer-core",
             "grid-explorer-devices",
             "halogen",
             "hylograph-selection",
@@ -721,6 +722,9 @@
       "grid-explorer-api": {
         "path": "../../api"
       },
+      "grid-explorer-core": {
+        "path": "../../core"
+      },
       "grid-explorer-devices": {
         "path": "../../devices"
       }
@@ -1276,11 +1280,44 @@
       "type": "local",
       "path": "../../api",
       "dependencies": [
+        "argonaut-core",
         "arrays",
+        "codec",
         "codec-argonaut",
+        "either",
+        "foreign-object",
+        "glassbox",
+        "grid-explorer-devices",
         "maybe",
         "newtype",
-        "prelude"
+        "prelude",
+        "tuples"
+      ]
+    },
+    "grid-explorer-core": {
+      "type": "local",
+      "path": "../../core",
+      "dependencies": [
+        "argonaut-core",
+        "arrays",
+        "codec-argonaut",
+        "effect",
+        "either",
+        "foldable-traversable",
+        "foreign-object",
+        "glassbox",
+        "grid-explorer-api",
+        "grid-explorer-devices",
+        "integers",
+        "maybe",
+        "newtype",
+        "numbers",
+        "ordered-collections",
+        "prelude",
+        "refs",
+        "strings",
+        "tailrec",
+        "tuples"
       ]
     },
     "grid-explorer-devices": {
@@ -1296,6 +1333,7 @@
         "glassbox",
         "integers",
         "maybe",
+        "newtype",
         "ordered-collections",
         "prelude",
         "strings",

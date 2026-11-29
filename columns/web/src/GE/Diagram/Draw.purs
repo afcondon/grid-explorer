@@ -6,7 +6,7 @@
 -- | and the page's one listener on the diagram's box reads it
 -- | (`GE.Component.App`), so the selection lives in Halogen and nowhere else.
 -- |
--- | WORKAROUND, HYLOGRAPH-GAPS.md, gap A: HATS reuses an element by its
+-- | WORKAROUND, upstream/HYLOGRAPH-GAPS.md, gap A: HATS reuses an element by its
 -- | position among its siblings, whatever its tag, and re-sets the
 -- | attributes it is given without removing others. So every element here
 -- | is given the same attributes on every render, and everything whose
@@ -27,10 +27,11 @@ import Data.Newtype (unwrap)
 import Data.Number (abs, sqrt)
 import Data.Number.Format (fixed, toStringWith)
 import Data.String as String
-import GE.Diagram.Encoding (deadColour, ink, loadingColour, loadingStops, mutedInk, openColour, severityWidth, unratedWidth, voltageColour, voltageDomain)
+import GE.Diagram.Encoding (VoltageState(..), deadColour, ink, loadingColour, loadingStops, mutedInk, openColour, severityWidth, unratedWidth, voltageColour, voltageDomain, voltageStateLabel)
+import Grid.Severity (defaultLimits)
 import GE.Diagram.Layout (Point, Side(..), diagramHeight, diagramWidth, zoneLabel, zoneRegions)
 import GE.Diagram.Scene (BranchMark, BusMark, Emphasis(..), LinePattern(..), LoadMark(..), Scene, Source(..), emphasisLabel, linePatternLabel)
-import Grid.Types (BranchKind(..), Severity(..)) as Grid
+import Grid.Types (Severity(..)) as Grid
 import Hylograph.HATS (Attr, Tree, elem, forEach, staticNum, staticStr)
 import Hylograph.Internal.Element.Types (ElementType(..))
 
@@ -143,7 +144,6 @@ branchMark b =
           ]
           (show (unwrap b.id))
       ]
-        <> transformer
         <> openBreaker
     )
   where
@@ -162,18 +162,6 @@ branchMark b =
       if ny > 0.0 || (ny == 0.0 && nx > 0.0) then { x: negate nx, y: negate ny } else { x: nx, y: ny }
   at fraction = { x: b.from.x + dx * fraction, y: b.from.y + dy * fraction }
 
-  -- case30 as pandapower loads it has no transformers, but a branch kind is
-  -- drawn as what it is: two rings on the line.
-  transformer = case b.kind of
-    Grid.Line -> []
-    Grid.Transformer ->
-      let
-        c = middle
-      in
-        [ elem Circle [ num "cx" (c.x - 4.0 * dx / len), num "cy" (c.y - 4.0 * dy / len), num "r" 6.0, str "class" "ge-transformer" ] []
-        , elem Circle [ num "cx" (c.x + 4.0 * dx / len), num "cy" (c.y + 4.0 * dy / len), num "r" 6.0, str "class" "ge-transformer" ] []
-        ]
-
   openBreaker = case b.pattern of
     Open ->
       let
@@ -183,7 +171,7 @@ branchMark b =
     _ -> []
 
 -- | About how wide a run of bold text is, at a font size.
--- | WORKAROUND, HYLOGRAPH-GAPS.md, gap B: hylograph-components has
+-- | WORKAROUND, upstream/HYLOGRAPH-GAPS.md, gap B: hylograph-components has
 -- | `estimateTextWidth` in `Hylograph.Components.Legend` but does not
 -- | export it, so this is a local stand-in.
 boldTextWidth :: Number -> String -> Number
@@ -248,6 +236,7 @@ busMark b =
     [ str "class" ("ge-bus ge-bus--" <> emphasisLabel b.emphasis)
     , str "data-bus" (show (unwrap b.id))
     , str "data-voltage" (maybe "none" (numberText 4) b.voltagePu)
+    , str "data-voltage-state" (maybe "none" voltageStateLabel b.voltageState)
     , str "data-emphasis" (emphasisLabel b.emphasis)
     , str "data-load" (maybe "none" loadLabel b.load)
     , str "data-tag" (fromMaybe "" b.tag)
@@ -265,11 +254,35 @@ busMark b =
               , str "class" (if b.fill == Nothing then "ge-busbar ge-busbar--dead" else "ge-busbar")
               ]
               []
+          -- The state, apart from the fill (`GE.Diagram.Encoding.voltageState`):
+          -- a heavy outline below the warning limit, and a ring around it as
+          -- well below the critical one. Both are always drawn, shown or not,
+          -- so the bus's elements keep one shape (gap A).
+          , elem Rect
+              [ num "x" (at.x - 23.0)
+              , num "y" (at.y - 4.5)
+              , num "width" 46.0
+              , num "height" 9.0
+              , str "class" "ge-limit-outline"
+              , str "display" (if underWarning then "inline" else "none")
+              ]
+              []
+          , elem Rect
+              [ num "x" (at.x - 27.5)
+              , num "y" (at.y - 9.0)
+              , num "width" 55.0
+              , num "height" 18.0
+              , str "class" "ge-limit-ring"
+              , str "display" (if underCritical then "inline" else "none")
+              ]
+              []
           , label
           ]
     )
   where
   at = b.placement.at
+  underWarning = b.voltageState == Just BelowWarning || b.voltageState == Just BelowCritical
+  underCritical = b.voltageState == Just BelowCritical
   loadLabel = case _ of
     Served -> "served"
     Shed -> "shed"
@@ -315,10 +328,10 @@ busMark b =
             ]
           ExternalGrid ->
             [ stub
-            , elem Rect [ num "x" (p.x - 8.0), num "y" (p.y - 8.0), num "width" 16.0, num "height" 16.0, str "class" "ge-grid" ] []
+            , elem Rect [ num "x" (p.x - 8.0), num "y" (p.y - 8.0), num "width" 16.0, num "height" 16.0, str "class" "ge-ext-grid" ] []
             , elem Path
                 [ str "d" ("M " <> show (p.x - 8.0) <> " " <> show (p.y - 8.0) <> " l 16 16 M " <> show (p.x + 8.0) <> " " <> show (p.y - 8.0) <> " l -16 16")
-                , str "class" "ge-grid-cross"
+                , str "class" "ge-ext-grid-cross"
                 ]
                 []
             ]
@@ -348,7 +361,7 @@ busMark b =
 -- The legend: drawn below the diagram, never on it
 -- =============================================================================
 
--- | WORKAROUND, HYLOGRAPH-GAPS.md, gap C: `Hylograph.Components.Legend`
+-- | WORKAROUND, upstream/HYLOGRAPH-GAPS.md, gap C: `Hylograph.Components.Legend`
 -- | draws categorical swatches only, so the two continuous ramps with
 -- | ticks, the line weights and the dash styles are drawn here by hand.
 -- |
@@ -363,20 +376,29 @@ type Legend =
   { loading :: Tree
   , lines :: Tree
   , voltage :: Tree
+  , limits :: Tree
   , symbols :: Tree
   }
 
-legendTrees :: LegendMode -> Legend
-legendTrees mode =
+-- | Room left of a ramp and right of it, so that the labels of its end
+-- | ticks, centred on them, are inside the drawing.
+inset :: Number
+inset = 16.0
+
+-- | The legend for a mode. `shedAt` is the under-voltage relay's pick-up in
+-- | per unit, when the page knows it (from the artifact, or the run's
+-- | setting), marked on the voltage ramp beside N-1's two limits.
+legendTrees :: LegendMode -> Maybe Number -> Legend
+legendTrees mode shedAt =
   { loading:
-      part "Line colour: loading, % of rating" 280.0
+      part "Line colour: loading, % of rating" (260.0 + 2.0 * inset)
         ( [ elem Defs []
               [ elem LinearGradient [ str "id" "ge-loading-ramp", str "x1" "0", str "x2" "1", str "y1" "0", str "y2" "0" ]
                   (map (\s -> elem Stop [ str "offset" (numberText 3 (s.at / 130.0)), str "stop-color" s.colour ] []) loadingStops)
               ]
-          , elem Rect [ num "x" 0.0, num "y" 26.0, num "width" 260.0, num "height" 10.0, str "fill" "url(#ge-loading-ramp)" ] []
+          , elem Rect [ num "x" inset, num "y" 26.0, num "width" 260.0, num "height" 10.0, str "fill" "url(#ge-loading-ramp)" ] []
           ]
-            <> map (\v -> tick (260.0 * v / 130.0) 36.0 (numberText 0 v)) [ 0.0, 60.0, 80.0, 100.0, 130.0 ]
+            <> map (\v -> tick (inset + 260.0 * v / 130.0) 36.0 (numberText 0 v)) [ 0.0, 60.0, 80.0, 100.0, 130.0 ]
         )
   , lines: case mode of
       AnalysisLegend ->
@@ -392,22 +414,41 @@ legendTrees mode =
           , swatchLine 150.0 "1.5 4" deadColour 2.0 "no source"
           ]
   , voltage:
-      part "Bus fill: voltage, pu" 220.0
+      part "Bus fill: voltage, pu" (voltageWidth + 2.0 * inset)
         ( [ elem Defs []
               [ elem LinearGradient [ str "id" "ge-voltage-ramp", str "x1" "0", str "x2" "1", str "y1" "0", str "y2" "0" ]
                   (map (\i -> let t = toNumber i / 10.0 in elem Stop [ str "offset" (numberText 2 t), str "stop-color" (voltageColour (voltageDomain.low + t * (voltageDomain.high - voltageDomain.low))) ] []) (range 0 10))
               ]
-          , elem Rect [ num "x" 0.0, num "y" 26.0, num "width" 200.0, num "height" 10.0, str "fill" "url(#ge-voltage-ramp)", str "stroke" ink, num "stroke-width" 0.6 ] []
+          , elem Rect [ num "x" inset, num "y" 26.0, num "width" voltageWidth, num "height" 10.0, str "fill" "url(#ge-voltage-ramp)", str "stroke" ink, num "stroke-width" 0.6 ] []
           ]
-            <> map (\v -> tick (200.0 * (v - voltageDomain.low) / (voltageDomain.high - voltageDomain.low)) 36.0 (numberText 2 v)) [ 0.95, 1.0, 1.05 ]
+            <> map (\v -> tick (voltageAt v) 36.0 (numberText 2 v)) voltageTicks
+            -- Where the shedding relay acts, when the page knows: a longer
+            -- tick, labelled on a second row so that it does not crowd the
+            -- limits' labels. Always drawn, shown or not (gap A).
+            <>
+              [ elem Group [ str "class" "ge-legend-shed", str "display" (if shedAt == Nothing then "none" else "inline") ]
+                  [ elem Line [ num "x1" (voltageAt shed), num "y1" 36.0, num "x2" (voltageAt shed), num "y2" 56.0, str "stroke" ink, num "stroke-width" 1.0 ] []
+                  , text [ num "x" (voltageAt shed), num "y" 67.0, str "text-anchor" "middle", str "class" "ge-legend-text" ] ("shed " <> numberText 2 shed)
+                  ]
+              ]
         )
+  , limits:
+      part "Bus state: under a voltage limit" 230.0
+        [ elem Rect [ num "x" 0.0, num "y" 27.0, num "width" 24.0, num "height" 7.0, str "fill" (voltageColour 0.93), str "class" "ge-busbar" ] []
+        , elem Rect [ num "x" 0.0, num "y" 27.0, num "width" 24.0, num "height" 7.0, str "class" "ge-limit-outline" ] []
+        , text [ num "x" 32.0, num "y" 35.0, str "class" "ge-legend-text" ] ("under " <> numberText 2 defaultLimits.warningVoltagePu <> " pu (N-1 warning)")
+        , elem Rect [ num "x" 0.0, num "y" 53.0, num "width" 24.0, num "height" 7.0, str "fill" (voltageColour 0.89), str "class" "ge-busbar" ] []
+        , elem Rect [ num "x" 0.0, num "y" 53.0, num "width" 24.0, num "height" 7.0, str "class" "ge-limit-outline" ] []
+        , elem Rect [ num "x" (-3.5), num "y" 49.0, num "width" 31.0, num "height" 15.0, str "class" "ge-limit-ring" ] []
+        , text [ num "x" 32.0, num "y" 61.0, str "class" "ge-legend-text" ] ("under " <> numberText 2 defaultLimits.criticalVoltagePu <> " pu (N-1 critical)")
+        ]
   , symbols:
       part "Symbols" 180.0
         [ elem Rect [ num "x" 0.0, num "y" 27.0, num "width" 24.0, num "height" 7.0, str "fill" "#ffffff", str "class" "ge-busbar" ] []
         , text [ num "x" 30.0, num "y" 35.0, str "class" "ge-legend-text" ] "bus"
         , elem Circle [ num "cx" 82.0, num "cy" 30.5, num "r" 7.0, str "class" "ge-generator" ] []
         , text [ num "x" 94.0, num "y" 35.0, str "class" "ge-legend-text" ] "generator"
-        , elem Rect [ num "x" 5.0, num "y" 50.0, num "width" 13.0, num "height" 13.0, str "class" "ge-grid" ] []
+        , elem Rect [ num "x" 5.0, num "y" 50.0, num "width" 13.0, num "height" 13.0, str "class" "ge-ext-grid" ] []
         , text [ num "x" 30.0, num "y" 61.0, str "class" "ge-legend-text" ] "grid"
         , elem Path [ str "d" "M 77 52 L 87 52 L 82 61 Z", str "class" "ge-load ge-load-head" ] []
         , text [ num "x" 94.0, num "y" 61.0, str "class" "ge-legend-text" ] "load"
@@ -415,6 +456,11 @@ legendTrees mode =
   }
   where
   height = 70.0
+
+  voltageWidth = 300.0
+  shed = fromMaybe 0.92 shedAt
+  voltageAt v = inset + voltageWidth * (v - voltageDomain.low) / (voltageDomain.high - voltageDomain.low)
+  voltageTicks = [ defaultLimits.criticalVoltagePu, defaultLimits.warningVoltagePu, 1.0, voltageDomain.high ]
 
   -- One drawing, `width` CSS pixels wide, with its title. It is the same
   -- element with the same attributes on every render (gap A).

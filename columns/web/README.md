@@ -36,12 +36,17 @@ every field it reads is typed against `api/` and `devices/`.
   Totals at the moment on the slider: served, shed, lost. How the run ends
   is said apart, in its own box, as a statement about its end.
 - **The relays' settings**, per machine: the overcurrent relay's pick-up,
-  trip delay, dead time and reclose attempts; under-voltage shedding on or
-  off, its pick-up and its delay. Each shows the machine's own default, read
-  from the artifact in the answer. A changed setting is sent for every
-  device of that machine with the next run, and the run says what was
-  changed. A running timer's time left is computed from the artifact under
-  the settings the answer reports for that device, not from the defaults.
+  drop-out, trip delay, dead time and reclose attempts; under-voltage
+  shedding on or off, its pick-up, drop-out and delay. Each shows the
+  machine's own default, read from the artifact in the answer. A changed
+  setting is sent for every device of that machine with the next run, and
+  the run says what was changed. Pick-up and drop-out must not cross; the
+  API refuses a run where they do and the page shows its reason. A running
+  timer's due time is the one the simulation reports on the device's last
+  move (`DeviceMoved.alarm`); the page computes no deadline.
+- **What the relays model** is said under "Take a line out": illustrative
+  settings, overload rather than faults, and that a real scheme would not
+  reclose onto an overload.
 
 ## Conventions
 
@@ -49,8 +54,11 @@ every field it reads is typed against `api/` and `devices/`.
   request. MATPOWER's bus n is bus n − 1 here. A mark is labelled with its id and
   nothing else.
 - **One channel, one meaning** (`GE.Diagram.Encoding`): colour of a line is
-  loading; weight of a line is the N-1 verdict; fill of a bus is voltage;
-  shape is identity (bar bus, circle generator, square external grid, arrow
+  loading; weight of a line is the N-1 verdict; fill of a bus is voltage,
+  on one purple ramp from 1.05 down to 0.88 pu, with ticks at N-1's limits
+  (0.90, 0.95) and the shedding relay's pick-up; a bus under a limit has a
+  heavy outline (under 0.95) and a ring as well (under 0.90), drawn apart
+  from its fill; shape is identity (bar bus, circle generator, square external grid, arrow
   load); state is drawn apart (dashed with a hollow square: breaker open;
   dotted grey or hollow: no source; words in a box: a device at work; a dark
   halo, or dark dashes on a line that is open or dead: focus; fading: not
@@ -74,7 +82,7 @@ codec of its own for any answer.
 ## What it works around
 
 Four things the page needed from Hylograph and did not find are written up,
-with minimal reproductions, in `HYLOGRAPH-GAPS.md` at the repository root.
+with minimal reproductions, in `upstream/HYLOGRAPH-GAPS.md`.
 Each workaround is marked in the code (`git grep "HYLOGRAPH-GAPS.md, gap"`).
 
 ## Check
