@@ -52,12 +52,8 @@ sys.path.insert(0, GENERATED)
 import grid_native as native  # noqa: E402
 
 try:
-    import Grid_Cascade as PS_Cascade  # noqa: E402
-    import Grid_Contingency as PS_Contingency  # noqa: E402
-    import Grid_Metrics as PS_Metrics  # noqa: E402
-    import Grid_Severity as PS_Severity  # noqa: E402
-    import Grid_Solver as PS_Solver  # noqa: E402
-    import Grid_Solver_foreign as SEAM  # noqa: E402
+    import Check_Entry as ENTRY  # noqa: E402
+    import Grid_Pandapower_foreign as SEAM  # noqa: E402
 except ImportError as e:
     sys.exit(
         f"Generated PureScript not importable ({e}).\n"
@@ -69,6 +65,9 @@ CASE = "case30"
 LOAD_FACTOR = 0.7
 INITIAL_FAILURE = 35
 TOL = 1e-9
+
+# The case's elements cross once, as they do in the API, outside every timer.
+CASE_DATA = ENTRY.caseData()
 
 
 # ------------------------------------------------------------------- running
@@ -89,26 +88,24 @@ def _timed(fn):
     }
 
 
-def poly_contingency():
-    return _timed(
-        lambda: PS_Contingency.analyse(PS_Severity.defaultLimits)(CASE)(LOAD_FACTOR)()
-    )
+# Each polyglot run is timed up to the PureScript value it returns; printing
+# that value as JSON (its `Grid.Api` codec) is outside the timer, as the
+# reference builds no JSON. The comparison is of the printed JSON, read back.
 
 
-def poly_metrics():
-    def run():
-        outcome = PS_Solver.solve(PS_Solver.baseSpec(CASE)(LOAD_FACTOR))()
-        return PS_Metrics.metrics(outcome)
-
-    return _timed(run)
+def poly_contingency(load_factor=LOAD_FACTOR):
+    result, stats = _timed(lambda: ENTRY.contingency(CASE_DATA)(load_factor)())
+    return json.loads(ENTRY.encodeContingency(result)), stats
 
 
-def poly_cascade():
-    return _timed(
-        lambda: PS_Cascade.simulate(PS_Cascade.defaultConfig)(CASE)(LOAD_FACTOR)(
-            [INITIAL_FAILURE]
-        )()
-    )
+def poly_metrics(load_factor=LOAD_FACTOR):
+    result, stats = _timed(lambda: ENTRY.metrics(CASE_DATA)(load_factor)())
+    return json.loads(ENTRY.encodeMetrics(result)), stats
+
+
+def poly_cascade(load_factor=LOAD_FACTOR, initial=(INITIAL_FAILURE,)):
+    result, stats = _timed(lambda: ENTRY.cascade(CASE_DATA)(load_factor)(list(initial))())
+    return json.loads(ENTRY.encodeCascade(result)), stats
 
 
 def _native_stats(clock):
@@ -160,88 +157,116 @@ def check_independence():
     """Prove `Grid.Solver`'s ordering guarantee, rather than asserting it.
 
     The seam keeps ONE working network and resets the mutable columns before
-    each solve, instead of deep-copying the reference network per call. That
-    costs 5.4 ms less per solve on case30, against 18 ms of actual power flow —
-    but only if the two strategies are genuinely interchangeable.
-
-    The documented guarantee is a property of the INTERFACE: no mutable handle
-    crosses the boundary, so solves cannot depend on the order they were issued
-    in. Copying was one way to obtain it, never the guarantee itself. So the
-    check is behavioural, not structural.
+    each solve, instead of deep-copying the reference network per call. The
+    guarantee documented is a property of the INTERFACE: no mutable handle
+    crosses the boundary, so solves cannot depend on the order they were
+    issued in. So the check is behavioural: every spec gives the same answer
+    whichever strategy is used and whatever ran before it, and the sweep's
+    rows are the answers single solves give.
     """
-    base = {"caseName": CASE, "loadFactor": LOAD_FACTOR, "loadsOut": []}
-    sweep = [dict(base, linesOut=[i]) for i in range(41)]
+    case14 = ENTRY.describe("case14")()
+    case57 = ENTRY.describe("case57")()
+
+    def spec(lf=LOAD_FACTOR, out=(), shed=(), described=CASE_DATA):
+        return ENTRY.solveSpecJson(described)(lf)(list(out))(list(shed))
+
+    def solve(s):
+        return json.dumps(SEAM.solveImpl(s), sort_keys=True)
+
+    sweep_spec = ENTRY.sweepSpecJson(CASE_DATA)(LOAD_FACTOR)
+    sweep = [spec(out=[i]) for i in range(41)]
     mixed = sweep + [
-        dict(base, linesOut=[35, 30, 32, 34], loadsOut=[24, 25, 26, 28, 29]),
-        {"caseName": "case14", "loadFactor": 1.2, "linesOut": [3], "loadsOut": [4]},
-        {"caseName": "case30", "loadFactor": 1.0, "linesOut": [1000], "loadsOut": []},
-        {"caseName": "case57", "loadFactor": 0.9, "linesOut": [7], "loadsOut": []},
+        spec(out=[35, 30, 32, 34], shed=[24, 25, 26, 28, 29]),
+        spec(lf=1.2, out=[3], shed=[4], described=case14),
+        spec(lf=1.0, out=[1000]),
+        spec(lf=0.9, out=[7], described=case57),
     ]
 
     def run(strategy, specs):
         SEAM.INDEPENDENCE = strategy
         SEAM._WORK_CACHE.clear()
-        return [json.dumps(SEAM.solveImpl(dict(s)), sort_keys=True) for s in specs]
+        return [solve(s) for s in specs] + [json.dumps(SEAM.sweepImpl(sweep_spec), sort_keys=True)]
 
     checks = []
-    checks.append(("restore == copy, spec by spec",
+    checks.append((f"restore == copy, spec by spec ({len(mixed)} specs and the N-1 sweep)",
                    run("copy", mixed) == run("restore", mixed)))
 
     SEAM.INDEPENDENCE = "restore"
     SEAM._WORK_CACHE.clear()
-    fwd = {i: json.dumps(SEAM.solveImpl(dict(base, linesOut=[i])), sort_keys=True)
-           for i in range(41)}
+    fwd = {i: solve(spec(out=[i])) for i in range(41)}
 
     SEAM._WORK_CACHE.clear()
     rev = {}
     for i in reversed(range(41)):
-        rev[i] = json.dumps(SEAM.solveImpl(dict(base, linesOut=[i])), sort_keys=True)
-    checks.append(("N-1 sweep forward == reversed", fwd == rev))
+        rev[i] = solve(spec(out=[i]))
+    checks.append(("N-1 solves forward == reversed", fwd == rev))
 
     order = list(range(41))
     random.Random(7).shuffle(order)
     SEAM._WORK_CACHE.clear()
-    shf = {i: json.dumps(SEAM.solveImpl(dict(base, linesOut=[i])), sort_keys=True)
-           for i in order}
-    checks.append(("N-1 sweep forward == shuffled", fwd == shf))
+    shf = {i: solve(spec(out=[i])) for i in order}
+    checks.append(("N-1 solves forward == shuffled", fwd == shf))
 
-    # The real hazard: other cases and other spec shapes in between.
+    # The real hazard: other cases, other spec shapes, and a sweep in between.
     inter = {}
     for i in order:
-        inter[i] = json.dumps(SEAM.solveImpl(dict(base, linesOut=[i])), sort_keys=True)
-        SEAM.solveImpl(dict(base, linesOut=[35, 30, 32, 34],
-                            loadsOut=[24, 25, 26, 28, 29]))
-        SEAM.solveImpl({"caseName": "case14", "loadFactor": 1.2,
-                        "linesOut": [3], "loadsOut": [4]})
-    checks.append(("survives interleaving with other cases/specs", fwd == inter))
+        inter[i] = solve(spec(out=[i]))
+        SEAM.solveImpl(spec(out=[35, 30, 32, 34], shed=[24, 25, 26, 28, 29]))
+        SEAM.solveImpl(spec(lf=1.2, out=[3], shed=[4], described=case14))
+        if i % 10 == 0:
+            SEAM.sweepImpl(ENTRY.sweepSpecJson(CASE_DATA)(1.0))
+    checks.append(("survives interleaving with other cases, specs and sweeps", fwd == inter))
+
+    # The sweep's rows are what single solves give: run_contingency's loop and
+    # our hook change nothing about the answer for each outage.
+    swept = SEAM.sweepImpl(sweep_spec)
+    single = {i: SEAM.solveImpl(spec(out=[i])) for i in range(41)}
+    rows_agree = all(
+        o["row"]["lineLoadingPercent"] == [None if x is None else x["loadingPercent"]
+                                           for x in single[int(o["outage"]["index"])]["lines"]]
+        and o["row"]["busVoltagePu"] == [None if x is None else x["voltagePu"]
+                                         for x in single[int(o["outage"]["index"])]["buses"]]
+        for o in swept["outages"]
+    )
+    intact = SEAM.solveImpl(spec())
+    intact_agrees = swept["intact"]["lineLoadingPercent"] == [x["loadingPercent"] for x in intact["lines"]]
+    checks.append((f"each of the sweep's {len(swept['outages'])} rows equals a single solve of that outage",
+                   rows_agree and intact_agrees))
 
     # Several threads at once, as the server runs them. Each thread issues the
-    # sweep in its own order while others solve different load factors and
-    # cases; every answer must equal the single-threaded one. This is the case
+    # solves in its own order while others solve a different load factor or
+    # sweep; every answer must equal the single-threaded one. This is the case
     # that failed in service on 29 November 2026, before the seam took a lock.
     import threading
 
-    other = {i: json.dumps(SEAM.solveImpl(dict(base, loadFactor=0.5, linesOut=[i])), sort_keys=True)
-             for i in range(41)}
+    other = {i: solve(spec(lf=0.5, out=[i])) for i in range(41)}
+    swept_text = json.dumps(swept, sort_keys=True)
     wrong = []
+    asked = [0]
 
     def worker(seed, load_factor, expected):
         mine = list(range(41))
         random.Random(seed).shuffle(mine)
         for i in mine:
-            got = json.dumps(SEAM.solveImpl(dict(base, loadFactor=load_factor, linesOut=[i])),
-                             sort_keys=True)
-            if got != expected[i]:
+            asked[0] += 1
+            if solve(spec(lf=load_factor, out=[i])) != expected[i]:
                 wrong.append((seed, i))
+
+    def sweeper():
+        for _ in range(3):
+            asked[0] += 1
+            if json.dumps(SEAM.sweepImpl(sweep_spec), sort_keys=True) != swept_text:
+                wrong.append(("sweep",))
 
     threads = [threading.Thread(target=worker, args=(s, lf, exp))
                for s, (lf, exp) in enumerate([(LOAD_FACTOR, fwd), (0.5, other)] * 3)]
+    threads.append(threading.Thread(target=sweeper))
     for t in threads:
         t.start()
     for t in threads:
         t.join()
-    checks.append((f"six threads, two load factors: every answer equals the serial one"
-                   f" ({len(wrong)} wrong of 246)", not wrong))
+    checks.append((f"seven threads, two load factors and sweeps: every answer equals the serial one"
+                   f" ({len(wrong)} wrong of {asked[0]})", not wrong))
 
     for label, ok in checks:
         print(("  PASS  " if ok else "  FAIL  ") + label)
@@ -255,30 +280,43 @@ def check_sweep():
     """Agreement away from the one demo point.
 
     The timed comparison runs at case30, 0.7, line 35. This runs the same
-    diff, every field, across load factors and from every branch: N-1 at five
-    load factors, and a cascade started from each of the 41 branches at two.
-    It says nothing about whether the model is right: both arms were written
-    to the same rules. It says the PureScript does what the Python does.
+    diff, every field, across load factors and from every branch: N-1 at
+    seven load factors, metrics at five, and a cascade started from each of
+    the 41 branches at three. It says nothing about whether the model is
+    right: both arms were written to the same rules. It says the PureScript
+    does what the Python does, and that pandapower's `run_contingency`
+    summary agrees with a loop written by hand.
     """
     failures = 0
-    for lf in (0.5, 0.7, 0.9, 1.0, 1.2):
-        poly = PS_Contingency.analyse(PS_Severity.defaultLimits)(CASE)(lf)()
+    for lf in (0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.2):
+        poly, _ = poly_contingency(lf)
         nat, _ = native.contingency(CASE, lf)
         bad = diff("contingency", poly, nat, [])
         failures += bool(bad)
         print(("  PASS  " if not bad else "  FAIL  ")
-              + f"N-1 at {lf}: {len(poly['cases'])} cases, every field"
+              + f"N-1 at {lf}: {len(poly['outages'])} outages and {len(poly['branches'])} branches, every field"
+              + f"  [{poly['criticalCount']} critical, {poly['warningCount']} warning, {poly['safeCount']} safe]"
               + (f" ({len(bad)} mismatches, first {bad[0]})" if bad else ""))
-    for lf in (0.7, 1.0):
+    for lf in (0.5, 0.7, 1.0, 1.2, 2.0):
+        poly, _ = poly_metrics(lf)
+        nat, _ = native.metrics(CASE, lf)
+        bad = diff("metrics", poly, nat, [])
+        failures += bool(bad)
+        print(("  PASS  " if not bad else "  FAIL  ") + f"metrics at {lf}, every field"
+              + (f" ({len(bad)} mismatches, first {bad[0]})" if bad else ""))
+    for lf in (0.7, 1.0, 1.2):
         bad_from = []
+        cascading = []
         for line in range(41):
-            poly = PS_Cascade.simulate(PS_Cascade.defaultConfig)(CASE)(lf)([line])()
+            poly, _ = poly_cascade(lf, (line,))
             nat, _ = native.cascade(CASE, lf, (line,))
             if diff("cascade", _strip(poly, {"finalNetwork"}), nat, []):
                 bad_from.append(line)
+            if poly["totalLinesLost"] > 0:
+                cascading.append(line)
         failures += bool(bad_from)
         print(("  PASS  " if not bad_from else "  FAIL  ")
-              + f"cascade from each of 41 branches at {lf}"
+              + f"cascade from each of 41 branches at {lf}  [trips further lines from {cascading}]"
               + (f" (differs from {bad_from})" if bad_from else ""))
     return 1 if failures else 0
 

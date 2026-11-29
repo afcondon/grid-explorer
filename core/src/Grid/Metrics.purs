@@ -1,12 +1,6 @@
--- | Topology and loading metrics.
--- |
--- | All of this was networkx and numpy in `Grid_Metrics_foreign.py`. Degree,
--- | diameter and connectivity over a thirty-node graph are not domain
--- | expertise borrowed from a library — they are arithmetic on our own data,
--- | so they belong in the core.
+-- | Topology and loading metrics of one solved network.
 module Grid.Metrics
-  ( module Grid.Api
-  , topology
+  ( topology
   , loading
   , metrics
   ) where
@@ -19,13 +13,15 @@ import Data.Int (toNumber)
 import Data.Maybe (fromMaybe)
 import Grid.Api (LoadingMetrics, NetworkMetrics, TopologyMetrics)
 import Grid.Graph (adjacencyFrom, components, degrees, diameter)
-import Grid.Types (SolveOutcome, branchEndpoints, inServiceLines)
+import Grid.Types (NetworkState, carryingFlow, inServiceEdges)
 
-topology :: SolveOutcome -> TopologyMetrics
-topology outcome =
+-- | `branchCount` counts closed branches: the same edge set the degree,
+-- | diameter and components are taken over.
+topology :: NetworkState -> TopologyMetrics
+topology network =
   { busCount: length busIds
-  , branchCount: length live
-  , generatorCount: length (filter _.inService outcome.generators)
+  , branchCount: length edges
+  , generatorCount: length (filter _.inService network.generators)
   , averageDegree: mean (map toNumber ds)
   , maxDegree: fromMaybe 0 (maximum ds)
   , diameter: diameter adjacency busIds
@@ -33,39 +29,39 @@ topology outcome =
   , isConnected: comps <= 1
   }
   where
-  busIds = map _.id outcome.buses
-  live = inServiceLines outcome.lines
-  adjacency = adjacencyFrom busIds (branchEndpoints outcome.lines)
+  busIds = map _.id network.buses
+  edges = inServiceEdges network.branches
+  adjacency = adjacencyFrom busIds edges
   ds = degrees adjacency
   comps = length (components adjacency busIds)
 
-loading :: SolveOutcome -> LoadingMetrics
-loading outcome =
+loading :: NetworkState -> LoadingMetrics
+loading network =
   { maxLoadingPercent: fromMaybe 0.0 (maximum loadings)
   , meanLoadingPercent: mean loadings
   , medianLoadingPercent: median loadings
   , overloadedCount: length (filter (_ > 100.0) loadings)
-  , totalLoadMw: outcome.totalLoadMw
-  , totalGenMw: outcome.totalGenMw
-  , totalLossMw: outcome.totalLossMw
+  , totalLoadMw: network.totalLoadMw
+  , totalGenMw: network.totalGenMw
+  , totalLossMw: network.totalLossMw
   , lossPercent:
-      if outcome.totalGenMw > 0.0 then outcome.totalLossMw / outcome.totalGenMw * 100.0
+      if network.totalGenMw > 0.0 then network.totalLossMw / network.totalGenMw * 100.0
       else 0.0
   }
   where
-  loadings = map _.loadingPercent (inServiceLines outcome.lines)
+  loadings = map _.loadingPercent (carryingFlow network.branches)
 
-metrics :: SolveOutcome -> NetworkMetrics
-metrics outcome =
-  { caseName: outcome.name
-  , topology: topology outcome
-  , loading: loading outcome
+metrics :: NetworkState -> NetworkMetrics
+metrics network =
+  { caseName: network.name
+  , topology: topology network
+  , loading: loading network
   }
 
 mean :: Array Number -> Number
-mean xs
-  | length xs == 0 = 0.0
-  | otherwise = sum xs / toNumber (length xs)
+mean xs = case length xs of
+  0 -> 0.0
+  n -> sum xs / toNumber n
 
 -- | Mean of the two middle values on an even count, so the figure is stable
 -- | rather than biased low.

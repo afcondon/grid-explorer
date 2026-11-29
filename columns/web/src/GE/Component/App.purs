@@ -15,8 +15,9 @@ import GE.Data.Loader as Loader
 import GE.Types (AppPhase(..))
 import GE.Viz.CascadeTimeline as CascadeTimeline
 import GE.Viz.NetworkGraph as NetworkGraph
+import Data.Newtype (unwrap)
 import Grid.Api (CascadeReport, ContingencyReport)
-import Grid.Types (SolveOutcome)
+import Grid.Types (BranchId(..), LoadFactor(..), NetworkState)
 import Halogen as H
 import Halogen.HTML as HH
 import Halogen.HTML.Events as HE
@@ -25,11 +26,11 @@ import Halogen.Subscription as HS
 
 type State =
   { phase :: AppPhase
-  , loadFactor :: Number
-  , network :: Maybe SolveOutcome
+  , loadFactor :: LoadFactor
+  , network :: Maybe NetworkState
   , contingency :: Maybe ContingencyReport
   , cascade :: Maybe CascadeReport
-  , selectedLines :: Array Int
+  , selectedLines :: Array BranchId
   , statusMessage :: String
   }
 
@@ -38,13 +39,13 @@ data Action
   | SetLoadFactor String
   | RunContingency
   | SimulateCascade
-  | LineClicked Int
+  | LineClicked BranchId
   | ClearSelection
 
 -- | The operating point the page opens at. The API's own default is the same
 -- | figure; the page always sends its own, so the two cannot disagree.
-initialLoadFactor :: Number
-initialLoadFactor = 0.7
+initialLoadFactor :: LoadFactor
+initialLoadFactor = LoadFactor 0.7
 
 component :: forall q i o m. MonadAff m => H.Component q i o m
 component = H.mkComponent
@@ -90,7 +91,7 @@ render state = case state.phase of
           [ HH.div [ HP.class_ (H.ClassName "panel network-panel") ]
               [ HH.h3_ [ HH.text "Network Topology" ]
               , HH.p [ HP.class_ (H.ClassName "panel-hint") ]
-                  [ HH.text "Click lines to take them out, then simulate the cascade. A toy model: lines trip at once at 100 % of rating, generation is not redispatched, and an island with no slack bus is shed whole." ]
+                  [ HH.text "Click lines to take them out, then simulate the cascade. A toy model: lines trip at once at 100 % of rating, generation is scaled with load but never redispatched after a trip, and an island with no slack bus is shed whole." ]
               , HH.div [ HP.id "network-container" ] []
               ]
           , renderInfoPanel state
@@ -128,10 +129,10 @@ renderControls state =
             , HP.min 0.5
             , HP.max 1.2
             , HP.step (HP.Step 0.05)
-            , HP.value (decimals 2 state.loadFactor)
+            , HP.value (decimals 2 (unwrap state.loadFactor))
             , HE.onValueChange SetLoadFactor
             ]
-        , HH.span [ HP.id "load-factor-value" ] [ HH.text (decimals 2 state.loadFactor) ]
+        , HH.span [ HP.id "load-factor-value" ] [ HH.text (decimals 2 (unwrap state.loadFactor)) ]
         ]
     , HH.div [ HP.class_ (H.ClassName "control-group") ]
         [ HH.button
@@ -180,7 +181,7 @@ renderNetworkStats state =
             , HH.dt_ [ HH.text "Buses" ]
             , HH.dd_ [ HH.text (show (length network.buses)) ]
             , HH.dt_ [ HH.text "Branches" ]
-            , HH.dd_ [ HH.text (show (length network.lines)) ]
+            , HH.dd_ [ HH.text (show (length network.branches)) ]
             , HH.dt_ [ HH.text "Converged" ]
             , HH.dd_ [ HH.text (if network.converged then "Yes" else "No") ]
             ]
@@ -215,13 +216,14 @@ handleAction = case _ of
         { emitter, listener } <- liftEffect HS.create
         void $ H.subscribe emitter
         liftEffect $ NetworkGraph.setLineClickCallback \lineId ->
-          HS.notify listener (LineClicked lineId)
+          HS.notify listener (LineClicked (BranchId lineId))
 
   -- A new operating point is a new experiment: the picture is re-solved, and
   -- the N-1 and cascade results, which were for the old one, are dropped.
   SetLoadFactor raw -> case fromString raw of
     Nothing -> pure unit
-    Just loadFactor -> do
+    Just factor -> do
+      let loadFactor = LoadFactor factor
       H.modify_ _ { loadFactor = loadFactor, statusMessage = "Solving..." }
       liftAff (Loader.fetchNetwork loadFactor) >>= case _ of
         Left err -> H.modify_ _ { statusMessage = "Error: " <> err }
@@ -230,7 +232,7 @@ handleAction = case _ of
             { network = Just network
             , contingency = Nothing
             , cascade = Nothing
-            , statusMessage = "Solved at load factor " <> decimals 2 loadFactor
+            , statusMessage = "Solved at load factor " <> decimals 2 factor
             }
           liftEffect $ NetworkGraph.update "#network-container" network
           liftEffect $ CascadeTimeline.clear "#cascade-container"

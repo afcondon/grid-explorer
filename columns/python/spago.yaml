@@ -1,16 +1,25 @@
-# The Python lowering: the API server.
+# The Python lowering: the API server, and the pandapower solver.
 #
 # `backend: cmd: "true"` is the whole trick for a non-JS column: purs emits
 # CoreFn, the no-op backend skips JavaScript codegen, and purepy runs over
 # output/ afterwards. Build with `make api` from the repository root.
+#
+# The modules with foreign imports live here, not in the core: the solver
+# (`Grid.Pandapower`), Flask and the environment (`Server.*`).
 package:
   name: grid-explorer-python
   dependencies:
+    - argonaut-core
+    - codec-argonaut
     - console
     - effect
     - either
+    - exceptions
+    - functions
     - grid-explorer-api
     - grid-explorer-core
+    - maybe
+    - newtype
     - prelude
 
 workspace:

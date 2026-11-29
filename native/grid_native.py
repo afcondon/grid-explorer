@@ -1,40 +1,42 @@
 # Native reference implementation of the Grid Explorer analysis.
 #
-# NO PURESCRIPT. This is the control: the same three answers — N-1 contingency,
-# topology/loading metrics, cascading failure — computed the way a competent
-# pandapower user would write them if nobody had ever mentioned a type system.
+# NO PURESCRIPT. This is the control: the same answers (N-1 verdicts,
+# topology and loading metrics, the cascade) computed the way a pandapower
+# user would write them, with networkx for the graph questions.
 #
-# It exists for two reasons, and the second is the more important one.
+# It exists for two reasons.
 #
-#   1. PERFORMANCE. It is the theoretical-max target. Without it we can only
-#      say where time goes *inside* the polyglot architecture, which is blind
-#      to the failure mode where the FFI seam pushes you into calling the
-#      library badly: foreign time balloons, foreign *share* rises, and the
-#      in-process instrumentation reports "the library dominates, the
-#      architecture is clean" while the thing runs ten times slower than it
-#      should.
+#   1. CORRECTNESS. `native/compare.py` diffs every field of every answer
+#      against the PureScript. It is a second implementation of the same
+#      rules, by the same hand, so agreement says the PureScript does what
+#      this does. It does not say the rules are right.
 #
-#   2. CORRECTNESS. If pure-pandapower flags the same branches critical under
-#      N-1, that is a far stronger check than any smoke test. It is the same
-#      move the backends make one level down, where the differential corpus
-#      proves meaning by diffing against a JavaScript reference.
+#   2. PERFORMANCE. It is the target the polyglot version is timed against.
 #
-# The straw-man risk is real and we are the ones writing both sides, so: this
-# is written first, using pandapower's and networkx's intended entry points and
-# vectorised reductions rather than a transliteration of the PureScript. If a
-# number here looks flattering to the polyglot version, that is a reason to
-# look harder at this file, not a result.
+# It is deliberately NOT built on `run_contingency`. The PureScript side's
+# N-1 is: pandapower's `run_contingency` loops over the outages and gives the
+# worst loading per branch with its cause. This file loops by hand and
+# computes the same worst case itself, so a disagreement between the
+# library's summary and a plain loop shows up in the diff.
 #
-# Semantics are fixed by the exhibit and must match exactly for the
-# correctness comparison to mean anything:
+# The rules, which must match exactly:
 #
-#   * Branches are lines AND transformers; transformers carry id 1000 + index.
-#   * Worst loading is over IN-SERVICE branches only (an open branch reports
-#     0 % and would otherwise look healthy).
-#   * Worst voltage is over all buses, skipping NaN — islanded buses have no
-#     voltage, and must not be read as the minimum. Hence nanmin, not min.
-#   * A non-convergent solve is Critical: no steady state is worse than any
-#     particular overload, not better.
+#   * Operating point: every load's P and Q times the load factor; every
+#     generator's P set-point times the load factor, clamped to its
+#     [min_p_mw, max_p_mw]; the slack takes the rest.
+#   * Branches are lines and transformers; a transformer's id is 1000 + its
+#     index. A branch carries flow if it is in service and its loading is a
+#     number. A bus is energised if its voltage is a number.
+#   * An outage is charged with a violation (loading over 80 % or 100 %,
+#     voltage under 0.95 or 0.90 pu) only if the intact network does not
+#     already have it at that level, or the outage makes it worse by more
+#     than 5 percentage points of loading or 0.01 pu.
+#   * Islanded buses: energised intact, not energised with the branch out.
+#     Load lost and generation lost are the set-points at them.
+#   * Severity: no solve, load lost, or a charged critical violation is
+#     critical; a charged warning, or generation lost, is a warning.
+#   * Order: severity, then load lost (most first), then max loading (most
+#     first), then branch id.
 
 import copy
 import time
@@ -53,24 +55,22 @@ CASES = {
     "case_ieee30": pn.case_ieee30,
 }
 
-# Planning limits: 100 % of thermal rating, and the lower edge of the
-# ±5 %/±10 % band. Over-voltage is not checked, here or in the PureScript.
-CRITICAL_LOADING = 100.0
-WARNING_LOADING = 80.0
-CRITICAL_VOLTAGE = 0.90
-WARNING_VOLTAGE = 0.95
+LIMITS = {
+    "criticalLoadingPercent": 100.0,
+    "warningLoadingPercent": 80.0,
+    "criticalVoltagePu": 0.90,
+    "warningVoltagePu": 0.95,
+    "worseningMarginPercent": 5.0,
+    "worseningMarginPu": 0.01,
+}
 
 TRAFO_ID_OFFSET = 1000
+RANK = {"critical": 0, "warning": 1, "safe": 2}
 
 
 @dataclass
 class Clock:
-    """Wall clock split into time inside pandapower and everything else.
-
-    `foreign` is the number the polyglot side has to be compared against: if
-    the exhibit spends five times longer inside pandapower than this does for
-    the same answer, the seam deformed the computation.
-    """
+    """Wall clock split into time inside pandapower and everything else."""
 
     total: float = 0.0
     foreign: float = 0.0
@@ -94,14 +94,9 @@ _BASE_CACHE = {}
 def build_net(case_name, load_factor):
     """The intact network at a load factor.
 
-    The reference network is constructed once and copied thereafter. This is
-    both the idiomatic thing for a long-running service and, more to the point,
-    what the seam does (`Grid_Solver_foreign._BASE_CACHE`) — and it matters a
-    great deal to the comparison. Constructing `case30` from scratch costs
-    ~150 ms, which is two orders of magnitude more than the analysis it feeds.
-    Left uncached here it dominated the reference's own wall clock and made the
-    polyglot version look *faster* than native on two of three scenarios. A
-    flattering number is a reason to look at the reference, not a result.
+    The reference network is constructed once and copied thereafter, as the
+    seam does: constructing case30 costs ~150 ms, which would otherwise
+    dominate this side's clock and flatter the polyglot one.
     """
     if case_name not in CASES:
         raise ValueError(f"Unknown case: {case_name}. Available: {sorted(CASES)}")
@@ -110,14 +105,18 @@ def build_net(case_name, load_factor):
         net.name = case_name
         _BASE_CACHE[case_name] = net
     net = copy.deepcopy(_BASE_CACHE[case_name])
-    if load_factor != 1.0:
-        net.load.p_mw = net.load.p_mw * load_factor
-        net.load.q_mvar = net.load.q_mvar * load_factor
+    net.load.p_mw = net.load.p_mw * load_factor
+    net.load.q_mvar = net.load.q_mvar * load_factor
+    p = net.gen.p_mw * load_factor
+    if "min_p_mw" in net.gen.columns:
+        p = np.where(net.gen.min_p_mw.notna(), np.maximum(p, net.gen.min_p_mw), p)
+    if "max_p_mw" in net.gen.columns:
+        p = np.where(net.gen.max_p_mw.notna(), np.minimum(p, net.gen.max_p_mw), p)
+    net.gen.p_mw = p
     return net
 
 
 def _run(net, clock):
-    """One AC power flow. Returns convergence; times the library call."""
     t = time.perf_counter()
     try:
         pp.runpp(net)
@@ -129,132 +128,220 @@ def _run(net, clock):
     return ok
 
 
-def _worst_loading(net):
-    """Heaviest loading over in-service branches, and which branch carries it.
-
-    Vectorised: two masked nanmax reductions over the result frames rather than
-    a per-row walk. This is the difference the reference is here to expose.
-    """
-    best_val, best_id = 0.0, -1
-
-    live = net.line.in_service.values
-    if live.any():
-        vals = net.res_line.loading_percent.values[live]
-        if vals.size and not np.all(np.isnan(vals)):
-            i = int(np.nanargmax(vals))
-            if vals[i] > best_val:
-                best_val = float(vals[i])
-                best_id = int(net.line.index[live][i])
-
-    live_t = net.trafo.in_service.values
-    if live_t.any():
-        vals = net.res_trafo.loading_percent.values[live_t]
-        if vals.size and not np.all(np.isnan(vals)):
-            i = int(np.nanargmax(vals))
-            if vals[i] > best_val:
-                best_val = float(vals[i])
-                best_id = TRAFO_ID_OFFSET + int(net.trafo.index[live_t][i])
-
-    return best_val, best_id
+def _branches(net):
+    """(id, table, index) for every branch: lines then transformers."""
+    return ([(int(i), "line", int(i)) for i in net.line.index]
+            + [(TRAFO_ID_OFFSET + int(i), "trafo", int(i)) for i in net.trafo.index])
 
 
-def _worst_voltage(net):
-    """Lowest bus voltage, skipping buses with no voltage (islanded → NaN)."""
-    vals = net.res_bus.vm_pu.values
-    if vals.size == 0 or np.all(np.isnan(vals)):
-        return 2.0, -1
-    i = int(np.nanargmin(vals))
-    return float(vals[i]), int(net.res_bus.index[i])
-
-
-def classify(converged, max_loading, min_voltage):
-    if not converged:
-        return "critical"
-    if max_loading > CRITICAL_LOADING:
-        return "critical"
-    if min_voltage < CRITICAL_VOLTAGE:
-        return "critical"
-    if max_loading > WARNING_LOADING:
-        return "warning"
-    if min_voltage < WARNING_VOLTAGE:
-        return "warning"
-    return "safe"
-
-
-def _branch_slots(net):
-    """Every in-service branch as (id, table, index) — lines then transformers."""
-    slots = [
-        (int(i), "line", int(i))
-        for i in net.line.index
-        if bool(net.line.at[i, "in_service"])
-    ]
-    slots += [
-        (TRAFO_ID_OFFSET + int(i), "trafo", int(i))
-        for i in net.trafo.index
-        if bool(net.trafo.at[i, "in_service"])
-    ]
-    return slots
+def _finite(x):
+    return x is not None and bool(np.isfinite(x))
 
 
 # ---------------------------------------------------------------- contingency
 
 
-def contingency(case_name="case30", load_factor=0.7):
-    """N-1: open each branch in turn, classify what is left standing.
+def _snapshot(net, ok, case_in_service, out_id=None):
+    """Loading per branch id (carrying flow only) and voltage per bus
+    (energised only), or None if the solve failed. Read as numpy columns,
+    not cell by cell: a reference that walks pandas with `.at` makes the
+    polyglot side look fast."""
+    if not ok:
+        return None
+    loading = {}
+    for table, offset in (("line", 0), ("trafo", TRAFO_ID_OFFSET)):
+        values = net[f"res_{table}"].loading_percent.values
+        for idx, v in zip(net[table].index, values):
+            bid = offset + int(idx)
+            if case_in_service[bid] and bid != out_id and np.isfinite(v):
+                loading[bid] = float(v)
+    voltage = {int(b): float(v) for b, v in zip(net.bus.index, net.res_bus.vm_pu.values)
+               if np.isfinite(v)}
+    return {"loading": loading, "voltage": voltage}
 
-    Written the idiomatic pandapower way — one network, `in_service` toggled
-    and restored around each solve. No per-case deep copy, and nothing is
-    marshalled: the verdict needs four scalars, so four scalars are what get
-    read out of the result frames.
-    """
+
+def _loading_level(v):
+    if v > LIMITS["criticalLoadingPercent"]:
+        return "critical"
+    if v > LIMITS["warningLoadingPercent"]:
+        return "warning"
+    return None
+
+
+def _voltage_level(v):
+    if v < LIMITS["criticalVoltagePu"]:
+        return "critical"
+    if v < LIMITS["warningVoltagePu"]:
+        return "warning"
+    return None
+
+
+def _worse(a, b):
+    r = {"critical": 0, "warning": 1, None: 2}
+    return r[a] < r[b]
+
+
+def _charged_loading(before, v):
+    level = _loading_level(v)
+    if level is None:
+        return None
+    if before is None or _worse(level, _loading_level(before)):
+        return level
+    return level if v - before > LIMITS["worseningMarginPercent"] else None
+
+
+def _charged_voltage(before, v):
+    level = _voltage_level(v)
+    if level is None:
+        return None
+    if before is None or _worse(level, _voltage_level(before)):
+        return level
+    return level if before - v > LIMITS["worseningMarginPu"] else None
+
+
+def _extreme(values, lower):
+    """(key, value) of the largest (or smallest), first on a tie."""
+    best = None
+    for k, v in values:
+        if best is None or (v < best[1] if lower else v > best[1]):
+            best = (k, v)
+    return best
+
+
+def _opt(d, key, value):
+    if value is not None:
+        d[key] = value
+    return d
+
+
+def contingency(case_name="case30", load_factor=0.7):
+    """N-1 by hand: open each in-service branch in turn, judge the result."""
     clock = Clock()
     clock.start()
 
     net = build_net(case_name, load_factor)
-    intact_ok = _run(net, clock)
-    if not intact_ok:
-        raise RuntimeError(f"{case_name} does not converge intact at lf={load_factor}")
+    branches = _branches(net)
+    in_service = {bid: bool(net[table].at[idx, "in_service"]) for bid, table, idx in branches}
+    bus_ids = [int(b) for b in net.bus.index]
 
-    cases = []
-    for branch_id, table, idx in _branch_slots(net):
-        frame = getattr(net, table)
-        frame.at[idx, "in_service"] = False
+    load_at = {}
+    for _, r in net.load[net.load.in_service].iterrows():
+        load_at.setdefault(int(r.bus), []).append(float(r.p_mw))
+    gen_at = {}
+    for _, r in net.gen[net.gen.in_service].iterrows():
+        gen_at.setdefault(int(r.bus), []).append(float(r.p_mw))
+
+    ok = _run(net, clock)
+    intact = _snapshot(net, ok, in_service)
+    intact_loading = intact["loading"] if intact else {}
+    intact_voltage = intact["voltage"] if intact else {}
+
+    intact_case = {
+        "converged": ok,
+        "overloads": [
+            {"branch": bid, "level": _loading_level(v), "loadingPercent": v}
+            for bid, v in intact_loading.items() if _loading_level(v)
+        ],
+        "underVoltages": [
+            {"bus": b, "level": _voltage_level(v), "voltagePu": v}
+            for b, v in intact_voltage.items() if _voltage_level(v)
+        ],
+    }
+    worst = _extreme(intact_loading.items(), lower=False)
+    _opt(intact_case, "maxLoadingPercent", worst[1] if worst else None)
+    lowest = _extreme(intact_voltage.items(), lower=True)
+    _opt(intact_case, "minVoltagePu", lowest[1] if lowest else None)
+
+    verdicts = []
+    worst_by_branch = {}  # branch -> (loading, outage)
+    for bid, table, idx in branches:
+        if not in_service[bid]:
+            continue
+        net[table].at[idx, "in_service"] = False
         ok = _run(net, clock)
-        if ok:
-            max_loading, worst_line = _worst_loading(net)
-            min_voltage, worst_bus = _worst_voltage(net)
+        snap = _snapshot(net, ok, in_service, out_id=bid)
+        net[table].at[idx, "in_service"] = True
+
+        kind = "line" if table == "line" else "transformer"
+        if snap is None:
+            verdicts.append({
+                "outage": bid, "kind": kind, "converged": False, "severity": "critical",
+                "overloads": [], "underVoltages": [], "islandedBuses": [],
+                "loadLostMw": 0.0, "generationLostMw": 0.0,
+            })
+            continue
+
+        for b, v in snap["loading"].items():
+            if b not in worst_by_branch or v > worst_by_branch[b][0]:
+                worst_by_branch[b] = (v, bid)
+
+        overloads = []
+        for b, v in snap["loading"].items():
+            before = intact_loading.get(b)
+            level = _charged_loading(before, v)
+            if level:
+                overloads.append(_opt({"branch": b, "level": level, "loadingPercent": v},
+                                      "intactLoadingPercent", before))
+        under = []
+        for b, v in snap["voltage"].items():
+            before = intact_voltage.get(b)
+            level = _charged_voltage(before, v)
+            if level:
+                under.append(_opt({"bus": b, "level": level, "voltagePu": v},
+                                  "intactVoltagePu", before))
+        islanded = [b for b in bus_ids if b in intact_voltage and b not in snap["voltage"]]
+        load_lost = float(sum(p for b in islanded for p in load_at.get(b, [])))
+        gen_lost = float(sum(p for b in islanded for p in gen_at.get(b, [])))
+
+        if load_lost > 0.0 or any(o["level"] == "critical" for o in overloads) \
+                or any(u["level"] == "critical" for u in under):
+            severity = "critical"
+        elif overloads or under or gen_lost > 0.0:
+            severity = "warning"
         else:
-            max_loading, worst_line = 0.0, -1
-            min_voltage, worst_bus = 2.0, -1
-        frame.at[idx, "in_service"] = True
+            severity = "safe"
 
-        cases.append(
-            {
-                "lineId": branch_id,
-                "isTransformer": table == "trafo",
-                "converged": ok,
-                "maxLoading": max_loading,
-                "worstOverloadLine": worst_line,
-                "minVoltage": min_voltage,
-                "worstVoltageBus": worst_bus,
-                "severity": classify(ok, max_loading, min_voltage),
-            }
-        )
+        verdict = {
+            "outage": bid, "kind": kind, "converged": True, "severity": severity,
+            "overloads": overloads, "underVoltages": under, "islandedBuses": islanded,
+            "loadLostMw": load_lost, "generationLostMw": gen_lost,
+        }
+        worst = _extreme(snap["loading"].items(), lower=False)
+        if worst:
+            verdict["maxLoadingPercent"] = worst[1]
+            verdict["worstLoadedBranch"] = worst[0]
+        lowest = _extreme(snap["voltage"].items(), lower=True)
+        if lowest:
+            verdict["minVoltagePu"] = lowest[1]
+            verdict["worstVoltageBus"] = lowest[0]
+        verdicts.append(verdict)
 
-    rank = {"critical": 0, "warning": 1, "safe": 2}
-    cases.sort(key=lambda c: (rank[c["severity"]], -c["maxLoading"]))
+    severity_of = {v["outage"]: v["severity"] for v in verdicts}
+    exposure = []
+    for bid, _, _ in branches:
+        e = {"branch": bid}
+        _opt(e, "intactLoadingPercent", intact_loading.get(bid))
+        if bid in worst_by_branch:
+            e["worstLoadingPercent"], e["worstOutage"] = worst_by_branch[bid]
+        _opt(e, "outageSeverity", severity_of.get(bid))
+        exposure.append(e)
 
+    ordered = sorted(verdicts, key=lambda v: (RANK[v["severity"]], -v["loadLostMw"],
+                                              -v.get("maxLoadingPercent", -1.0), v["outage"]))
     clock.stop()
-    counts = {s: sum(1 for c in cases if c["severity"] == s) for s in rank}
+    counts = {s: sum(1 for v in verdicts if v["severity"] == s) for s in RANK}
     return (
         {
             "caseName": case_name,
             "loadFactor": load_factor,
-            "totalBranches": len(cases),
+            "limits": dict(LIMITS),
+            "intact": intact_case,
+            "totalOutages": len(verdicts),
             "criticalCount": counts["critical"],
             "warningCount": counts["warning"],
             "safeCount": counts["safe"],
-            "cases": cases,
+            "outages": ordered,
+            "branches": exposure,
         },
         clock,
     )
@@ -263,12 +350,12 @@ def contingency(case_name="case30", load_factor=0.7):
 # -------------------------------------------------------------------- metrics
 
 
-def _graph(net, in_service_only=False):
-    """Bus graph. Transformers are edges too — they connect buses."""
+def _graph(net):
+    """Bus graph over closed branches. Transformers are edges too."""
     g = nx.Graph()
     g.add_nodes_from(int(i) for i in net.bus.index)
-    lines = net.line[net.line.in_service] if in_service_only else net.line
-    trafos = net.trafo[net.trafo.in_service] if in_service_only else net.trafo
+    lines = net.line[net.line.in_service]
+    trafos = net.trafo[net.trafo.in_service]
     g.add_edges_from(zip(lines.from_bus.astype(int), lines.to_bus.astype(int)))
     g.add_edges_from(zip(trafos.hv_bus.astype(int), trafos.lv_bus.astype(int)))
     return g
@@ -291,20 +378,18 @@ def metrics(case_name="case30", load_factor=0.7):
     live_line = net.res_line.loading_percent.values[net.line.in_service.values]
     live_trafo = net.res_trafo.loading_percent.values[net.trafo.in_service.values]
     loadings = np.concatenate([live_line, live_trafo])
+    loadings = loadings[np.isfinite(loadings)]
 
-    total_load = float(net.res_load.p_mw.sum())
-    total_gen = float(net.res_gen.p_mw.sum() + net.res_ext_grid.p_mw.sum())
-    total_loss = float(net.res_line.pl_mw.sum() + net.res_trafo.pl_mw.sum())
-
-    n_live_branches = int(net.line.in_service.sum() + net.trafo.in_service.sum())
-    n_gens = int(net.gen.in_service.sum() + net.ext_grid.in_service.sum())
+    total_load = float(np.nansum(net.res_load.p_mw.values))
+    total_gen = float(np.nansum(net.res_gen.p_mw.values) + np.nansum(net.res_ext_grid.p_mw.values))
+    total_loss = float(np.nansum(net.res_line.pl_mw.values) + np.nansum(net.res_trafo.pl_mw.values))
 
     result = {
         "caseName": case_name,
         "topology": {
             "busCount": int(len(net.bus)),
-            "branchCount": n_live_branches,
-            "generatorCount": n_gens,
+            "branchCount": int(net.line.in_service.sum() + net.trafo.in_service.sum()),
+            "generatorCount": int(net.gen.in_service.sum() + net.ext_grid.in_service.sum()),
             "averageDegree": float(np.mean(degrees)) if degrees else 0.0,
             "maxDegree": int(max(degrees)) if degrees else 0,
             "diameter": int(nx.diameter(g)) if len(components) == 1 else 0,
@@ -312,11 +397,9 @@ def metrics(case_name="case30", load_factor=0.7):
             "isConnected": len(components) <= 1,
         },
         "loading": {
-            "maxLoadingPercent": float(np.nanmax(loadings)) if loadings.size else 0.0,
-            "meanLoadingPercent": float(np.nanmean(loadings)) if loadings.size else 0.0,
-            "medianLoadingPercent": (
-                float(np.median(loadings)) if loadings.size else 0.0
-            ),
+            "maxLoadingPercent": float(np.max(loadings)) if loadings.size else 0.0,
+            "meanLoadingPercent": float(np.mean(loadings)) if loadings.size else 0.0,
+            "medianLoadingPercent": float(np.median(loadings)) if loadings.size else 0.0,
             "overloadedCount": int(np.sum(loadings > 100.0)),
             "totalLoadMw": total_load,
             "totalGenMw": total_gen,
@@ -341,10 +424,8 @@ def _apply_outages(net, lines_out, loads_out_buses):
     net.load.in_service = True
     for bid in lines_out:
         if bid >= TRAFO_ID_OFFSET:
-            t = bid - TRAFO_ID_OFFSET
-            if t in net.trafo.index:
-                net.trafo.at[t, "in_service"] = False
-        elif bid in net.line.index:
+            net.trafo.at[bid - TRAFO_ID_OFFSET, "in_service"] = False
+        else:
             net.line.at[bid, "in_service"] = False
     if loads_out_buses:
         mask = net.load.bus.astype(int).isin(list(loads_out_buses))
@@ -352,26 +433,17 @@ def _apply_outages(net, lines_out, loads_out_buses):
 
 
 def _overloaded(net):
-    """In-service branches past the trip threshold."""
+    """Branches carrying flow past the trip threshold."""
     out = []
-    live = net.line.in_service.values
-    vals = net.res_line.loading_percent.values
-    for i, idx in enumerate(net.line.index):
-        if live[i] and vals[i] > LOADING_TRIP:
-            out.append(int(idx))
-    live_t = net.trafo.in_service.values
-    vals_t = net.res_trafo.loading_percent.values
-    for i, idx in enumerate(net.trafo.index):
-        if live_t[i] and vals_t[i] > LOADING_TRIP:
-            out.append(TRAFO_ID_OFFSET + int(idx))
+    for bid, table, idx in _branches(net):
+        v = float(net[f"res_{table}"].at[idx, "loading_percent"])
+        if bool(net[table].at[idx, "in_service"]) and np.isfinite(v) and v > LOADING_TRIP:
+            out.append(bid)
     return out
 
 
 def _islanded(net, lines_out):
-    """Buses with no path to a slack bus once `lines_out` is open.
-
-    networkx's own connectivity, which is what this graph work is for.
-    """
+    """Buses with no path to a slack bus once `lines_out` is open."""
     g = nx.Graph()
     g.add_nodes_from(int(i) for i in net.bus.index)
     for idx, row in net.line.iterrows():
@@ -381,12 +453,11 @@ def _islanded(net, lines_out):
         if TRAFO_ID_OFFSET + int(idx) not in lines_out:
             g.add_edge(int(row.hv_bus), int(row.lv_bus))
 
-    slack = set(int(b) for b in net.ext_grid.bus.values)
     reachable = set()
-    for s in slack:
+    for s in (int(b) for b in net.ext_grid.bus.values):
         if s in g:
             reachable |= nx.node_connected_component(g, s)
-    return sorted(int(b) for b in net.bus.index if int(b) not in reachable)
+    return [int(b) for b in net.bus.index if int(b) not in reachable]
 
 
 def cascade(case_name="case30", load_factor=0.7, initial_failures=(35,)):
@@ -395,7 +466,8 @@ def cascade(case_name="case30", load_factor=0.7, initial_failures=(35,)):
     clock.start()
 
     net = build_net(case_name, load_factor)
-    out = list(dict.fromkeys(int(i) for i in initial_failures))
+    seeds = list(dict.fromkeys(int(i) for i in initial_failures))
+    out = list(seeds)
     shed_buses = []
     steps = []
     lost = 0.0
@@ -408,28 +480,24 @@ def cascade(case_name="case30", load_factor=0.7, initial_failures=(35,)):
             break
         overloaded = _overloaded(net)
         tripped = [i for i in overloaded if i not in out]
-        islanded = [
-            b for b in _islanded(net, out + tripped) if b not in shed_buses
-        ]
+        islanded = [b for b in _islanded(net, out + tripped) if b not in shed_buses]
         if not tripped and not islanded:
             break
 
-        load_by_bus = net.load.groupby(net.load.bus.astype(int)).p_mw.sum()
-        shed = float(sum(float(load_by_bus.get(b, 0.0)) for b in islanded))
+        live = net.load[net.load.in_service]
+        shed = float(sum(float(p) for b, p in zip(live.bus.astype(int), live.p_mw) if b in islanded))
 
         out = out + tripped
         shed_buses = shed_buses + islanded
         lost += shed
-        steps.append(
-            {
-                "round": rnd,
-                "overloadedLines": overloaded,
-                "trippedLines": tripped,
-                "islandedBuses": islanded,
-                "loadShedMw": shed,
-                "cumulativeLoadLostMw": lost,
-            }
-        )
+        steps.append({
+            "round": rnd,
+            "overloadedLines": overloaded,
+            "trippedLines": tripped,
+            "islandedBuses": islanded,
+            "loadShedMw": shed,
+            "cumulativeLoadLostMw": lost,
+        })
 
         _apply_outages(net, out, shed_buses)
         ok = _run(net, clock)
@@ -440,10 +508,10 @@ def cascade(case_name="case30", load_factor=0.7, initial_failures=(35,)):
             "caseName": case_name,
             "loadFactor": load_factor,
             "converged": ok,
-            "initialFailures": list(initial_failures),
+            "initialFailures": seeds,
             "steps": steps,
             "totalLoadLostMw": lost,
-            "totalLinesLost": len(out) - len(set(initial_failures)),
+            "totalLinesLost": len(out) - len(seeds),
             "cascadeDepth": len(steps),
         },
         clock,

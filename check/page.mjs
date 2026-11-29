@@ -8,9 +8,9 @@
 //   1. the network loads: 30 buses and 41 branches drawn, total load shown;
 //   2. the load factor moves it: a different operating point, a different load;
 //   3. N-1 reports what the API's README says it reports at 0.7;
-//   4. breaking a line recomputes: take out line 35, simulate, and the three
-//      lines the cascade trips are drawn out of service, with the load shed
-//      in the status line and the statistics those of the network left;
+//   4. breaking a line recomputes: take out line 9, simulate, and the line
+//      the cascade trips is drawn out of service, with the load shed in the
+//      status line and the statistics those of the network left;
 //   5. the browser logged no error.
 //
 // Uses the Chrome that is installed; set CHROME to point at another.
@@ -101,25 +101,25 @@ try {
   await page.click('#run-contingency');
   await until(() => document.querySelector('#contingency-summary'));
   const summary = (await text('#contingency-summary')).replace(/\s+/g, ' ');
-  check('N-1 at 0.7: 4 critical, 8 warning, 29 safe',
-    summary === '4 Critical8 Warning29 Safe' || summary === '4 Critical 8 Warning 29 Safe', summary);
+  check('N-1 at 0.7: 2 critical, 5 warning, 34 safe',
+    summary === '2 Critical5 Warning34 Safe' || summary === '2 Critical 5 Warning 34 Safe', summary);
 
   // 4. break a line, see it recomputed
   const strokeOf = (id) => page.$eval(`[data-line-id="${id}"]`, (el) => el.getAttribute('stroke'));
-  const before = await strokeOf(30);
-  await page.$eval('[data-line-id="35"]', (el) => el.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+  const before = await strokeOf(39);
+  await page.$eval('[data-line-id="9"]', (el) => el.dispatchEvent(new MouseEvent('click', { bubbles: true })));
   await until(() => document.querySelector('#simulate-cascade').textContent.includes('(1 lines)'));
   await page.click('#simulate-cascade');
   await until(() => document.querySelector('#status').textContent.startsWith('Cascade:'));
   const status = await text('#status');
-  check('line 35 out: 3 more lines lost, 11.55 MW shed', status === 'Cascade: 3 more lines lost, 11.55 MW shed', status);
-  const after = await Promise.all([30, 32, 34].map(strokeOf));
-  check('the tripped lines 30, 32, 34 are redrawn out of service',
+  check('line 9 out: 1 more line lost, 21.00 MW shed', status === 'Cascade: 1 more lines lost, 21.00 MW shed', status);
+  const after = await Promise.all([39].map(strokeOf));
+  check('the tripped line 39 is redrawn out of service',
     before !== '#bdbdbd' && after.every((s) => s === '#bdbdbd'), `before ${before}, after ${after.join(' ')}`);
   check('the cascade timeline is drawn', (await count('#cascade-container rect.bar')) === 1);
   const loadAfterCascade = await text('#total-load');
-  check('the figures beside the picture are the network after the cascade: 120.89 MW',
-    loadAfterCascade === '120.89 MW', loadAfterCascade);
+  check('the figures beside the picture are the network after the cascade: 111.44 MW',
+    loadAfterCascade === '111.44 MW', loadAfterCascade);
   if (process.env.SCREENSHOT) {
     await page.setViewport({ width: 1280, height: 900 });
     await new Promise((r) => setTimeout(r, 3000)); // let the layout settle

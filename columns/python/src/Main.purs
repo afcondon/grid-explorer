@@ -1,35 +1,30 @@
 -- | Entry point for the Python lowering: the HTTP surface, and nothing else.
 -- |
--- | Every route is a thin arrangement of `Grid.*` calls, answered at the type
--- | `Grid.Api` gives it. What a request may ask for is `Grid.Request`'s to
--- | say. If analysis starts appearing here it has escaped the core.
+-- | Every route is a thin arrangement of `Grid.*` calls over the pandapower
+-- | solver, answered with the codec `Grid.Api` gives it. What a request may
+-- | ask for is `Grid.Request`'s to say. If analysis starts appearing here it
+-- | has escaped the core.
 module Main where
 
 import Prelude
 
+import Data.Argonaut.Core (stringify)
+import Data.Codec.Argonaut as CA
 import Data.Either (Either(..))
+import Data.Newtype (unwrap)
 import Effect (Effect)
 import Effect.Console (log)
-import Grid.Api (ContingencyResponse, MetricsResponse, NetworkResponse, SimulateResponse, contingencyPath, failure, loadFactorParam, metricsPath, networkPath, ok, simulatePath)
+import Grid.Api (contingencyPath, contingencyReportCodec, envelopeCodec, failure, failureCodec, loadFactorParam, metricsPath, networkMetricsCodec, networkPath, ok, simulatePath, cascadeReportCodec)
 import Grid.Cascade (defaultConfig, simulate)
-import Grid.Contingency (analyse, candidateBranches)
+import Grid.Contingency (analyse)
 import Grid.Metrics (metrics)
-import Grid.Request (failuresIn, loadFactorIn)
+import Grid.Pandapower (solver)
+import Grid.Request (loadFactorIn, simulateRequestIn)
+import Grid.Scenarios (demoCase, demoLoadFactor, network)
 import Grid.Severity (defaultLimits)
-import Grid.Solver (baseSpec, solve)
+import Grid.Types (LoadFactor, networkStateCodec)
 import Server.Env (envInt, envString)
-import Server.Flask (Request, Response, bodyIntArray, createApp, get, getWith, jsonify, jsonifyStatus, paramNumber, post, serve, stopOnSignal)
-
--- | pandapower's `case30`: the MATPOWER case, a modified IEEE 30-bus system.
--- | Unlike case14 it has real per-line thermal ratings, six distinct values
--- | rather than one placeholder. Without them no contingency can ever exceed
--- | a limit and the whole analysis reads green.
-demoCase :: String
-demoCase = "case30"
-
--- | The operating point a request gets when it names none.
-demoLoadFactor :: Number
-demoLoadFactor = 0.7
+import Server.Flask (Request, Response, body, createApp, get, post, queryParam, respond, serve, stopOnSignal)
 
 main :: Effect Unit
 main = do
@@ -40,55 +35,50 @@ main = do
   host <- envString "GE_API_HOST" "127.0.0.1"
   port <- envInt "GE_API_PORT" 3033
 
-  log "Grid Explorer — PureScript analysis, pandapower physics"
-  log ("  demo: " <> demoCase <> " at load factor " <> show demoLoadFactor)
+  log "Grid Explorer: PureScript analysis, pandapower physics"
+  log ("  demo: " <> unwrap demoCase <> " at load factor " <> show (unwrap demoLoadFactor))
+
+  -- The case's elements do not change; they cross once, at start-up.
+  caseData <- solver.describe demoCase
 
   app <- createApp "GridExplorer"
 
-  get app "/" do
-    pure $ jsonify
-      { message: "Grid Explorer API"
-      , status: "running"
-      , demoCase
-      , demoLoadFactor
-      , endpoints:
-          [ "GET  /api/network?loadFactor=      solved network state"
-          , "GET  /api/contingency?loadFactor=  N-1 analysis over every branch"
-          , "GET  /api/metrics?loadFactor=      topology + loading metrics"
-          , "POST /api/simulate                 cascading failure"
-          ]
-      }
+  get app "/" \_ ->
+    pure $ respond 200 $ stringify $ CA.encode CA.string
+      "Grid Explorer API: GET /api/network, /api/contingency, /api/metrics (?loadFactor=); POST /api/simulate"
 
-  getWith app networkPath \req -> atLoadFactor req \lf -> do
-    outcome <- solve (baseSpec demoCase lf)
-    pure $ jsonify (ok outcome :: NetworkResponse)
+  get app networkPath \req -> atLoadFactor req \lf -> do
+    state <- network solver caseData lf
+    pure (answer "NetworkResponse" networkStateCodec state)
 
-  getWith app contingencyPath \req -> atLoadFactor req \lf -> do
-    report <- analyse defaultLimits demoCase lf
-    pure $ jsonify (ok report :: ContingencyResponse)
+  get app contingencyPath \req -> atLoadFactor req \lf -> do
+    report <- analyse solver defaultLimits caseData lf
+    pure (answer "ContingencyResponse" contingencyReportCodec report)
 
-  getWith app metricsPath \req -> atLoadFactor req \lf -> do
-    outcome <- solve (baseSpec demoCase lf)
-    pure $ jsonify (ok (metrics outcome) :: MetricsResponse)
+  get app metricsPath \req -> atLoadFactor req \lf -> do
+    state <- network solver caseData lf
+    pure (answer "MetricsResponse" networkMetricsCodec (metrics state))
 
-  post app simulatePath \req -> atLoadFactor req \lf -> do
-    intact <- solve (baseSpec demoCase lf)
-    let branches = map _.id (candidateBranches intact.lines)
-    case failuresIn branches (bodyIntArray req "initialFailures") of
+  post app simulatePath \req ->
+    case simulateRequestIn caseData demoLoadFactor (body req) of
       Left why -> pure (refuse why)
-      Right failures -> do
-        report <- simulate defaultConfig demoCase lf failures
-        pure $ jsonify (ok report :: SimulateResponse)
+      Right request -> do
+        report <- simulate solver defaultConfig caseData request.loadFactor request.failures
+        pure (answer "SimulateResponse" cascadeReportCodec report)
 
   serve app host port
 
+-- | 200, with the value in the envelope, printed by its codec.
+answer :: forall a. String -> CA.JsonCodec a -> a -> Response
+answer name codec value = respond 200 (stringify (CA.encode (envelopeCodec name codec) (ok value)))
+
 -- | Run a handler at the request's load factor, or refuse the request.
-atLoadFactor :: Request -> (Number -> Effect Response) -> Effect Response
+atLoadFactor :: Request -> (LoadFactor -> Effect Response) -> Effect Response
 atLoadFactor req handler =
-  case loadFactorIn demoLoadFactor (paramNumber req loadFactorParam) of
+  case loadFactorIn demoLoadFactor (queryParam req loadFactorParam) of
     Left why -> pure (refuse why)
     Right lf -> handler lf
 
 -- | 400, with the reason.
 refuse :: String -> Response
-refuse why = jsonifyStatus 400 (failure why)
+refuse why = respond 400 (stringify (CA.encode failureCodec (failure why)))

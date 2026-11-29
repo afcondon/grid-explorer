@@ -1,16 +1,18 @@
-# The contract: the types the API answers with and the front end decodes.
+# The contract: the types the API answers with and the front end decodes, and
+# one codec value for each.
 #
-# One package, compiled into both columns. The Python column builds its
-# responses at these types; the web column decodes at the same ones. A field
-# renamed here fails the build of whichever side was not updated, which is the
-# failure that went unnoticed for four months when the two sides each kept
-# their own copy (see REPORT.md).
+# One package, compiled into both columns. The Python column encodes its
+# responses with these codecs; the web column decodes with the same ones. A
+# field renamed here changes both sides at once.
 #
 # FFI-free, and it must stay so: it compiles under the JavaScript backend and
-# under purepy.
+# under purepy (argonaut-core and foreign-object have purepy shims since
+# Pythia ADR-0005).
 package:
   name: grid-explorer-api
   dependencies:
     - arrays
+    - codec-argonaut
     - maybe
+    - newtype
     - prelude

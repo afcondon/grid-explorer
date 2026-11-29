@@ -8,16 +8,18 @@
             "aff",
             "affjax",
             "affjax-web",
-            "argonaut-codecs",
             "argonaut-core",
             "arrays",
+            "codec-argonaut",
             "effect",
             "either",
             "functions",
             "grid-explorer-api",
             "halogen",
             "halogen-subscriptions",
+            "integers",
             "maybe",
+            "newtype",
             "numbers",
             "prelude"
           ]
@@ -769,29 +771,6 @@
         "prelude"
       ]
     },
-    "argonaut-codecs": {
-      "type": "registry",
-      "version": "9.1.0",
-      "integrity": "sha256-K910SBrmYallESsm8pxJYThs7lig6hxX3M4PW33Cgew=",
-      "dependencies": [
-        "argonaut-core",
-        "arrays",
-        "bifunctors",
-        "either",
-        "foldable-traversable",
-        "foreign-object",
-        "identity",
-        "integers",
-        "lists",
-        "maybe",
-        "nonempty",
-        "ordered-collections",
-        "prelude",
-        "record",
-        "strings",
-        "tuples"
-      ]
-    },
     "argonaut-core": {
       "type": "registry",
       "version": "7.0.0",
@@ -861,6 +840,47 @@
         "prelude",
         "tuples",
         "unfoldable"
+      ]
+    },
+    "codec": {
+      "type": "registry",
+      "version": "6.1.1",
+      "integrity": "sha256-o/RTrpvBIy37tmaueQWekfADnuL3+zrPHFxwse8RC2A=",
+      "dependencies": [
+        "bifunctors",
+        "control",
+        "invariant",
+        "prelude",
+        "profunctor",
+        "tuples"
+      ]
+    },
+    "codec-argonaut": {
+      "type": "registry",
+      "version": "10.0.0",
+      "integrity": "sha256-P6ha7D2ZaTZ+GFsm4v4lg1BgIT3XVTpU1tEGMjDDIR8=",
+      "dependencies": [
+        "argonaut-core",
+        "arrays",
+        "bifunctors",
+        "codec",
+        "control",
+        "either",
+        "foldable-traversable",
+        "foreign-object",
+        "integers",
+        "lists",
+        "maybe",
+        "ordered-collections",
+        "prelude",
+        "profunctor",
+        "record",
+        "safe-coerce",
+        "strings",
+        "tuples",
+        "type-equality",
+        "unsafe-coerce",
+        "variant"
       ]
     },
     "console": {
@@ -1178,7 +1198,9 @@
       "path": "../../api",
       "dependencies": [
         "arrays",
+        "codec-argonaut",
         "maybe",
+        "newtype",
         "prelude"
       ]
     },
@@ -1662,6 +1684,22 @@
       "integrity": "sha256-ttSJTQUnK8AK2eGOsfRxLUJEDPL6pnmExjbiOqfwC6I=",
       "dependencies": [
         "prelude"
+      ]
+    },
+    "variant": {
+      "type": "registry",
+      "version": "8.0.0",
+      "integrity": "sha256-Ydrgl8liWEwYQOWW76PdZtg3vxKpoKgsnmFyTLgZkoU=",
+      "dependencies": [
+        "control",
+        "enums",
+        "foldable-traversable",
+        "lists",
+        "maybe",
+        "partial",
+        "prelude",
+        "type-equality",
+        "unsafe-coerce"
       ]
     },
     "web-clipboard": {
