@@ -15,7 +15,7 @@ import Data.Array as Array
 import Data.Either (Either(..))
 import Data.Identity (Identity(..))
 import Data.Map as Map
-import Data.Maybe (Maybe(..))
+import Data.Maybe (Maybe(..), maybe)
 import Data.String (joinWith)
 import Data.String as String
 import Data.Tuple (Tuple(..))
@@ -167,6 +167,14 @@ scenarios m =
       (scenario "step-budget" net [ overcurrentOn m 1 [], overcurrentOn m 2 [ setting "reclose-attempts" 1000.0 ] ] [ 1 ])
         { limits = defaultLimits { maxSteps = 6 } }
 
+  , -- A long run, to the full default budget of 10000 waves: what a stack
+    -- or a recursion limit would break first. Printed as counts only.
+    let
+      net = starNetwork [ { bus: 1, demandMw: 180.0, sheddableMw: 0.0, branches: [ 1, 2 ] } ]
+    in
+      (scenario "long-run" net [ overcurrentOn m 1 [], overcurrentOn m 2 [ setting "reclose-attempts" 1000000.0 ] ] [ 1 ])
+        { limits = defaultLimits { horizon = Milliseconds 1000000000 } }
+
   , -- Zero delays everywhere: trip, reclose, pick up and trip again all at
     -- one instant, for ever. The per-instant limit stops it at time zero.
     let
@@ -252,6 +260,13 @@ run machines s = case prepare s.network s.devices of
   Left problems -> map (line (s.name <> ".refused") <<< renderProblem) problems
   Right _ -> case timelineOf machines s.name of
     Nothing -> [ line s.name "NOT RUN" ]
+    Just t | s.name == "long-run" ->
+      [ line (s.name <> ".termination") (renderTermination t.termination)
+      , line (s.name <> ".ended-at") (renderTime t.final.time)
+      , line (s.name <> ".entries") (show (Array.length t.entries))
+      , line (s.name <> ".frames") (show (Array.length t.frames))
+      , line (s.name <> ".last-entry") (maybe "none" renderEntry (Array.last t.entries))
+      ]
     Just t ->
       [ line (s.name <> ".termination") (renderTermination t.termination)
       , line (s.name <> ".ended-at") (renderTime t.final.time)
