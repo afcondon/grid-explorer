@@ -13,9 +13,12 @@
 #   3. a branch named twice is taken out once;
 #   4. requests in flight together do not change each other's answers;
 #   5. the figures the README quotes are what the API answers, including the
-#      protection timelines: one that settles with nothing tripped, the
-#      headline (shedding arrests it), a reclose that holds, a reclose that
-#      fails to lockout, a cascade, and a run the solver stops;
+#      protection timelines: one that settles with nothing tripped, line 9
+#      out with shedding (it arrests the overload), the page's headline
+#      (line 9 out without shedding: a reclose that fails to lockout; the
+#      same figures check/page.mjs asserts), a reclose that holds, a
+#      cascade, and a run the solver stops; and the page's sentence on
+#      where the relays act (only line 9 at 0.7, 19 of 41 at 0.9);
 #   6. the API will not start with a machine that does not decode.
 
 import json
@@ -321,13 +324,13 @@ try:
           == [([25], 2.45)] and near(last(radial)["lostMw"], 2.45),
           str(radial["final"]["deenergisedBuses"]))
 
-    # The headline: the disturbance N-1 calls critical at the default
-    # operating point, in time.
-    check("HEADLINE, line 9 out at 0.7: line 39 picks up at 101.7 % and bus 7 falls to 0.912 pu at 0 s",
+    # Line 9 out at 0.7, with shedding (the API's default): the disturbance
+    # N-1 calls critical at the default operating point, in time.
+    check("line 9 out at 0.7, shedding on: line 39 picks up at 101.7 % and bus 7 falls to 0.912 pu at 0 s",
           moves(tl, "oc-39")[0] == (0, "closed", "picked-up") and near(loading_at(tl, 1, 39), 101.72, 0.01)
           and moves(tl, "uv-7")[0] == (0, "normal", "timing") and near(voltage_at(tl, 1, 7), 0.912, 0.0005),
           f"{loading_at(tl, 1, 39):.2f} % {voltage_at(tl, 1, 7):.4f} pu")
-    check("HEADLINE: bus 7's relay sheds its 21.00 MW at 1.0 s, line 39 drops out at 1.0 s, before its 2 s"
+    check("line 9 out at 0.7, shedding on: bus 7's relay sheds its 21.00 MW at 1.0 s, line 39 drops out at 1.0 s, before its 2 s"
           " delay; nothing trips, settled at 1.0 s, 111.44 MW served, nothing lost",
           sheds(tl) == [(1000, 7, 21.0)] and moves(tl, "oc-39")[1] == (1000, "picked-up", "closed")
           and relay_trips(tl) == [] and tl["termination"] == {"type": "settled"} and tl["final"]["time"] == 1000
@@ -335,13 +338,29 @@ try:
           and len(tl["frames"]) == 3,
           f"{sheds(tl)} {relay_trips(tl)} {tl['termination']}")
     unshed = run({"forcedOut": [9], "loadFactor": 0.7, "underVoltage": False})["timeline"]
-    check("HEADLINE without under-voltage relays: line 39 trips at 2.0 s (bus 7 and its 21.00 MW lost),"
+    # THE HEADLINE, which the page opens on and check/page.mjs asserts too.
+    check("HEADLINE, line 9 out at 0.7 with shedding off: line 39 trips at 2.0 s (bus 7 and its 21.00 MW lost),"
           " recloses at 7.0 s onto the same overload, trips at 9.0 s and locks out",
           relay_trips(unshed) == [(2000, 39), (9000, 39)] and recloses(unshed) == [(7000, 39)]
           and state(unshed, "oc-39") == "locked-out" and unshed["final"]["deenergisedBuses"] == [7]
           and near(last(unshed)["lostMw"], 21.0) and unshed["termination"] == {"type": "settled"}
           and unshed["final"]["time"] == 9000,
           f"{relay_trips(unshed)} {recloses(unshed)} {state(unshed, 'oc-39')}")
+
+    # The page's sentence on where the relays act. A run "sets the relays
+    # going" when a device other than the forced line's own relay moves.
+    def busy_outages(lf, under_voltage):
+        busy = []
+        for branch in range(41):
+            tl = run({"forcedOut": [branch], "loadFactor": lf, "underVoltage": under_voltage})["timeline"]
+            if any(e["type"] == "device-moved" and e["device"] != f"oc-{branch}" for e in tl["entries"]):
+                busy.append(branch)
+        return busy
+    quiet_on, quiet_off, busy_09 = busy_outages(0.7, True), busy_outages(0.7, False), busy_outages(0.9, True)
+    check("at 0.7 line 9 is the only single outage that sets a relay going, with shedding on or off;"
+          " at 0.9, 19 of 41 do",
+          quiet_on == [9] and quiet_off == [9] and len(busy_09) == 19,
+          f"0.7 on {quiet_on}, off {quiet_off}; 0.9: {len(busy_09)}")
 
     holds = run({"forcedOut": [], "loadFactor": 1.0})["timeline"]
     check("intact at 1.0: line 9 (111.8 %) trips at 2.0 s, bus 7 sheds 30.00 MW at 3.0 s, line 9 recloses"
