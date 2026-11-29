@@ -299,3 +299,157 @@ real program.
 - Generator outages are not part of N-1. The slack's limit is not enforced.
 - Nothing is pushed. The live service on 3033/3034 runs the code from
   before this phase until Bosun restarts it; this phase did not restart it.
+
+# Phase 2 of the rework: protection devices against pandapower
+
+29 November 2026, on the Mac Mini, branch `rework`, by Claude (Opus 5.5),
+working alone overnight. Built with purepy from Pythia `main` (`fc2b43c`,
+`wt-pythia-main`), registry package set 85.2.0, Glassbox `31150a4`.
+
+## What was done
+
+1. **The device simulation runs against pandapower and is served.**
+   `core/src/Grid/Protection.purs` lays the devices out (an
+   `overcurrent-relay` on each of the 41 branches, an
+   `under-voltage-shedding` relay on each of the 20 buses with load, or none
+   of the latter on request), builds the network they see from the case and
+   the operating point, and builds the simulation's solver from the
+   analysis's own. `POST /api/protection` checks the request in PureScript
+   (`Grid.Request.protectionRequestIn`, 400 with `{success: false, error}`)
+   and answers with the timeline. The API reads `devices/machines/*.json` at
+   start-up; a machine that does not decode, or a layout that cannot run,
+   stops it with exit code 1 (checked).
+2. **One codec value, one id type.** The timeline's codecs are the devices
+   package's (`Grid.Devices.Codec`), re-exported by `Grid.Api`; the request
+   and report codecs are new in `Grid.Api`. `Grid.Types` now re-exports the
+   devices package's `BranchId` and `BusId` and their codecs instead of
+   declaring a second pair: one branch has one type from the solver to the
+   page. (PureScript cannot re-export a single imported type by name, so
+   this is `module Grid.Devices.Types` in the export list, with the import
+   narrowed to the two ids.)
+3. **The threshold cascade is retired.** `/api/simulate`, `Grid.Cascade`,
+   its codecs, the native cascade, the page's cascade panel, button, line
+   selection and its D3 timeline (`CascadeTimeline.js`, 212 lines) are
+   deleted. I could not say in one sentence what keeping it was for. The
+   page check's cascade step went with it; it now checks loading, N-1 and
+   the load factor, and that a new load factor clears N-1.
+4. **A narrow solve.** `Grid.Solver` gained `flows`: the same power flow,
+   answering bus voltages and branch loadings only (`OutageRow` renamed
+   `Flows`, the shape the N-1 sweep already used). The simulation asks for
+   that.
+5. **A plain-Python reference** (`native/protection_native.py`): the
+   simulation again, from `devices/README.md`, "Semantics", with a Glassbox
+   interpreter of about 150 lines that reads the same artifacts. Before any
+   timeline is compared, the interpreter replays the committed conformance
+   vectors (133 vectors, 4 alarms; a corrupted vector fails it). Then
+   `compare.py` diffs every field: two timed scenarios by default; with
+   `--sweep`, each of the 41 branches out at 0.6, 0.7, 0.8, 0.9, 1.0 and 1.2
+   and eleven variations of layout and settings. All agree. The
+   independence checks now include `flows` and protection runs in the
+   threads.
+6. **The JS replay covers protection** (`make check-js`): 41 disturbances at
+   0.7, 0.9 and 1.0 and five variations, on recorded solver answers, byte
+   for byte (473 calls, 5.5 million characters of answers). Altering one
+   recorded loading makes it fail at the first differing entry.
+7. **Checks own the claims.** `check/api.py` asserts the headline and five
+   other timelines; the refusals, moved to the new endpoint, with eleven
+   new ones (mostly settings, and the retired route's 404); that a
+   protection run is unchanged by requests in flight; and the refused boot.
+8. **`make check` runs `devices/check-vectors.sh` and
+   `devices/check-differential.sh`** first (`make check-devices`).
+9. **`devices/` changes**, both checks passing: its package set moved from
+   80.8.0 to the exhibit's 85.2.0; the ids derive `Newtype` and `Show`; an
+   `attachmentCodec`; and `prepare` lints each distinct machine once per
+   kind of attachment rather than once per device (below).
+
+## The headline, and the interesting operating points
+
+At the default operating point (0.7), with default settings, exactly one
+single-branch disturbance moves a relay: **line 9**, the outage N-1 calls
+critical. Line 39 picks up at 101.7 %; bus 7 falls to 0.912 pu and its
+shedding relay sheds 21.00 MW at 1.0 s; line 39 drops out a second before it
+would trip. Nothing trips. Without the shedding relays line 39 trips at
+2.0 s, recloses at 7.0 s onto the same overload, and locks out at 9.0 s, with
+bus 7 lost. `check/api.py` asserts both.
+
+Elsewhere: nothing at 0.6; at 0.9, 19 of 41 disturbances push line 9 over
+and it trips, bus 7 sheds and the reclose holds; at 1.0 every disturbance
+and the intact network move relays, and line 27 out gives the longest run
+(eight trips over 13 s, six recloses, two lockouts, 47.50 MW shed, 3.20 MW
+lost, settled at 33 s); at 1.2 line 40 out ends with the solver failing to
+converge. Every one of the 246 single-branch runs at those six load factors
+settles, except that one. The README's table has the rest.
+
+That default settings at the default operating point give one interesting
+disturbance is the honest finding: case30 at 0.7 is lightly loaded. The
+exhibit's story is still there at 0.7, and it is a good one, because it is
+the N-1 critical outage played out in time.
+
+## Solve counts and the seam
+
+Over 205 single-branch runs (0.7 to 1.2) a run makes 2 to 13 solves, median
+3. Only 10 of 881 solves repeat a topology already solved in the same run,
+so a per-run cache was not added. Per solve, the full answer is 8,067
+characters and costs 1.15 ms to copy out and decode; the narrow one is 1,406
+characters and 0.27 ms; `runpp` is about 9 ms. The time is pandapower's.
+
+On the headline, `compare.py` measured architecture tax 1.82x, structural
+distortion 1.01x, displaced compute 50 %, seam cost 2.2 % (median of three).
+The displaced compute was 63 % before `prepare` stopped re-linting: it was
+linting the same two artifacts 61 times per request, 37 ms of 79 ms. It
+lints each once per kind of attachment now, 10 ms, and the request takes
+56 ms. One machine, one evening; the direction, not the digits.
+
+## Decisions
+
+- **Retire the cascade, not keep it beside the protection simulation.** Two
+  cascades on one page with no sentence to tell them apart would be the toy
+  the reviews named, with a better one beside it.
+- **`underVoltage` defaults to true.** It is what the model has; without it
+  the headline is the reclose-to-lockout run. The page can offer the
+  toggle; both are asserted.
+- **Settings name a machine or a device.** A device's own setting beats its
+  machine's. Values must match the kind of the config's default, and
+  numbers must be finite and not negative (every config these machines have
+  is a threshold, a delay or a count). A device setting for a shedding relay
+  the request switched off is refused rather than ignored.
+- **A step budget of 200 in the API** (`Grid.Protection.apiLimits`), against
+  the simulation's default 10,000, so a request with many recloses cannot
+  run for minutes. A run that hits it says `step-budget-exhausted`.
+- **A layout that will not run is a 500, not a 400.** The request was
+  checked; a mis-laid device is the exhibit's fault.
+- **The machines' `canonical` text in the vectors is not compared** by the
+  Python interpreter. That would need Glassbox's canonical printer, and it
+  says nothing about behaviour.
+
+## Pythia
+
+Nothing found wrong, nothing changed. Glassbox's runtime, the simulation and
+the new codecs compiled and agreed with Node on the first build, again.
+
+## Not done
+
+- **The page.** It shows no protection run yet; the other agent's phase 3
+  page draws it. What it needs is below.
+- **Grid.Graph and networkx** (F C): open, noted in the triage.
+- **Nothing is pushed**, and the live service on 3033/3034 was not touched.
+
+## For the page
+
+- `POST /api/protection` (`Grid.Api.protectionPath`), body
+  `{ "forcedOut": [Int], "loadFactor"?: Number, "underVoltage"?: Boolean,
+  "settings"?: [ { ("machine": String | "device": String), "config": String,
+  "value": Number | Boolean } ] }`, encoded with
+  `Grid.Api.protectionRequestCodec` (type `ProtectionRequest`; settings are
+  `Setting` with `SettingScope = EveryDeviceOf String | OneDevice DeviceId`).
+- The answer is the usual envelope around `Grid.Api.ProtectionReport`;
+  decode with `envelopeCodec "…" protectionReportCodec` as the page's
+  `Loader.answer` does. Inside: `machines :: Array Spec` (Glassbox's
+  `specCodec`), `devices :: Array DeviceLayout` (`deviceLayoutCodec`;
+  `attachment` via `attachmentCodec`), `timeline :: Timeline`
+  (`Grid.Api.timelineCodec`, re-exported from `Grid.Devices.Codec`, which
+  also has `entryCodec`, `frameCodec`, `terminationCodec`).
+- Types: `Grid.Devices.Types` (`Entry`, `Frame`, `Termination`,
+  `Attachment`, `DeviceId`, `Milliseconds`); `BranchId` and `BusId` are the
+  same types `Grid.Types` exports.
+- `devices/INTEGRATION.md` section 5 is still the guide to drawing it.

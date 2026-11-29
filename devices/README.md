@@ -37,7 +37,8 @@ not what the binary was built from. That trap is real: on 29 November 2026 the
 before it, and the Python failed to import `Foreign_Object_ST_foreign`.
 
 On 29 November 2026, with Glassbox at `31150a4` and purepy built from
-`fc2b43c` (`wt-pythia-main`):
+`fc2b43c` (`wt-pythia-main`), on registry package set 85.2.0 (the exhibit's;
+it was 80.8.0 until phase 2, with the same result):
 
 ```
 identical  overcurrent-relay.json  (committed = Node = Python)
@@ -345,12 +346,10 @@ checkout's HEAD is not proof of what its binary was built from.
 
 ## Not done
 
-- **The real solver adapter and the endpoint.** Out of scope here by design:
-  another agent is rewriting the API. `INTEGRATION.md` says exactly how.
-- **A native Python reference implementation** of the simulation, for the
-  exhibit's field-by-field comparison. `INTEGRATION.md` lists what it must
-  replicate. Not written.
-- **The page.** `INTEGRATION.md` says what it needs.
+- **The page.** `INTEGRATION.md` says what it needs. (The real solver
+  adapter, the endpoint and a native reference were done in phase 2 of the
+  rework: `core/src/Grid/Protection.purs`, `POST /api/protection`,
+  `native/protection_native.py`. See the repository's `REPORT.md`.)
 - **An inverse-time relay.** See gaps 1 and 2.
 - **Generated vocabulary.** Glassbox's CLI can emit each machine's alphabet as
   a PureScript module (`vocabulary`). The rows in `Host.purs` are written by

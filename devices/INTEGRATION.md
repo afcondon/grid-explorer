@@ -1,5 +1,14 @@
 # Integrating the protection simulation
 
+**Done in phase 2 of the rework (29 November 2026)**, as described here,
+with these differences: the identifiers are this package's, re-exported by
+the exhibit's `Grid.Types`; the solver adapter asks for `flows` (voltages and
+loadings only) rather than `solve`; the request is
+`{forcedOut, loadFactor?, underVoltage?, settings?}` and the answer's
+`machines` is an array of artifacts, not an object. `core/src/Grid/
+Protection.purs` and the repository's `README.md` and `REPORT.md` say the
+rest. Section 5, for the page, still stands.
+
 For whoever wires `devices/` into the API and the page. Read `README.md`,
 "Semantics", first: it is the specification. Nothing in `devices/` depends on
 the rest of the exhibit, and nothing outside it was edited, so this is a list
