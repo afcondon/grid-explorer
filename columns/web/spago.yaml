@@ -1,0 +1,33 @@
+# The web lowering: the page.
+#
+# It takes the wire types from ../../api, the same package the Python column
+# answers at. Build with `make web` from the repository root.
+package:
+  name: grid-explorer-web
+  bundle:
+    module: GE.Main
+    outfile: public/bundle.js
+    platform: browser
+  dependencies:
+    - aff
+    - affjax
+    - affjax-web
+    - argonaut-codecs
+    - argonaut-core
+    - arrays
+    - effect
+    - either
+    - functions
+    - grid-explorer-api
+    - halogen
+    - halogen-subscriptions
+    - maybe
+    - numbers
+    - prelude
+
+workspace:
+  packageSet:
+    registry: 85.2.0
+  extraPackages:
+    grid-explorer-api:
+      path: ../../api

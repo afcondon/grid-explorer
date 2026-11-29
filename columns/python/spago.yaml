@@ -1,0 +1,24 @@
+# The Python lowering: the API server.
+#
+# `backend: cmd: "true"` is the whole trick for a non-JS column: purs emits
+# CoreFn, the no-op backend skips JavaScript codegen, and purepy runs over
+# output/ afterwards. Build with `make api` from the repository root.
+package:
+  name: grid-explorer-python
+  dependencies:
+    - console
+    - effect
+    - grid-explorer-api
+    - grid-explorer-core
+    - prelude
+
+workspace:
+  packageSet:
+    registry: 85.2.0
+  extraPackages:
+    grid-explorer-api:
+      path: ../../api
+    grid-explorer-core:
+      path: ../../core
+  backend:
+    cmd: "true"

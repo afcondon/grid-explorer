@@ -1,0 +1,19 @@
+# The analysis: N-1, cascade, graph search, metrics, and the one seam.
+#
+# FFI-free except Grid.Solver, Server.Flask and Server.Env, which are the seam:
+# a foreign DECLARATION each, implemented in the Python column.
+package:
+  name: grid-explorer-core
+  dependencies:
+    - arrays
+    - effect
+    - foldable-traversable
+    - functions
+    - grid-explorer-api
+    - integers
+    - maybe
+    - numbers
+    - ordered-collections
+    - prelude
+    - strings
+    - tuples

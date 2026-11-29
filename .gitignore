@@ -1,0 +1,11 @@
+# Everything built is rebuilt from source by `make`; nothing built is committed.
+.venv/
+.spago/
+output/
+output-py/
+node_modules/
+columns/web/public/bundle.js
+__pycache__/
+*.pyc
+.DS_Store
+.direnv/
