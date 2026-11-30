@@ -1,0 +1,39 @@
+# The JavaScript lowering of the analysis: the same core and contract,
+# compiled by the stock purs backend and run on Node against a transcript of
+# the solver recorded on Python (`check/record.py`). There is no pandapower
+# here; the transcript answers for it.
+#
+# Build and run with `make check-js` from the repository root.
+package:
+  name: grid-explorer-node
+  dependencies:
+    - argonaut-core
+    - arrays
+    - codec-argonaut
+    - console
+    - effect
+    - either
+    - grid-explorer-api
+    - grid-explorer-core
+    - maybe
+    - node-buffer
+    - node-fs
+    - node-process
+    - prelude
+    - strings
+
+workspace:
+  packageSet:
+    registry: 85.2.0
+  extraPackages:
+    grid-explorer-api:
+      path: ../../api
+    grid-explorer-devices:
+      path: ../../devices
+    # As devices/spago.yaml pins it.
+    glassbox:
+      git: https://github.com/afcondon/purescript-glassbox.git
+      ref: 31150a4595ed9953bce4054b291af1bac1d54844
+      subdir: core
+    grid-explorer-core:
+      path: ../../core

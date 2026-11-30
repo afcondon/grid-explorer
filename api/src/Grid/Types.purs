@@ -1,177 +1,286 @@
--- | The vocabulary of the grid analysis.
+-- | The vocabulary of the grid analysis, and its JSON form.
 -- |
--- | FFI-free by construction: this module compiles under every backend (the
--- | page compiles it to JavaScript; the API to Python), which
--- | is what keeps a JS parity column available for nothing (see the node
--- | column). Nothing here knows that pandapower exists — the only thing that
--- | does is `Grid.Solver`, the seam.
+-- | FFI-free: this module compiles under the JavaScript backend (the page, and
+-- | the JS test of the analysis) and under purepy (the API). Nothing here
+-- | knows that pandapower exists.
+-- |
+-- | Every type that crosses the wire has ONE codec value here. The API
+-- | encodes with it and the page decodes with it, so the JSON shape is
+-- | written once. Closed sets are ADTs with an explicit wire label; the
+-- | label is a decision, not a consequence of how a backend happens to
+-- | represent a constructor.
 module Grid.Types
   ( CaseName(..)
-  , caseName
-  , LineId(..)
-  , BusId(..)
+  , caseNameCodec
+  , module Grid.Devices.Types
+  , module Grid.Devices.Codec
+  , GeneratorId(..)
+  , generatorIdCodec
   , LoadFactor(..)
-  , loadFactor
+  , loadFactorCodec
+  , BusType(..)
+  , busTypeCodec
+  , BranchKind(..)
+  , branchKindCodec
   , Severity(..)
-  , severityLabel
+  , severityCodec
+  , severityRank
   , BusState
-  , LineState
+  , busStateCodec
+  , BranchState
+  , branchStateCodec
   , GeneratorState
-  , SolveSpec
-  , SolveOutcome
-  , inServiceLines
-  , branchEndpoints
+  , generatorStateCodec
+  , NetworkState
+  , networkStateCodec
+  , carryingFlow
+  , inServiceEdges
   ) where
 
 import Prelude
 
-import Data.Array (filter, mapMaybe)
+import Data.Array (filter)
+import Data.Codec.Argonaut as CA
+import Data.Codec.Argonaut.Record as CAR
 import Data.Maybe (Maybe(..))
+import Data.Newtype (class Newtype)
+import Grid.Devices.Codec (branchIdCodec, busIdCodec)
+import Grid.Devices.Types (BranchId(..), BusId(..))
 
--- | Name of a pandapower reference network. A newtype rather than a bare
--- | String so it cannot be confused with any other label crossing the seam.
+-- | Name of a pandapower reference network.
 newtype CaseName = CaseName String
 
+derive instance newtypeCaseName :: Newtype CaseName _
 derive newtype instance eqCaseName :: Eq CaseName
+derive newtype instance ordCaseName :: Ord CaseName
+derive newtype instance showCaseName :: Show CaseName
 
-caseName :: CaseName -> String
-caseName (CaseName s) = s
+caseNameCodec :: CA.JsonCodec CaseName
+caseNameCodec = CA.coercible "CaseName" CA.string
 
-newtype LineId = LineId Int
+-- A bus (`BusId`, pandapower's bus index) and a branch (`BranchId`: a line
+-- keeps its pandapower index, a transformer is numbered from 1000, see
+-- `Grid.Solver.branchIdOf`) are defined by the protection package, the
+-- lowest layer, with their codecs, and re-exported here. One branch has one
+-- type and one codec, in the analysis, the protection simulation and the page.
 
-derive newtype instance eqLineId :: Eq LineId
-derive newtype instance ordLineId :: Ord LineId
+-- | A source of power: a generator keeps its pandapower index; the external
+-- | grid (the slack) is numbered from 1000.
+newtype GeneratorId = GeneratorId Int
 
-newtype BusId = BusId Int
+derive instance newtypeGeneratorId :: Newtype GeneratorId _
+derive newtype instance eqGeneratorId :: Eq GeneratorId
+derive newtype instance ordGeneratorId :: Ord GeneratorId
+derive newtype instance showGeneratorId :: Show GeneratorId
 
-derive newtype instance eqBusId :: Eq BusId
-derive newtype instance ordBusId :: Ord BusId
+generatorIdCodec :: CA.JsonCodec GeneratorId
+generatorIdCodec = CA.coercible "GeneratorId" CA.int
 
--- | Multiplier applied to every load before the solve. The knob that makes
--- | the exhibit an experiment rather than a fixture: at 0.7 N-1 on case30
--- | finds four critical outages, by 1.0 the intact network has a line over
--- | its thermal rating. It scales load only: see the README for what that
--- | does to the dispatch.
+-- | The operating point's one knob: every load is multiplied by it, and so is
+-- | every generator's set-point except the slack's, within the generator's
+-- | limits (`Grid.Dispatch`).
 newtype LoadFactor = LoadFactor Number
 
-loadFactor :: LoadFactor -> Number
-loadFactor (LoadFactor n) = n
+derive instance newtypeLoadFactor :: Newtype LoadFactor _
+derive newtype instance eqLoadFactor :: Eq LoadFactor
+derive newtype instance ordLoadFactor :: Ord LoadFactor
+derive newtype instance showLoadFactor :: Show LoadFactor
 
--- | How bad a network state is.
--- |
--- | An ADT, not a String: the alternatives are closed, and the classification
--- | is ours to make (`Grid.Severity`) rather than something the solver hands
--- | us. It was `severity :: String`, decided in Python.
+loadFactorCodec :: CA.JsonCodec LoadFactor
+loadFactorCodec = CA.coercible "LoadFactor" CA.number
+
+-- | What a bus is in the power flow: the slack (the external grid, which
+-- | takes up whatever the rest does not balance), a bus with a generator
+-- | holding its voltage, or a load bus.
+data BusType = Slack | GeneratorBus | LoadBus
+
+derive instance eqBusType :: Eq BusType
+
+busTypeCodec :: CA.JsonCodec BusType
+busTypeCodec = CA.prismaticCodec "BusType" fromLabel toLabel CA.string
+  where
+  toLabel = case _ of
+    Slack -> "slack"
+    GeneratorBus -> "pv"
+    LoadBus -> "pq"
+  fromLabel = case _ of
+    "slack" -> Just Slack
+    "pv" -> Just GeneratorBus
+    "pq" -> Just LoadBus
+    _ -> Nothing
+
+data BranchKind = Line | Transformer
+
+derive instance eqBranchKind :: Eq BranchKind
+derive instance ordBranchKind :: Ord BranchKind
+
+branchKindCodec :: CA.JsonCodec BranchKind
+branchKindCodec = CA.prismaticCodec "BranchKind" fromLabel toLabel CA.string
+  where
+  toLabel = case _ of
+    Line -> "line"
+    Transformer -> "transformer"
+  fromLabel = case _ of
+    "line" -> Just Line
+    "transformer" -> Just Transformer
+    _ -> Nothing
+
+-- | How bad an outage is (`Grid.Severity`). The classification is ours to
+-- | make, not the solver's.
 data Severity = Safe | Warning | Critical
 
 derive instance eqSeverity :: Eq Severity
 
+-- | Worst first: the order an operator reads a list of outages in.
+severityRank :: Severity -> Int
+severityRank = case _ of
+  Critical -> 0
+  Warning -> 1
+  Safe -> 2
+
 instance ordSeverity :: Ord Severity where
-  compare a b = compare (rank a) (rank b)
-    where
-    rank = case _ of
-      Critical -> 0
-      Warning -> 1
-      Safe -> 2
+  compare a b = compare (severityRank a) (severityRank b)
 
-instance showSeverity :: Show Severity where
-  show = severityLabel
+severityCodec :: CA.JsonCodec Severity
+severityCodec = CA.prismaticCodec "Severity" fromLabel toLabel CA.string
+  where
+  toLabel = case _ of
+    Safe -> "safe"
+    Warning -> "warning"
+    Critical -> "critical"
+  fromLabel = case _ of
+    "safe" -> Just Safe
+    "warning" -> Just Warning
+    "critical" -> Just Critical
+    _ -> Nothing
 
--- | Wire form. Kept explicit so the JSON shape is a decision, not a
--- | consequence of how the backend happens to encode constructors.
-severityLabel :: Severity -> String
-severityLabel = case _ of
-  Safe -> "safe"
-  Warning -> "warning"
-  Critical -> "critical"
-
--- | A bus after a solve. `voltagePu` is the per-unit magnitude — the quantity
--- | the voltage half of the severity rule reads.
+-- | A bus after a solve.
 -- |
--- | `energised` says whether that voltage is a *result*. A bus cut off from
--- | every source has no defined voltage, and the solver says so by returning
--- | NaN. See the note on `LineState.energised`: the flag exists so that no
--- | NaN ever reaches this side of the seam.
+-- | `energised` says whether `voltagePu` and `angleRad` are results. A bus
+-- | cut off from every source has no voltage; the solver reports none
+-- | (`Grid.Solver`), and the join (`Grid.Network`) puts 1.0 pu and 0 rad in
+-- | its place with `energised` false, so the wire never carries a NaN and a
+-- | reader is told the number is not a result. `loadMw` is the load set at
+-- | the bus by the operating point, whether or not it is served.
 type BusState =
-  { id :: Int
+  { id :: BusId
   , name :: String
-  , busType :: String
+  , busType :: BusType
   , voltagePu :: Number
   , angleRad :: Number
   , loadMw :: Number
   , loadMvar :: Number
   , hasGenerator :: Boolean
   , energised :: Boolean
-  , x :: Number
-  , y :: Number
   }
 
--- | A branch after a solve. Transformers arrive here too, with ids offset by
--- | 1000, because the frontend draws them the same way.
+busStateCodec :: CA.JsonCodec BusState
+busStateCodec = CAR.object "BusState"
+  { id: busIdCodec
+  , name: CA.string
+  , busType: busTypeCodec
+  , voltagePu: CA.number
+  , angleRad: CA.number
+  , loadMw: CA.number
+  , loadMvar: CA.number
+  , hasGenerator: CA.boolean
+  , energised: CA.boolean
+  }
+
+-- | A branch after a solve.
 -- |
 -- | **`inService` and `energised` are different things, and conflating them
 -- | was a real bug.** `inService` is an input: we chose to open this branch.
 -- | `energised` is an output: the branch is closed, but it ended up inside an
--- | island with no source, so it carries no defined flow.
+-- | island with no source, so it carries no defined flow, and its numbers
+-- | here are zeros put in by the join.
 -- |
--- | The distinction has to exist because `Ord Number` in PureScript is not a
--- | total order and does not pretend to be. `compare` on Number is
--- | `unsafeCompare`, which tests `<`, then `==`, and otherwise answers `GT` —
--- | so `nan > 100.0` is `true` wherever the comparison goes through the `Ord`
--- | dictionary. The JavaScript backend inlines a comparison at a concrete
--- | `Number` and answers `false`; purepy did not until Pythia#9 (29 November
--- | 2026), which is how this exhibit met the bug and JavaScript would not have. A de-energised branch reporting NaN loading
--- | therefore read as "over its thermal rating" and was tripped by the
--- | cascade, which is how this exhibit came to claim seven lines lost from an
--- | outage that actually loses three.
--- |
--- | The fix is at the seam, not here: it substitutes a defined value and sets
--- | `energised` false, so the core never sees a NaN to compare. This module
--- | assumes NaN-free `Number`s and that assumption is now the seam's contract.
-type LineState =
-  { id :: Int
-  , fromBus :: Int
-  , toBus :: Int
+-- | The distinction matters because `Ord Number` is not a total order:
+-- | through the `Ord` dictionary `nan > 100.0` is `true` on every backend.
+-- | When NaN crossed the seam the cascade read every dead branch as
+-- | overloaded. See the README.
+type BranchState =
+  { id :: BranchId
+  , kind :: BranchKind
+  , fromBus :: BusId
+  , toBus :: BusId
   , loadingPercent :: Number
-  , maxLoadingMva :: Number
+  , ratingMva :: Number
   , inService :: Boolean
   , energised :: Boolean
   , pFromMw :: Number
   , qFromMvar :: Number
-  , isTransformer :: Boolean
   }
 
+branchStateCodec :: CA.JsonCodec BranchState
+branchStateCodec = CAR.object "BranchState"
+  { id: branchIdCodec
+  , kind: branchKindCodec
+  , fromBus: busIdCodec
+  , toBus: busIdCodec
+  , loadingPercent: CA.number
+  , ratingMva: CA.number
+  , inService: CA.boolean
+  , energised: CA.boolean
+  , pFromMw: CA.number
+  , qFromMvar: CA.number
+  }
+
+-- | A generator, or the slack, after a solve. `setPointMw` is what the
+-- | operating point asked of it; the slack has none. `pMw` is what it gave.
 type GeneratorState =
-  { id :: Int
-  , bus :: Int
+  { id :: GeneratorId
+  , bus :: BusId
+  , isSlack :: Boolean
+  , setPointMw :: Maybe Number
   , pMw :: Number
   , qMvar :: Number
+  , minPMw :: Maybe Number
+  , maxPMw :: Maybe Number
   , inService :: Boolean
-  , pMaxMw :: Number
   }
 
--- | Everything the seam needs to run one solve. Self-contained on purpose:
--- | each call is independent, so there is no mutable network handle shuttling
--- | across the boundary and no ordering coupling between calls.
-type SolveSpec =
-  { caseName :: String
-  , loadFactor :: Number
-  , linesOut :: Array Int
-  , loadsOut :: Array Int
+generatorStateCodec :: CA.JsonCodec GeneratorState
+generatorStateCodec = CAR.object "GeneratorState"
+  { id: generatorIdCodec
+  , bus: busIdCodec
+  , isSlack: CA.boolean
+  , setPointMw: CAR.optional CA.number
+  , pMw: CA.number
+  , qMvar: CA.number
+  , minPMw: CAR.optional CA.number
+  , maxPMw: CAR.optional CA.number
+  , inService: CA.boolean
   }
 
--- | Everything one solve yields. `converged` false still carries topology, so
--- | a diverged case is analysable rather than empty.
-type SolveOutcome =
+-- | The network after one solve: the case's elements joined with the
+-- | solver's results. `converged` false still carries the topology, so a
+-- | diverged case is drawable rather than empty.
+type NetworkState =
   { converged :: Boolean
-  , name :: String
+  , name :: CaseName
+  , loadFactor :: LoadFactor
   , baseMva :: Number
   , buses :: Array BusState
-  , lines :: Array LineState
+  , branches :: Array BranchState
   , generators :: Array GeneratorState
   , totalLoadMw :: Number
   , totalGenMw :: Number
   , totalLossMw :: Number
+  }
+
+networkStateCodec :: CA.JsonCodec NetworkState
+networkStateCodec = CAR.object "NetworkState"
+  { converged: CA.boolean
+  , name: caseNameCodec
+  , loadFactor: loadFactorCodec
+  , baseMva: CA.number
+  , buses: CA.array busStateCodec
+  , branches: CA.array branchStateCodec
+  , generators: CA.array generatorStateCodec
+  , totalLoadMw: CA.number
+  , totalGenMw: CA.number
+  , totalLossMw: CA.number
   }
 
 -- | Branches carrying a defined flow: closed, and inside an energised island.
@@ -179,14 +288,12 @@ type SolveOutcome =
 -- | Every loading figure the analysis reads comes through here. A closed
 -- | branch in a dead island has no loading, and must not be averaged, ranked
 -- | or compared with one that has.
-inServiceLines :: Array LineState -> Array LineState
-inServiceLines = filter \l -> l.inService && l.energised
+carryingFlow :: Array BranchState -> Array BranchState
+carryingFlow = filter \branch -> branch.inService && branch.energised
 
--- | Branch endpoints for the in-service subgraph — the input to every
--- | connectivity question (`Grid.Graph`).
-branchEndpoints :: Array LineState -> Array { from :: Int, to :: Int }
-branchEndpoints = mapMaybe toEdge
-  where
-  toEdge l =
-    if l.inService then Just { from: l.fromBus, to: l.toBus }
-    else Nothing
+-- | The closed branches as edges: the input to every connectivity question
+-- | (`Grid.Graph`). Closed, not energised: a closed branch in a dead island
+-- | still connects its two buses.
+inServiceEdges :: Array BranchState -> Array { from :: BusId, to :: BusId }
+inServiceEdges = map (\branch -> { from: branch.fromBus, to: branch.toBus })
+  <<< filter _.inService

@@ -1,0 +1,72 @@
+{
+  "glassbox": 3,
+  "id": "under-voltage-shedding",
+  "title": "Under-voltage load-shedding relay",
+
+  "notes": [
+    "A bus's protection: when the bus voltage stays low for the shed delay, disconnect the bus's sheddable load. The host decides how much load that is; the machine only asks for it.",
+    "Voltage is in percent of nominal (92, not 0.92), so that the conformance table, which tries quantities at the whole numbers around each constant, is exhaustive for this machine.",
+    "It picks up below pickup-percent and drops out at dropout-percent or above; the gap is hysteresis.",
+    "A de-energised bus has no voltage. Real schemes usually block on loss of voltage, so that a blown fuse or a dead bus does not shed load. shed-on-dead-bus says which this relay does; by default it blocks, and a dead bus resets a running delay.",
+    "Shed is final: restoring load is an operator's decision in this model, not the relay's. A relay that restored automatically could shed and restore for ever against a steady-state solver, and the simulation would only stop at its budget."
+  ],
+
+  "initial": "normal",
+  "clock": "milliseconds",
+
+  "states": [
+    { "id": "normal", "label": "Voltage normal" },
+    { "id": "timing", "label": "Under-voltage, shed delay running" },
+    { "id": "shed",   "label": "Load shed", "final": true, "entry": ["shed-load"] }
+  ],
+
+  "events": [
+    { "id": "voltage-changed",    "label": "The power flow was solved again", "source": "runtime" },
+    { "id": "shed-delay-elapsed", "label": "The shed delay ran out",          "source": "runtime" }
+  ],
+
+  "config": [
+    { "id": "pickup-percent",   "label": "Voltage below which the relay picks up, % of nominal",  "default": 92 },
+    { "id": "dropout-percent",  "label": "Voltage at or above which it drops out, % of nominal",  "default": 95 },
+    { "id": "shed-delay-ms",    "label": "Time the voltage must stay low before shedding",        "default": 1000 },
+    { "id": "shed-on-dead-bus", "label": "Treat a de-energised bus as under-voltage",             "default": false }
+  ],
+
+  "facts": [
+    { "id": "voltage-percent", "label": "The bus voltage, % of nominal; 0 when de-energised", "kind": "quantity" },
+    { "id": "energised",       "label": "The bus is connected to a source",                   "kind": "truth" }
+  ],
+
+  "refusals": [],
+
+  "commands": [
+    { "id": "shed-load", "label": "Disconnect the bus's sheddable load" }
+  ],
+
+  "rules": [
+    { "from": "normal", "on": "voltage-changed", "cases": [
+      { "when": { "any": [
+          { "all": [ { "fact": "energised" },
+                     { "op": "lt", "left": { "fact": "voltage-percent" }, "right": { "config": "pickup-percent" } } ] },
+          { "all": [ { "not": { "fact": "energised" } }, { "config": "shed-on-dead-bus" } ] } ] },
+        "to": "timing" },
+      { "stay": true } ] },
+    { "from": "normal", "on": "shed-delay-elapsed", "cases": [ { "stay": true } ] },
+
+    { "from": "timing", "on": "voltage-changed", "cases": [
+      { "when": { "all": [ { "fact": "energised" },
+                           { "op": "ge", "left": { "fact": "voltage-percent" }, "right": { "config": "dropout-percent" } } ] },
+        "to": "normal" },
+      { "when": { "all": [ { "not": { "fact": "energised" } }, { "not": { "config": "shed-on-dead-bus" } } ] },
+        "to": "normal" },
+      { "stay": true } ] },
+    { "from": "timing", "on": "shed-delay-elapsed", "cases": [ { "to": "shed" } ] },
+
+    { "from": "shed", "on": "voltage-changed",    "cases": [ { "stay": true } ] },
+    { "from": "shed", "on": "shed-delay-elapsed", "cases": [ { "stay": true } ] }
+  ],
+
+  "deadlines": [
+    { "in": "timing", "fires": "shed-delay-elapsed", "after": { "config": "shed-delay-ms" } }
+  ]
+}

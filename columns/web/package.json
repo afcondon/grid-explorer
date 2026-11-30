@@ -3,18 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Grid Explorer front end: the D3 modules its two drawing foreigns import, and the bundler",
-  "dependencies": {
-    "d3-array": "^3.2.4",
-    "d3-axis": "^3.0.0",
-    "d3-drag": "^3.0.0",
-    "d3-force": "^3.0.0",
-    "d3-scale": "^4.0.2",
-    "d3-scale-chromatic": "^3.1.0",
-    "d3-selection": "^3.0.0",
-    "d3-shape": "^3.2.0",
-    "d3-zoom": "^3.0.0"
-  },
+  "description": "Grid Explorer front end: only the bundler. The page draws with HATS, in PureScript.",
   "devDependencies": {
     "esbuild": "^0.25.0"
   }

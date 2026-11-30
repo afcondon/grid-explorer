@@ -1,16 +1,10 @@
 -- | Connectivity over the in-service network.
 -- |
--- | Graph search on our own data structure is not domain expertise borrowed
--- | from a library — it is the analysis itself, so it lives in PureScript.
--- | This replaces `_find_islands` (a BFS in `Grid_Cascade_foreign.py`) and the
--- | networkx calls in `Grid_Metrics_foreign.py`.
--- |
--- | Adjacency is a `Map Int (Set Int)`, and the searches carry `Set Int` for
--- | the visited frontier. This module was briefly written against sorted
--- | arrays and linear scans because purepy miscompiled the recursive local
--- | binding inside `Data.Map.Internal` and any import of it died before
--- | `main`; that is fixed (see `docs/RECURSIVE-LET-BINDING-ISSUE.md`) and the
--- | module now says what it means.
+-- | Breadth-first search, components, degree and diameter over the bus
+-- | graph. The native reference answers the same questions with networkx,
+-- | and the two must agree. Whether graph arithmetic that a library does well
+-- | should be ours at all is an open question (see the README); for now it is
+-- | what the cascade uses to find islands.
 module Grid.Graph
   ( Adjacency
   , adjacencyFrom
@@ -32,25 +26,26 @@ import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Set (Set)
 import Data.Set as Set
 import Data.Tuple (Tuple(..))
+import Grid.Types (BusId)
 
 -- | Undirected adjacency: every bus present, so an isolated one is its own
 -- | component rather than absent.
-type Adjacency = Map Int (Set Int)
+type Adjacency = Map BusId (Set BusId)
 
 -- | Build adjacency from branch endpoints. Only in-service branches should be
--- | passed in — see `Grid.Types.branchEndpoints`.
-adjacencyFrom :: Array Int -> Array { from :: Int, to :: Int } -> Adjacency
+-- | passed in: see `Grid.Types.inServiceEdges`.
+adjacencyFrom :: Array BusId -> Array { from :: BusId, to :: BusId } -> Adjacency
 adjacencyFrom busIds edges = foldl addEdge empty edges
   where
   empty = Map.fromFoldable (map (\b -> Tuple b Set.empty) busIds)
   addEdge adj e = link e.from e.to (link e.to e.from adj)
   link a b = Map.alter (Just <<< Set.insert b <<< fromMaybe Set.empty) a
 
-neighboursOf :: Adjacency -> Int -> Set Int
+neighboursOf :: Adjacency -> BusId -> Set BusId
 neighboursOf adj b = fromMaybe Set.empty (Map.lookup b adj)
 
 -- | Breadth-first closure from a set of roots.
-reachableFrom :: Adjacency -> Array Int -> Set Int
+reachableFrom :: Adjacency -> Array BusId -> Set BusId
 reachableFrom adj roots = go (Set.fromFoldable roots) roots
   where
   go seen frontier = case uncons frontier of
@@ -64,14 +59,14 @@ reachableFrom adj roots = go (Set.fromFoldable roots) roots
 
 -- | Buses with no path to any slack bus. These are what a cascade has cut
 -- | adrift; their load is lost.
-islandedBuses :: Adjacency -> Array Int -> Array Int -> Array Int
+islandedBuses :: Adjacency -> Array BusId -> Array BusId -> Array BusId
 islandedBuses adj slackBuses allBuses =
   filter (\b -> not (Set.member b live)) allBuses
   where
   live = reachableFrom adj slackBuses
 
 -- | Connected components, as arrays of bus ids.
-components :: Adjacency -> Array Int -> Array (Array Int)
+components :: Adjacency -> Array BusId -> Array (Array BusId)
 components adj allBuses = go allBuses Set.empty []
   where
   go remaining seen acc = case Array.head (filter (\b -> not (Set.member b seen)) remaining) of
@@ -86,7 +81,7 @@ degrees :: Adjacency -> Array Int
 degrees adj = map Set.size (Array.fromFoldable (Map.values adj))
 
 -- | Shortest-path depths from one bus, by breadth-first layering.
-depthsFrom :: Adjacency -> Int -> Map Int Int
+depthsFrom :: Adjacency -> BusId -> Map BusId Int
 depthsFrom adj root = go (Map.singleton root 0) [ root ]
   where
   go depths frontier = case uncons frontier of
@@ -102,7 +97,7 @@ depthsFrom adj root = go (Map.singleton root 0) [ root ]
 
 -- | Longest shortest-path, taken as the maximum over components so a split
 -- | network still reports a meaningful figure rather than nothing.
-diameter :: Adjacency -> Array Int -> Int
+diameter :: Adjacency -> Array BusId -> Int
 diameter adj allBuses =
   fromMaybe 0 (maximum (map componentDiameter (components adj allBuses)))
   where

@@ -1,17 +1,29 @@
-# The Python lowering: the API server.
+# The Python lowering: the API server, and the pandapower solver.
 #
 # `backend: cmd: "true"` is the whole trick for a non-JS column: purs emits
 # CoreFn, the no-op backend skips JavaScript codegen, and purepy runs over
 # output/ afterwards. Build with `make api` from the repository root.
+#
+# The modules with foreign imports live here, not in the core: the solver
+# (`Grid.Pandapower`), Flask and the environment (`Server.*`).
 package:
   name: grid-explorer-python
   dependencies:
+    - argonaut-core
+    - codec-argonaut
     - console
     - effect
     - either
+    - exceptions
+    - functions
     - grid-explorer-api
     - grid-explorer-core
+    - grid-explorer-devices
+    - glassbox
+    - maybe
+    - newtype
     - prelude
+    - strings
 
 workspace:
   packageSet:
@@ -19,6 +31,13 @@ workspace:
   extraPackages:
     grid-explorer-api:
       path: ../../api
+    grid-explorer-devices:
+      path: ../../devices
+    # As devices/spago.yaml pins it.
+    glassbox:
+      git: https://github.com/afcondon/purescript-glassbox.git
+      ref: 31150a4595ed9953bce4054b291af1bac1d54844
+      subdir: core
     grid-explorer-core:
       path: ../../core
   backend:

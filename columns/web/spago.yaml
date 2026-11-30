@@ -1,7 +1,9 @@
 # The web lowering: the page.
 #
-# It takes the wire types from ../../api, the same package the Python column
-# answers at. Build with `make web` from the repository root.
+# It takes the wire types and their codecs from ../../api, the same package
+# the Python column encodes with, the protection timeline's codecs from
+# ../../devices, and N-1's voltage limits from ../../core. It draws with Hylograph's HATS (hylograph-selection): no D3,
+# and no foreign drawing code. Build with `make web` from the repository root.
 package:
   name: grid-explorer-web
   bundle:
@@ -12,18 +14,32 @@ package:
     - aff
     - affjax
     - affjax-web
-    - argonaut-codecs
     - argonaut-core
     - arrays
+    - codec-argonaut
     - effect
     - either
-    - functions
+    - foldable-traversable
+    - foreign-object
+    - glassbox
     - grid-explorer-api
+    - grid-explorer-core
+    - grid-explorer-devices
     - halogen
-    - halogen-subscriptions
+    - hylograph-selection
+    - identity
+    - integers
     - maybe
+    - newtype
     - numbers
+    - ordered-collections
     - prelude
+    - strings
+    - tuples
+    - web-dom
+    - web-events
+    - web-html
+    - web-uievents
 
 workspace:
   packageSet:
@@ -31,3 +47,13 @@ workspace:
   extraPackages:
     grid-explorer-api:
       path: ../../api
+    # For `Grid.Severity.defaultLimits`, the limits the diagram marks.
+    grid-explorer-core:
+      path: ../../core
+    grid-explorer-devices:
+      path: ../../devices
+    # The pin devices/spago.yaml uses.
+    glassbox:
+      git: https://github.com/afcondon/purescript-glassbox.git
+      ref: 31150a4595ed9953bce4054b291af1bac1d54844
+      subdir: core

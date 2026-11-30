@@ -1,0 +1,111 @@
+{
+  "glassbox": 3,
+  "id": "overcurrent-relay",
+  "title": "Definite-time overcurrent relay with auto-reclose",
+
+  "notes": [
+    "A branch's protection: an overcurrent relay and the breaker it opens, with auto-reclose.",
+    "It reads the branch's loading as a percentage of its rating. It picks up at pickup-percent and drops out below dropout-percent; the gap is hysteresis, so a loading that sits on the threshold does not chatter.",
+    "Definite time: the trip delay is a constant set in config. An inverse-time curve needs the delay to be a function of the current, and an `after` here is a literal, a config or a fact, with no arithmetic. See devices/README.md.",
+    "The trip delay is resolved when picked-up is entered. A loading that rises while the timer runs does not shorten it, as a real inverse-time relay's would.",
+    "The reclose count lives in the host, as the format requires: a machine has no memory beyond its state. The machine asks for the count to move with count-reclose-attempt and reset-reclose-count, and reads it back as the fact reclose-attempts-used.",
+    "The count resets on entering closed. That happens when the reclaim time runs out after a reclose, and also when a pick-up drops out before it trips. A real relay keeps its reclaim timer running through a pick-up that drops out; saying that needs either a history state or a second timer on one state, and the format has neither.",
+    "forced-open is the disturbance: the line is taken out by something other than this relay. From every state it goes to taken-out, which is final like locked-out but is not one: the relay did not act, so the page and the timeline must not say it locked out.",
+    "Loading and the count are percentages and whole numbers, not fractions, so that the conformance table, which tries quantities at the whole numbers around each constant, is exhaustive for this machine."
+  ],
+
+  "initial": "closed",
+  "clock": "milliseconds",
+
+  "states": [
+    { "id": "closed",     "label": "Closed, normal",                 "entry": ["reset-reclose-count"] },
+    { "id": "picked-up",  "label": "Picked up, trip delay running" },
+    { "id": "tripped",    "label": "Tripped, dead time running",     "entry": ["open-breaker"] },
+    { "id": "reclosing",  "label": "Reclosed, reclaim time running", "entry": ["close-breaker", "count-reclose-attempt"] },
+    { "id": "locked-out", "label": "Locked out", "final": true,      "entry": ["open-breaker"] },
+    { "id": "taken-out",  "label": "Taken out, by the disturbance", "final": true, "entry": ["open-breaker"] }
+  ],
+
+  "events": [
+    { "id": "current-changed",     "label": "The power flow was solved again",   "source": "runtime" },
+    { "id": "forced-open",         "label": "The line was taken out",            "source": "user" },
+    { "id": "trip-delay-elapsed",  "label": "The trip delay ran out",            "source": "runtime" },
+    { "id": "dead-time-elapsed",   "label": "The dead time ran out",             "source": "runtime" },
+    { "id": "reclaim-elapsed",     "label": "The reclaim time ran out",          "source": "runtime" }
+  ],
+
+  "config": [
+    { "id": "pickup-percent",   "label": "Loading at which the relay picks up, % of rating",       "default": 100 },
+    { "id": "dropout-percent",  "label": "Loading below which a pick-up drops out, % of rating",   "default": 95 },
+    { "id": "trip-delay-ms",    "label": "Definite-time trip delay",                               "default": 2000 },
+    { "id": "dead-time-ms",     "label": "Time the breaker stays open before a reclose",           "default": 5000 },
+    { "id": "reclaim-ms",       "label": "Time after a reclose before the count resets",           "default": 20000 },
+    { "id": "reclose-attempts", "label": "Reclose attempts before lockout",                        "default": 1 }
+  ],
+
+  "facts": [
+    { "id": "loading-percent",       "label": "The branch's loading, % of its rating; 0 when open or de-energised", "kind": "quantity" },
+    { "id": "reclose-attempts-used", "label": "Reclose attempts since the count last reset",                         "kind": "quantity" }
+  ],
+
+  "refusals": [],
+
+  "commands": [
+    { "id": "open-breaker",          "label": "Open the breaker" },
+    { "id": "close-breaker",         "label": "Close the breaker" },
+    { "id": "count-reclose-attempt", "label": "Add one to the reclose count" },
+    { "id": "reset-reclose-count",   "label": "Set the reclose count to zero" }
+  ],
+
+  "rules": [
+    { "from": "closed", "on": "current-changed", "cases": [
+      { "when": { "op": "ge", "left": { "fact": "loading-percent" }, "right": { "config": "pickup-percent" } }, "to": "picked-up" },
+      { "stay": true } ] },
+    { "from": "closed", "on": "forced-open",        "cases": [ { "to": "taken-out" } ] },
+    { "from": "closed", "on": "trip-delay-elapsed", "cases": [ { "stay": true } ] },
+    { "from": "closed", "on": "dead-time-elapsed",  "cases": [ { "stay": true } ] },
+    { "from": "closed", "on": "reclaim-elapsed",    "cases": [ { "stay": true } ] },
+
+    { "from": "picked-up", "on": "current-changed", "cases": [
+      { "when": { "op": "lt", "left": { "fact": "loading-percent" }, "right": { "config": "dropout-percent" } }, "to": "closed" },
+      { "stay": true } ] },
+    { "from": "picked-up", "on": "trip-delay-elapsed", "cases": [
+      { "when": { "op": "lt", "left": { "fact": "reclose-attempts-used" }, "right": { "config": "reclose-attempts" } }, "to": "tripped" },
+      { "to": "locked-out" } ] },
+    { "from": "picked-up", "on": "forced-open",       "cases": [ { "to": "taken-out" } ] },
+    { "from": "picked-up", "on": "dead-time-elapsed", "cases": [ { "stay": true } ] },
+    { "from": "picked-up", "on": "reclaim-elapsed",   "cases": [ { "stay": true } ] },
+
+    { "from": "tripped", "on": "current-changed",    "cases": [ { "stay": true } ] },
+    { "from": "tripped", "on": "dead-time-elapsed",  "cases": [ { "to": "reclosing" } ] },
+    { "from": "tripped", "on": "forced-open",        "cases": [ { "to": "taken-out" } ] },
+    { "from": "tripped", "on": "trip-delay-elapsed", "cases": [ { "stay": true } ] },
+    { "from": "tripped", "on": "reclaim-elapsed",    "cases": [ { "stay": true } ] },
+
+    { "from": "reclosing", "on": "current-changed", "cases": [
+      { "when": { "op": "ge", "left": { "fact": "loading-percent" }, "right": { "config": "pickup-percent" } }, "to": "picked-up" },
+      { "stay": true } ] },
+    { "from": "reclosing", "on": "reclaim-elapsed",    "cases": [ { "to": "closed" } ] },
+    { "from": "reclosing", "on": "forced-open",        "cases": [ { "to": "taken-out" } ] },
+    { "from": "reclosing", "on": "trip-delay-elapsed", "cases": [ { "stay": true } ] },
+    { "from": "reclosing", "on": "dead-time-elapsed",  "cases": [ { "stay": true } ] },
+
+    { "from": "locked-out", "on": "current-changed",    "cases": [ { "stay": true } ] },
+    { "from": "locked-out", "on": "forced-open",        "cases": [ { "stay": true } ] },
+    { "from": "locked-out", "on": "trip-delay-elapsed", "cases": [ { "stay": true } ] },
+    { "from": "locked-out", "on": "dead-time-elapsed",  "cases": [ { "stay": true } ] },
+    { "from": "locked-out", "on": "reclaim-elapsed",    "cases": [ { "stay": true } ] },
+
+    { "from": "taken-out", "on": "current-changed",    "cases": [ { "stay": true } ] },
+    { "from": "taken-out", "on": "forced-open",        "cases": [ { "stay": true } ] },
+    { "from": "taken-out", "on": "trip-delay-elapsed", "cases": [ { "stay": true } ] },
+    { "from": "taken-out", "on": "dead-time-elapsed",  "cases": [ { "stay": true } ] },
+    { "from": "taken-out", "on": "reclaim-elapsed",    "cases": [ { "stay": true } ] }
+  ],
+
+  "deadlines": [
+    { "in": "picked-up", "fires": "trip-delay-elapsed", "after": { "config": "trip-delay-ms" } },
+    { "in": "tripped",   "fires": "dead-time-elapsed",  "after": { "config": "dead-time-ms" } },
+    { "in": "reclosing", "fires": "reclaim-elapsed",    "after": { "config": "reclaim-ms" } }
+  ]
+}

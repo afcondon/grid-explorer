@@ -5,12 +5,21 @@
         "path": "./",
         "core": {
           "dependencies": [
+            "argonaut-core",
+            "codec-argonaut",
             "console",
             "effect",
             "either",
+            "exceptions",
+            "functions",
+            "glassbox",
             "grid-explorer-api",
             "grid-explorer-core",
-            "prelude"
+            "grid-explorer-devices",
+            "maybe",
+            "newtype",
+            "prelude",
+            "strings"
           ]
         },
         "test": {
@@ -691,15 +700,41 @@
       }
     },
     "extra_packages": {
+      "glassbox": {
+        "git": "https://github.com/afcondon/purescript-glassbox.git",
+        "ref": "31150a4595ed9953bce4054b291af1bac1d54844",
+        "subdir": "core"
+      },
       "grid-explorer-api": {
         "path": "../../api"
       },
       "grid-explorer-core": {
         "path": "../../core"
+      },
+      "grid-explorer-devices": {
+        "path": "../../devices"
       }
     }
   },
   "packages": {
+    "argonaut-core": {
+      "type": "registry",
+      "version": "7.0.0",
+      "integrity": "sha256-gYZihtBIKthVuXXoiPphMookSf8M5aHyFYkcIWqlxTM=",
+      "dependencies": [
+        "arrays",
+        "control",
+        "either",
+        "foreign-object",
+        "functions",
+        "gen",
+        "maybe",
+        "nonempty",
+        "prelude",
+        "strings",
+        "tailrec"
+      ]
+    },
     "arrays": {
       "type": "registry",
       "version": "7.3.1",
@@ -731,6 +766,47 @@
         "newtype",
         "prelude",
         "tuples"
+      ]
+    },
+    "codec": {
+      "type": "registry",
+      "version": "6.1.1",
+      "integrity": "sha256-o/RTrpvBIy37tmaueQWekfADnuL3+zrPHFxwse8RC2A=",
+      "dependencies": [
+        "bifunctors",
+        "control",
+        "invariant",
+        "prelude",
+        "profunctor",
+        "tuples"
+      ]
+    },
+    "codec-argonaut": {
+      "type": "registry",
+      "version": "10.0.0",
+      "integrity": "sha256-P6ha7D2ZaTZ+GFsm4v4lg1BgIT3XVTpU1tEGMjDDIR8=",
+      "dependencies": [
+        "argonaut-core",
+        "arrays",
+        "bifunctors",
+        "codec",
+        "control",
+        "either",
+        "foldable-traversable",
+        "foreign-object",
+        "integers",
+        "lists",
+        "maybe",
+        "ordered-collections",
+        "prelude",
+        "profunctor",
+        "record",
+        "safe-coerce",
+        "strings",
+        "tuples",
+        "type-equality",
+        "unsafe-coerce",
+        "variant"
       ]
     },
     "console": {
@@ -821,6 +897,17 @@
         "unfoldable"
       ]
     },
+    "exceptions": {
+      "type": "registry",
+      "version": "6.1.1",
+      "integrity": "sha256-mCm25teQNOv3z0MnIMCZFr5MkQKjJOI3aeB6ovcNjlc=",
+      "dependencies": [
+        "effect",
+        "either",
+        "maybe",
+        "prelude"
+      ]
+    },
     "exists": {
       "type": "registry",
       "version": "6.0.1",
@@ -845,6 +932,26 @@
         "orders",
         "prelude",
         "tuples"
+      ]
+    },
+    "foreign-object": {
+      "type": "registry",
+      "version": "4.1.1",
+      "integrity": "sha256-nOcyiMywGUlfDa3WxMPVEgklqT7JzSomGPLiNYMfzlc=",
+      "dependencies": [
+        "arrays",
+        "foldable-traversable",
+        "functions",
+        "gen",
+        "lists",
+        "maybe",
+        "prelude",
+        "st",
+        "tailrec",
+        "tuples",
+        "typelevel-prelude",
+        "unfoldable",
+        "unsafe-coerce"
       ]
     },
     "functions": {
@@ -892,31 +999,95 @@
         "unfoldable"
       ]
     },
+    "glassbox": {
+      "type": "git",
+      "url": "https://github.com/afcondon/purescript-glassbox.git",
+      "rev": "31150a4595ed9953bce4054b291af1bac1d54844",
+      "subdir": "core",
+      "dependencies": [
+        "argonaut-core",
+        "arrays",
+        "bifunctors",
+        "codec",
+        "codec-argonaut",
+        "control",
+        "either",
+        "foldable-traversable",
+        "foreign-object",
+        "integers",
+        "maybe",
+        "numbers",
+        "ordered-collections",
+        "parsing",
+        "prelude",
+        "record",
+        "strings",
+        "tuples",
+        "variant"
+      ]
+    },
     "grid-explorer-api": {
       "type": "local",
       "path": "../../api",
       "dependencies": [
+        "argonaut-core",
         "arrays",
+        "codec",
+        "codec-argonaut",
+        "either",
+        "foreign-object",
+        "glassbox",
+        "grid-explorer-devices",
         "maybe",
-        "prelude"
+        "newtype",
+        "prelude",
+        "tuples"
       ]
     },
     "grid-explorer-core": {
       "type": "local",
       "path": "../../core",
       "dependencies": [
+        "argonaut-core",
         "arrays",
+        "codec-argonaut",
         "effect",
         "either",
         "foldable-traversable",
-        "functions",
+        "foreign-object",
+        "glassbox",
         "grid-explorer-api",
+        "grid-explorer-devices",
         "integers",
         "maybe",
+        "newtype",
         "numbers",
         "ordered-collections",
         "prelude",
+        "refs",
         "strings",
+        "tailrec",
+        "tuples"
+      ]
+    },
+    "grid-explorer-devices": {
+      "type": "local",
+      "path": "../../devices",
+      "dependencies": [
+        "argonaut-core",
+        "arrays",
+        "codec",
+        "codec-argonaut",
+        "either",
+        "foldable-traversable",
+        "glassbox",
+        "integers",
+        "maybe",
+        "newtype",
+        "ordered-collections",
+        "prelude",
+        "strings",
+        "tailrec",
         "tuples"
       ]
     },
@@ -1013,6 +1184,16 @@
         "unfoldable"
       ]
     },
+    "nullable": {
+      "type": "registry",
+      "version": "6.0.0",
+      "integrity": "sha256-CDAZk+L9Sc0GCFTkE8n+qdp4Ys8avvnkU+m2hVALt7M=",
+      "dependencies": [
+        "functions",
+        "maybe",
+        "prelude"
+      ]
+    },
     "numbers": {
       "type": "registry",
       "version": "9.0.2",
@@ -1053,6 +1234,38 @@
         "prelude"
       ]
     },
+    "parsing": {
+      "type": "registry",
+      "version": "11.0.0",
+      "integrity": "sha256-N88gb/XbM29vw/Uop83shuMFT4wieQCz4wlQAct5eMs=",
+      "dependencies": [
+        "arrays",
+        "control",
+        "effect",
+        "either",
+        "enums",
+        "foldable-traversable",
+        "functions",
+        "identity",
+        "integers",
+        "lazy",
+        "lists",
+        "maybe",
+        "newtype",
+        "nullable",
+        "numbers",
+        "partial",
+        "prelude",
+        "st",
+        "strings",
+        "tailrec",
+        "transformers",
+        "tuples",
+        "unfoldable",
+        "unicode",
+        "unsafe-coerce"
+      ]
+    },
     "partial": {
       "type": "registry",
       "version": "4.0.1",
@@ -1078,6 +1291,16 @@
         "newtype",
         "prelude",
         "tuples"
+      ]
+    },
+    "record": {
+      "type": "registry",
+      "version": "4.0.1",
+      "integrity": "sha256-HcobvK5HoDEmh5pT9A2LgUujPiEbKlVOFZ+3qWnKbRI=",
+      "dependencies": [
+        "functions",
+        "prelude",
+        "unsafe-coerce"
       ]
     },
     "refs": {
@@ -1147,6 +1370,28 @@
         "refs"
       ]
     },
+    "transformers": {
+      "type": "registry",
+      "version": "6.1.1",
+      "integrity": "sha256-QWevjKsADsjLelKXZ86kdcp259wI1hV5FhPFT1uGNis=",
+      "dependencies": [
+        "control",
+        "distributive",
+        "effect",
+        "either",
+        "exceptions",
+        "foldable-traversable",
+        "identity",
+        "lazy",
+        "maybe",
+        "newtype",
+        "prelude",
+        "st",
+        "tailrec",
+        "tuples",
+        "unfoldable"
+      ]
+    },
     "tuples": {
       "type": "registry",
       "version": "7.0.1",
@@ -1163,6 +1408,15 @@
       "integrity": "sha256-EECg/GFeU/SlM3ZVVj9aaSk/YSOpvb2l/rXjxtHs+dY=",
       "dependencies": []
     },
+    "typelevel-prelude": {
+      "type": "registry",
+      "version": "7.0.1",
+      "integrity": "sha256-H8O/TlzdBus1+ZM7xVXKXztcjVDlt/1Z5TrCUFXJsDg=",
+      "dependencies": [
+        "prelude",
+        "type-equality"
+      ]
+    },
     "unfoldable": {
       "type": "registry",
       "version": "6.0.1",
@@ -1175,11 +1429,42 @@
         "tuples"
       ]
     },
+    "unicode": {
+      "type": "registry",
+      "version": "6.0.0",
+      "integrity": "sha256-5KugCNyYxscmZpnMbssOQA96XimuBN/bjHpdrtd5qaY=",
+      "dependencies": [
+        "arrays",
+        "enums",
+        "integers",
+        "maybe",
+        "partial",
+        "prelude",
+        "strings",
+        "unsafe-coerce"
+      ]
+    },
     "unsafe-coerce": {
       "type": "registry",
       "version": "6.0.1",
       "integrity": "sha256-EWQVn1FKBk8WggRQhs+5oYkj5r9BNmb2j1gDITxhH6o=",
       "dependencies": []
+    },
+    "variant": {
+      "type": "registry",
+      "version": "8.0.0",
+      "integrity": "sha256-Ydrgl8liWEwYQOWW76PdZtg3vxKpoKgsnmFyTLgZkoU=",
+      "dependencies": [
+        "control",
+        "enums",
+        "foldable-traversable",
+        "lists",
+        "maybe",
+        "partial",
+        "prelude",
+        "type-equality",
+        "unsafe-coerce"
+      ]
     }
   }
 }

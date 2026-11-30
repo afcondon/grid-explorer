@@ -1,20 +1,30 @@
-# The analysis: N-1, cascade, graph search, metrics, and the one seam.
+# The analysis: the operating point, N-1 verdicts, the protection simulation
+# wired to the solver, graph search, metrics, and the solver as an interface.
 #
-# FFI-free except Grid.Solver, Server.Flask and Server.Env, which are the seam:
-# a foreign DECLARATION each, implemented in the Python column.
+# FFI-free, and it must stay so. No module here has a foreign import: the
+# solver is a record of functions the caller supplies (`Grid.Solver`). That is
+# what lets the same source compile under the stock JavaScript backend
+# (columns/node) and under purepy (columns/python), and be diffed between them.
 package:
   name: grid-explorer-core
   dependencies:
+    - argonaut-core
     - arrays
+    - codec-argonaut
     - effect
     - either
     - foldable-traversable
-    - functions
+    - foreign-object
+    - glassbox
     - grid-explorer-api
+    - grid-explorer-devices
     - integers
     - maybe
+    - newtype
     - numbers
     - ordered-collections
     - prelude
+    - refs
     - strings
+    - tailrec
     - tuples
