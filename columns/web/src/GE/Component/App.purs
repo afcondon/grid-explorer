@@ -1,4 +1,4 @@
--- | The Grid Explorer page: the network as a single-line diagram, the N-1
+-- | The Lab: the network as a single-line diagram, the N-1
 -- | analysis drawn on it and listed beside it, the load factor, and a
 -- | protection run to scrub through.
 -- |
@@ -35,6 +35,7 @@ import Effect.Class (liftEffect)
 import GE.Data.Loader as Loader
 import GE.Diagram.Draw (LegendMode(..), diagramTree, legendTrees)
 import GE.Diagram.Scene (ColourBy(..), Focus(..), analysisScene, outagesAffectingBus, protectionScene)
+import GE.Shell (Page(..), labInstallUrl, masthead)
 import GE.Protection.Timeline (Moment, Run, describeEntry, endingText, entryCount, formatTime, instants, momentAt, runOf)
 import GE.Types (AppPhase(..))
 import Glassbox.Spec (ConfigId(..), Spec, Value(..))
@@ -199,17 +200,34 @@ cls = HP.class_ <<< H.ClassName
 render :: forall m. State -> H.ComponentHTML Action () m
 render state = case state.phase of
   Loading ->
-    HH.div [ cls "ge-app ge-app--waiting" ]
-      [ HH.p [ cls "ge-waiting" ] [ HH.text "Solving the network" ] ]
+    HH.div [ cls "ge-app" ]
+      [ masthead Lab
+      , HH.p [ cls "ge-waiting" ] [ HH.text "Solving the network" ]
+      ]
+  NoApi ->
+    HH.div [ cls "ge-app" ]
+      [ masthead Lab
+      , HH.div [ cls "ge-absent", HP.id "no-api" ]
+          [ HH.h1 [ cls "ge-title" ] [ HH.text "The Lab needs its server" ]
+          , HH.p [ cls "ge-lede", HP.id "no-api-sentence" ]
+              [ HH.text "The Lab solves every question live with pandapower, and no Grid Explorer API is answering here; the "
+              , HH.a [ HP.href "../stepper/" ] [ HH.text "Stepper" ]
+              , HH.text " replays recorded runs in your browser with no server, and the Lab runs on your own machine once "
+              , HH.a [ HP.href labInstallUrl ] [ HH.text "Grid Explorer is installed" ]
+              , HH.text " (make, then make run)."
+              ]
+          ]
+      ]
   Error msg ->
-    HH.div [ cls "ge-app ge-app--waiting" ]
-      [ HH.h2 [ cls "ge-error-title" ] [ HH.text "The API did not answer" ]
+    HH.div [ cls "ge-app" ]
+      [ masthead Lab
+      , HH.h2 [ cls "ge-error-title" ] [ HH.text "The API refused" ]
       , HH.p [ HP.id "error-message" ] [ HH.text msg ]
-      , HH.p_ [ HH.text "The page needs the Grid Explorer API behind /api." ]
       ]
   Ready ->
     HH.div [ cls "ge-app" ]
-      [ renderHeader
+      [ masthead Lab
+      , renderHeader
       , HH.main [ cls "ge-layout" ]
           [ HH.section [ cls "ge-figure" ]
               [ renderTabs state
@@ -245,7 +263,7 @@ render state = case state.phase of
 renderHeader :: forall m. H.ComponentHTML Action () m
 renderHeader =
   HH.header [ cls "ge-header" ]
-    [ HH.h1 [ cls "ge-title" ] [ HH.text "Grid Explorer" ]
+    [ HH.h1 [ cls "ge-title" ] [ HH.text "Lab" ]
     , HH.p [ cls "ge-lede" ]
         [ HH.text "N-1 contingency analysis and protection relays on case30, the MATPOWER 30-bus case as pandapower ships it (a modified IEEE 30-bus system). The analysis is PureScript compiled to Python; pandapower solves the power flows." ]
     , HH.p [ cls "ge-model", HP.id "model-sentence" ]
@@ -710,7 +728,8 @@ handleAction = case _ of
   Initialize -> do
     loadFactor <- H.gets _.loadFactor
     liftAff (Loader.fetchNetwork loadFactor) >>= case _ of
-      Left err -> H.modify_ _ { phase = Error err }
+      Left Loader.Unreachable -> H.modify_ _ { phase = NoApi }
+      Left err -> H.modify_ _ { phase = Error (Loader.failureText err) }
       Right network -> do
         H.modify_ _ { phase = Ready, network = Just network, status = "Running the protection" }
         redraw
@@ -724,7 +743,7 @@ handleAction = case _ of
     H.modify_ _ { loadFactor = loadFactor, status = "Solving", contingency = Nothing, run = NoRun, cursor = 0 }
     redraw
     liftAff (Loader.fetchNetwork loadFactor) >>= case _ of
-      Left err -> whenCurrent loadFactor (H.modify_ _ { status = "Error: " <> err })
+      Left err -> whenCurrent loadFactor (H.modify_ _ { status = "Error: " <> Loader.failureText err })
       Right network -> whenCurrent loadFactor do
         H.modify_ _ { network = Just network, status = "Running N-1" }
         redraw
@@ -842,7 +861,7 @@ runProtection landing = do
   latest <- H.gets _.asked
   when (latest == state.asked) $ whenCurrent state.loadFactor do
     case answer of
-      Left why -> H.modify_ _ { run = RunFailed why, status = "The protection run failed" }
+      Left why -> H.modify_ _ { run = RunFailed (Loader.failureText why), status = "The protection run failed" }
       Right report ->
         let
           run = runOf request report
@@ -857,7 +876,7 @@ runProtection landing = do
 fetchContingency :: forall o m. MonadAff m => LoadFactor -> H.HalogenM State Action () o m Unit
 fetchContingency loadFactor =
   liftAff (Loader.fetchContingency loadFactor) >>= case _ of
-    Left err -> whenCurrent loadFactor (H.modify_ _ { status = "Error: " <> err })
+    Left err -> whenCurrent loadFactor (H.modify_ _ { status = "Error: " <> Loader.failureText err })
     Right report -> whenCurrent loadFactor do
       H.modify_ _ { contingency = Just report, status = "Solved at load factor " <> decimals 2 (unwrap loadFactor) }
       redraw

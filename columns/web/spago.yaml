@@ -2,13 +2,16 @@
 #
 # It takes the wire types and their codecs from ../../api, the same package
 # the Python column encodes with, the protection timeline's codecs from
-# ../../devices, and N-1's voltage limits from ../../core. It draws with Hylograph's HATS (hylograph-selection): no D3,
-# and no foreign drawing code. Build with `make web` from the repository root.
+# ../../devices, and N-1's voltage limits, the protection simulation and the
+# stepper's replay from ../../core. It draws with Hylograph's HATS
+# (hylograph-selection): no D3, and no foreign drawing code. Two pages, two
+# bundles: the Stepper (`GE.Stepper.Main`) and the Lab (`GE.Main`); `make web`
+# from the repository root builds both.
 package:
   name: grid-explorer-web
   bundle:
     module: GE.Main
-    outfile: public/bundle.js
+    outfile: public/lab/bundle.js
     platform: browser
   dependencies:
     - aff
@@ -22,10 +25,16 @@ package:
     - foldable-traversable
     - foreign-object
     - glassbox
+    - glassbox-draw
+    - glassbox-machine-drawing
+    - foreign
     - grid-explorer-api
     - grid-explorer-core
     - grid-explorer-devices
     - halogen
+    - hylograph-components
+    - hylograph-graph
+    - hylograph-layout
     - hylograph-selection
     - identity
     - integers
@@ -35,6 +44,7 @@ package:
     - ordered-collections
     - prelude
     - strings
+    - tailrec
     - tuples
     - web-dom
     - web-events
@@ -57,3 +67,17 @@ workspace:
       git: https://github.com/afcondon/purescript-glassbox.git
       ref: 31150a4595ed9953bce4054b291af1bac1d54844
       subdir: core
+    # The machine drawing's adapter (Glassbox's edge set to Hylograph's
+    # state-machine layout), at the same pin as the core.
+    glassbox-draw:
+      git: https://github.com/afcondon/purescript-glassbox.git
+      ref: 31150a4595ed9953bce4054b291af1bac1d54844
+      subdir: draw
+    # TEMPORARY, until hylograph-selection and hylograph-components release
+    # 0.8.0: the unreleased fixes for the gaps in upstream/HYLOGRAPH-GAPS.md,
+    # from the local checkouts on their fix branches
+    # (fix/hats-rerender-and-friends, fix/legend-exports-and-ramps).
+    hylograph-selection:
+      path: ../../../../purescript-hylograph-libs/purescript-hylograph-selection
+    hylograph-components:
+      path: ../../../../purescript-hylograph-libs/purescript-hylograph-components

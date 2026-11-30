@@ -1,0 +1,350 @@
+/* Grid Explorer: the stylesheet every page shares (Stepper, Lab).
+   Light, Swiss: one sans-serif from the system (no web font is fetched), a
+   grid, hierarchy by size and weight, colour kept for data. The tokens are
+   custom properties, here and nowhere else, so a page that wants another
+   voice (the overview, later) changes them in one place.
+
+   Built: `make web` copies this file beside each page (stepper/ge.css,
+   lab/ge.css), so each page's directory is complete on its own. */
+
+:root {
+  /* Colour: ink for text and structure, grey for the quiet, two hues for
+ data's verdicts only. */
+  --ink: #1d1f23;
+  --ink-2: #4a4f57;
+  --ink-3: #6b717b;
+  --rule: #d9dce1;
+  --rule-2: #eceef1;
+  --paper: #ffffff;
+  --wash: #f6f7f8;
+  --critical: #c62f25;
+  --warning: #b97800;
+  --safe: #4a4f57;
+  --focus: #1d1f23;
+  /* A device's state on the stepper's lanes: waiting on a deadline, any
+ other state, final. Grey steps: state, not quantity. */
+  --tone-waiting: #d3d7dd;
+  --tone-other: #a5aab2;
+  --tone-done: #4a4f57;
+
+  /* Type: one family, a scale of sizes. */
+  --font: "Helvetica Neue", Helvetica, Arial, system-ui, sans-serif;
+  --type-xs: 11px;
+  --type-s: 12px;
+  --type-m: 13px;
+  --type-base: 14px;
+  --type-l: 15px;
+  --type-lede: 17px;
+  --type-xl: 18px;
+  --type-2xl: 22px;
+  --type-3xl: 24px;
+  --type-4xl: 28px;
+  --type-5xl: 32px;
+  --type-title: 40px;
+
+  /* Space. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --gutter: 32px;
+}
+@media (max-width: 640px) {
+  :root { --gutter: 16px; --type-title: 30px; }
+}
+
+/* Light, Swiss: one sans-serif from the system (no web font is fetched),
+   a 12-column grid, hierarchy by size and weight, colour kept for data. */
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  font-family: var(--font);
+  font-size: var(--type-base);
+  line-height: 1.45;
+  color: var(--ink);
+  background: var(--paper);
+}
+
+.ge-app { max-width: 1480px; margin: 0 auto; padding: 32px var(--gutter) 40px; }
+.ge-app--waiting { min-height: 100vh; display: flex; flex-direction: column; justify-content: center; gap: 12px; }
+.ge-waiting { font-size: var(--type-xl); color: var(--ink-3); }
+.ge-error-title { font-size: var(--type-3xl); font-weight: 700; }
+
+.ge-header { border-top: 4px solid var(--ink); padding-top: 14px; margin-bottom: 28px; max-width: 980px; }
+.ge-title { font-size: var(--type-title); font-weight: 700; letter-spacing: -0.02em; line-height: 1.05; margin-bottom: 10px; }
+.ge-lede { font-size: var(--type-lede); color: var(--ink); max-width: 60em; }
+.ge-model { font-size: var(--type-base); color: var(--ink-2); margin-top: 6px; max-width: 70em; }
+
+/* The page's two columns. Not .ge-grid: that name once belonged to the
+   external-grid symbol too, and its stroke reached every SVG text on the
+   page through inheritance (review of 30 November, R4). Layout classes
+   and the diagram's mark classes do not share names. */
+.ge-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 8fr) minmax(320px, 4fr);
+  gap: 0 var(--gutter);
+  align-items: start;
+}
+@media (max-width: 1100px) { .ge-layout { grid-template-columns: minmax(0, 1fr); } .ge-side { margin-top: 24px; } }
+
+/* The figure column */
+.ge-tabs { display: flex; gap: 0; border-bottom: 1px solid var(--rule); margin-bottom: 12px; }
+.ge-tab {
+  font: inherit; font-size: var(--type-base); font-weight: 500; color: var(--ink-3);
+  background: none; border: none; border-bottom: 3px solid transparent;
+  padding: 8px 0; margin-right: 28px; margin-bottom: -1px; cursor: pointer;
+}
+.ge-tab--active { color: var(--ink); font-weight: 700; border-bottom-color: var(--ink); }
+.ge-diagram-box { width: 100%; }
+.ge-diagram { display: block; width: 100%; height: auto; }
+/* The legend is four drawings at their own size in CSS pixels, so its
+   text is the size set here at every width; the row wraps. */
+.ge-legend-box { width: 100%; margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--rule-2);
+  display: flex; flex-wrap: wrap; gap: 8px 28px; }
+.ge-legend { display: block; overflow: visible; }
+.ge-readout { min-height: 3em; margin-top: 14px; font-size: var(--type-l); max-width: 62em; }
+.ge-note { margin-top: 10px; font-size: var(--type-s); color: var(--ink-3); max-width: 70em; }
+
+/* The side column */
+.ge-block { padding: 14px 0 18px; border-top: 1px solid var(--rule); }
+.ge-block:first-child { border-top: 2px solid var(--ink); }
+.ge-block-title { font-size: var(--type-s); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 10px; }
+.ge-quiet { color: var(--ink-2); font-size: var(--type-m); }
+.ge-problem { color: var(--critical); font-size: var(--type-m); padding: 10px 0; }
+.ge-caveat { margin-top: 6px; }
+#settings-rule { font-size: var(--type-s); }
+
+.ge-slider { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; }
+.ge-slider-label { font-size: var(--type-m); color: var(--ink-2); }
+.ge-slider input { width: 100%; accent-color: var(--ink); }
+.ge-figure-number { font-size: var(--type-2xl); font-weight: 700; font-variant-numeric: tabular-nums; min-width: 2.6em; text-align: right; }
+
+.ge-facts { display: grid; grid-template-columns: auto 1fr; gap: 2px 16px; margin-top: 12px; font-size: var(--type-m); }
+.ge-facts dt { color: var(--ink-3); }
+.ge-facts dd { text-align: right; font-variant-numeric: tabular-nums; }
+.ge-facts .ge-facts-total { font-weight: 700; color: var(--ink); border-top: 1px solid var(--rule); padding-top: 3px; margin-top: 3px; }
+
+.ge-switch { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+.ge-switch-label { font-size: var(--type-m); color: var(--ink-2); margin-right: 4px; }
+.ge-switch-option {
+  font: inherit; font-size: var(--type-m); padding: 4px 10px; cursor: pointer;
+  color: var(--ink-2); background: var(--paper); border: 1px solid var(--rule);
+}
+.ge-switch-option--on { color: var(--paper); background: var(--ink); border-color: var(--ink); }
+
+.ge-counts { display: flex; gap: 22px; font-size: var(--type-base); margin-bottom: 6px; }
+.ge-count strong { font-size: var(--type-4xl); font-weight: 700; font-variant-numeric: tabular-nums; margin-right: 2px; }
+.ge-count--critical strong { color: var(--critical); }
+.ge-count--warning strong { color: var(--warning); }
+
+.ge-block--list { padding-bottom: 0; }
+.ge-outages, .ge-events { list-style: none; max-height: 560px; overflow-y: auto; border-top: 1px solid var(--rule-2); }
+.ge-outage {
+  display: grid; grid-template-columns: 2em 1fr auto; gap: 0 10px;
+  padding: 7px 4px 7px 0; border-bottom: 1px solid var(--rule-2); cursor: pointer;
+  border-left: 3px solid transparent; padding-left: 6px;
+}
+.ge-outage-rank { color: var(--ink-3); font-variant-numeric: tabular-nums; font-size: var(--type-s); padding-top: 1px; }
+.ge-outage-name { font-weight: 700; }
+.ge-outage-ends { font-weight: 400; color: var(--ink-3); margin-left: 8px; font-size: var(--type-s); }
+.ge-verdict { font-size: var(--type-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-3); padding-top: 2px; }
+.ge-outage--critical .ge-verdict { color: var(--critical); }
+.ge-outage--warning .ge-verdict { color: var(--warning); }
+.ge-outage-reasons { grid-column: 2 / 4; font-size: var(--type-s); color: var(--ink-2); }
+.ge-outage:hover, .ge-outage.is-focused { background: var(--wash); border-left-color: var(--focus); }
+.ge-outage.is-affected { background: var(--wash); border-left-color: var(--ink-3); }
+.ge-outage.is-selected { border-left-color: var(--focus); box-shadow: inset 0 0 0 1px var(--ink); }
+
+.ge-run-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 16px; margin-top: 12px; }
+.ge-field { display: flex; flex-direction: column; gap: 4px; font-size: var(--type-s); color: var(--ink-2); }
+.ge-field select { font: inherit; font-size: var(--type-base); color: var(--ink); padding: 4px 6px; border: 1px solid var(--rule); background: var(--paper); }
+.ge-check { display: flex; align-items: center; gap: 6px; font-size: var(--type-m); padding-bottom: 6px; }
+.ge-check input { accent-color: var(--ink); }
+.ge-button {
+  font: inherit; font-size: var(--type-base); font-weight: 700; padding: 6px 18px; cursor: pointer;
+  color: var(--paper); background: var(--ink); border: 1px solid var(--ink);
+}
+.ge-button--quiet { font-weight: 500; font-size: var(--type-s); padding: 4px 8px; color: var(--ink); background: var(--paper); border-color: var(--rule); }
+
+/* The relays' settings */
+.ge-settings { margin-top: 14px; display: flex; flex-direction: column; gap: 10px; }
+.ge-setting-group { border: none; border-top: 1px solid var(--rule-2); padding-top: 8px; display: grid; grid-template-columns: 1fr; gap: 4px; }
+.ge-setting-title { font-size: var(--type-m); font-weight: 700; padding: 0 0 4px; }
+.ge-setting { display: grid; grid-template-columns: 9.5em 5.2em 1.4em 1fr; align-items: baseline; gap: 6px; font-size: var(--type-m); color: var(--ink-2); }
+.ge-setting-input { font: inherit; font-size: var(--type-base); color: var(--ink); width: 100%; padding: 2px 4px; border: 1px solid var(--rule); background: var(--paper); font-variant-numeric: tabular-nums; text-align: right; }
+.ge-setting.is-changed .ge-setting-name { color: var(--ink); font-weight: 700; }
+.ge-setting.is-changed .ge-setting-input { border-color: var(--ink); }
+.ge-setting-default { color: var(--ink-3); font-size: var(--type-s); }
+.ge-settings-foot { display: flex; align-items: center; gap: 12px; }
+
+/* A run: the moment on the slider, then how the run ends, kept apart */
+.ge-subtitle { font-size: var(--type-s); font-weight: 700; color: var(--ink-3); margin-bottom: 4px; }
+.ge-moment { margin-top: 10px; }
+.ge-ending { margin-top: 14px; padding: 10px 12px; background: var(--wash); border-left: 3px solid var(--ink); font-size: var(--type-m); }
+.ge-ending .ge-subtitle { color: var(--ink); }
+
+.ge-clock { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 4px; }
+.ge-clock-time { font-size: var(--type-5xl); font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.ge-clock-entry { color: var(--ink-3); font-size: var(--type-s); font-variant-numeric: tabular-nums; }
+.ge-scrubber { width: 100%; accent-color: var(--ink); margin: 6px 0 8px; }
+.ge-steps { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.ge-events { margin-top: 12px; max-height: 420px; }
+.ge-event { display: grid; grid-template-columns: 5.2em 1fr; gap: 8px; padding: 5px 4px 5px 6px; border-bottom: 1px solid var(--rule-2); font-size: var(--type-s); cursor: pointer; border-left: 3px solid transparent; }
+.ge-event-time { font-variant-numeric: tabular-nums; color: var(--ink-3); }
+.ge-event.is-current { background: var(--wash); border-left-color: var(--focus); font-weight: 700; }
+.ge-event.is-future { color: var(--ink-3); }
+
+.ge-status { margin-top: 28px; padding-top: 10px; border-top: 1px solid var(--rule-2); font-size: var(--type-s); color: var(--ink-3); }
+
+/* The diagram's marks. Colour carries data and is set on the element;
+   what is here is structure, state and type. */
+.ge-zone { fill: #f4f5f7; stroke: none; }
+.ge-zone-label { font-size: var(--type-s); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; fill: #9aa0a8; }
+.ge-halo { stroke: var(--focus); stroke-linecap: round; fill: none; }
+.ge-halo--focused { stroke-opacity: 0.22; }
+.ge-halo--affected { stroke-opacity: 0.12; }
+.ge-branch { cursor: pointer; }
+.ge-branch--dimmed, .ge-bus--dimmed { opacity: 0.25; }
+.ge-line-id { font-size: var(--type-s); fill: #8a9099; paint-order: stroke; stroke: #ffffff; stroke-width: 3px; stroke-linejoin: round; }
+.ge-branch--focused .ge-line-id, .ge-branch--affected .ge-line-id { fill: var(--ink); font-weight: 700; font-size: var(--type-base); }
+.ge-breaker-open { fill: #ffffff; stroke: var(--ink); stroke-width: 1.6; }
+.ge-tag-box { fill: #ffffff; stroke: var(--ink); stroke-width: 1; }
+.ge-tag { font-size: var(--type-base); font-weight: 700; fill: var(--ink); }
+
+.ge-bus { cursor: pointer; }
+.ge-busbar { stroke: var(--ink); stroke-width: 1.3; }
+.ge-busbar--dead { stroke: #a5aab2; stroke-dasharray: 3 2; }
+.ge-bus-id { font-size: var(--type-l); font-weight: 700; fill: var(--ink); paint-order: stroke; stroke: #ffffff; stroke-width: 3px; stroke-linejoin: round; }
+.ge-bus-halo { fill: none; stroke: var(--focus); stroke-width: 2; }
+.ge-bus-halo--affected { stroke-dasharray: 4 3; }
+.ge-stub { stroke: var(--ink); stroke-width: 1.3; }
+.ge-generator { fill: #ffffff; stroke: var(--ink); stroke-width: 1.4; }
+.ge-generator-wave { fill: none; stroke: var(--ink); stroke-width: 1.2; }
+.ge-ext-grid { fill: #ffffff; stroke: var(--ink); stroke-width: 1.4; }
+.ge-ext-grid-cross { stroke: var(--ink); stroke-width: 1; }
+/* A bus under a voltage limit: state, drawn apart from the fill. */
+.ge-limit-outline { fill: none; stroke: var(--ink); stroke-width: 3; }
+.ge-limit-ring { fill: none; stroke: var(--ink); stroke-width: 1.4; }
+.ge-load-stem { stroke: var(--ink); stroke-width: 1.3; }
+.ge-load-head { fill: var(--ink); stroke: var(--ink); stroke-width: 1; }
+.ge-load--shed.ge-load-head { fill: #ffffff; }
+.ge-load--lost.ge-load-stem, .ge-load--lost.ge-load-head { stroke: #a5aab2; stroke-dasharray: 2 2; }
+.ge-load--lost.ge-load-head { fill: #ffffff; }
+
+.ge-legend-title { font-size: var(--type-m); font-weight: 700; fill: var(--ink); }
+.ge-legend-text { font-size: var(--type-m); fill: var(--ink-2); }
+  
+/* =========================================================================
+   The masthead every page carries: the name and the three pages.
+   ========================================================================= */
+.ge-masthead {
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-2) var(--space-5);
+  border-bottom: 1px solid var(--rule); padding-bottom: var(--space-2); margin-bottom: var(--space-5);
+}
+.ge-masthead-name { font-size: var(--type-base); font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink); text-decoration: none; }
+.ge-pages { display: flex; gap: var(--space-5); }
+.ge-page-tab { font-size: var(--type-base); color: var(--ink-3); text-decoration: none; padding: var(--space-1) 0; border-bottom: 3px solid transparent; margin-bottom: -11px; }
+.ge-page-tab:hover { color: var(--ink); }
+.ge-page-tab--current { color: var(--ink); font-weight: 700; border-bottom-color: var(--ink); }
+@media (max-width: 640px) {
+  .ge-masthead { justify-content: flex-start; }
+  .ge-pages { gap: var(--space-4); }
+  .ge-masthead-name { font-size: var(--type-s); }
+}
+.ge-absent { max-width: 60em; padding: var(--space-6) 0; border-top: 4px solid var(--ink); padding-top: var(--space-3); }
+.ge-absent a, .st-absent a, .ge-model a { color: var(--ink); }
+
+/* =========================================================================
+   The Stepper
+   ========================================================================= */
+.st-intro { border-top: 4px solid var(--ink); padding-top: 14px; margin-bottom: var(--space-5); max-width: 980px; }
+.st-intro .ge-title { margin-bottom: var(--space-2); }
+
+.st-controls {
+  display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-3) var(--space-5);
+  padding: var(--space-3) 0 var(--space-4); border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); margin-bottom: var(--space-5);
+}
+.st-control { display: flex; flex-direction: column; gap: var(--space-1); }
+.st-control-name { font-size: var(--type-s); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-2); }
+.st-control select { font: inherit; font-size: var(--type-base); color: var(--ink); padding: 4px 6px; border: 1px solid var(--rule); background: var(--paper); max-width: 100%; }
+.st-choices { margin-bottom: 0; gap: 0; flex-wrap: wrap; }
+.st-choices .ge-switch-option { margin-left: -1px; font-variant-numeric: tabular-nums; }
+.st-choices .ge-switch-option:first-child { margin-left: 0; }
+.st-back { align-self: end; }
+
+/* The stage: the timeline is the hero, with the network under it; the
+   event in words, its device's machine and the event list beside them. On a
+   narrow screen one column, in reading order: timeline, event, machine,
+   network, events. */
+.st-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, min(660px, 48%));
+  gap: var(--space-5) var(--gutter);
+  align-items: start;
+}
+.st-main, .st-side { display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; }
+.st-figure { border-top: 1px solid var(--rule); padding-top: var(--space-3); }
+.st-events { border-top: 1px solid var(--rule); padding-top: var(--space-3); }
+@media (max-width: 1100px) {
+  .st-stage { grid-template-columns: minmax(0, 1fr); }
+  .st-main, .st-side { display: contents; }
+  .st-hero { order: 1; }
+  .st-now { order: 2; }
+  .st-machine { order: 3; }
+  .st-figure { order: 4; }
+  .st-events { order: 5; }
+}
+
+.st-transport { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.st-clock { display: flex; align-items: baseline; gap: var(--space-3); }
+.st-clock .ge-clock-time { font-size: var(--type-title); }
+.st-buttons { display: flex; gap: var(--space-1); }
+.st-step { font-size: var(--type-base); min-width: 2.6em; padding: 6px 10px; }
+.st-play { min-width: 7em; }
+.st-lanes-box { width: 100%; margin-top: var(--space-1); }
+.st-lanes { display: block; width: 100%; height: auto; }
+.st-lanes-key { margin-top: var(--space-2); }
+
+.st-tick { stroke: var(--ink-3); stroke-width: 1; }
+.st-tick-label { font-size: var(--type-s); fill: var(--ink-2); font-variant-numeric: tabular-nums; }
+.st-axis-rule { stroke: var(--rule); stroke-width: 1; }
+.st-lane { cursor: pointer; }
+.st-lane-hit { fill: transparent; }
+.st-lane:hover .st-lane-hit { fill: var(--wash); }
+.st-lane--selected .st-lane-hit { fill: var(--wash); }
+.st-lane-label { font-size: var(--type-m); fill: var(--ink-2); }
+.st-lane--selected .st-lane-label { fill: var(--ink); font-weight: 700; }
+.st-span-rule { stroke: var(--ink-3); stroke-width: 1; }
+.st-span--waiting .st-span-bar { fill: var(--tone-waiting); }
+.st-span--other .st-span-bar { fill: var(--tone-other); }
+.st-span--done .st-span-bar { fill: var(--tone-done); }
+.st-span-label { font-size: var(--type-s); fill: var(--ink); }
+.st-span--done .st-span-label { fill: var(--paper); }
+.st-move { stroke: var(--ink); stroke-width: 1.5; }
+.st-future { fill: var(--paper); fill-opacity: 0.6; pointer-events: none; }
+.st-cursor { stroke: var(--ink); stroke-width: 1.5; pointer-events: none; }
+.st-current-ring { fill: var(--paper); stroke: var(--ink); stroke-width: 2.5; pointer-events: none; }
+
+.st-now { border-top: 2px solid var(--ink); padding-top: var(--space-3); }
+.st-now-headline { font-size: var(--type-xl); font-weight: 700; line-height: 1.3; margin-bottom: var(--space-2); }
+.st-now-reasons { list-style: none; display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--type-base); color: var(--ink-2); }
+.st-now-reasons li { padding-left: var(--space-3); border-left: 2px solid var(--rule); }
+
+.st-machine { border-top: 1px solid var(--rule); padding-top: var(--space-3); }
+/* The machine drawing is shown at its own size, never scaled: its labels
+   are set at 13 px and its state names at 15 px, and stay so. Where the box
+   is narrower than the drawing (a phone), the box scrolls sideways. */
+.st-machine-box { width: 100%; margin: var(--space-2) 0; overflow-x: auto; }
+.gbm-machine { display: block; max-width: none; margin: 0 auto; }
+.st-machine-now { font-size: var(--type-base); }
+.st-machine-key { width: 100%; margin: var(--space-3) 0 var(--space-2); }
+.gbm-key { display: block; }
+
+.st-events .ge-events { max-height: 420px; }
+.st-events-title { margin-top: var(--space-5); }
+
+.st-absent { border-top: 4px solid var(--ink); padding-top: var(--space-3); max-width: 60em; display: flex; flex-direction: column; gap: var(--space-3); font-size: var(--type-l); }
+.st-absent-title { font-size: var(--type-3xl); font-weight: 700; }

@@ -6,11 +6,11 @@
 -- | and the page's one listener on the diagram's box reads it
 -- | (`GE.Component.App`), so the selection lives in Halogen and nowhere else.
 -- |
--- | WORKAROUND, upstream/HYLOGRAPH-GAPS.md, gap A: HATS reuses an element by its
--- | position among its siblings, whatever its tag, and re-sets the
--- | attributes it is given without removing others. So every element here
--- | is given the same attributes on every render, and everything whose
--- | number varies is drawn by a keyed `forEach` inside a group of its own.
+-- | A redraw re-renders the whole tree (`Hylograph.HATS.InterpreterTick.
+-- | rerender`): an element of another kind at a position is replaced, and an
+-- | attribute a redraw no longer names is removed, so each mark is drawn with
+-- | only what it has. The branches, buses and device tags are keyed joins, so
+-- | a mark keeps its element from one redraw to the next.
 module GE.Diagram.Draw
   ( diagramTree
   , LegendMode(..)
@@ -20,20 +20,23 @@ module GE.Diagram.Draw
 
 import Prelude
 
-import Data.Array (any, filter, find, foldl, mapMaybe, range)
-import Data.Int (toNumber)
+import Data.Array (any, filter, find, foldl, mapMaybe)
+import Data.Array.NonEmpty as NonEmptyArray
 import Data.Maybe (Maybe(..), fromMaybe, maybe)
 import Data.Newtype (unwrap)
 import Data.Number (abs, sqrt)
 import Data.Number.Format (fixed, toStringWith)
-import Data.String as String
 import GE.Diagram.Encoding (VoltageState(..), deadColour, ink, loadingColour, loadingStops, mutedInk, openColour, severityWidth, unratedWidth, voltageColour, voltageDomain, voltageStateLabel)
 import Grid.Severity (defaultLimits)
 import GE.Diagram.Layout (Point, Side(..), diagramHeight, diagramWidth, zoneLabel, zoneRegions)
 import GE.Diagram.Scene (BranchMark, BusMark, Emphasis(..), LinePattern(..), LoadMark(..), Scene, Source(..), emphasisLabel, linePatternLabel)
 import Grid.Types (Severity(..)) as Grid
+import Hylograph.Components.Legend (LineStyle(..), Ramp, SwatchShape(..), estimateTextWidth, rampConfig, rampLegend)
+import Hylograph.Components.Legend as Legend
+import Hylograph.Components.Theme (Theme, defaultTheme)
 import Hylograph.HATS (Attr, Tree, elem, forEach, staticNum, staticStr)
 import Hylograph.Internal.Element.Types (ElementType(..))
+import Hylograph.Scale as Scale
 
 -- =============================================================================
 -- Small helpers
@@ -122,7 +125,7 @@ branchMark b =
     ]
     ( [ segment [ str "class" "ge-hit", str "stroke" "transparent", num "stroke-width" 16.0 ]
       , segment
-          [ str "class" "ge-line"
+          ( [ str "class" "ge-line"
           , str "stroke" (case b.pattern of
               Closed -> b.colour
               Open -> if marked then ink else openColour
@@ -130,12 +133,13 @@ branchMark b =
           , num "stroke-width" (case b.pattern of
               Closed -> b.width
               _ -> if marked then 2.5 else 2.0)
-          , str "stroke-dasharray" (case b.pattern of
-              Closed -> "none"
-              Open -> "7 5"
-              Dead -> "1.5 4")
           , str "stroke-linecap" (if b.pattern == Dead then "round" else "butt")
           ]
+              <> case b.pattern of
+                Closed -> []
+                Open -> [ str "stroke-dasharray" "7 5" ]
+                Dead -> [ str "stroke-dasharray" "1.5 4" ]
+          )
       , text
           [ num "x" (middle.x + normal.x * 11.0)
           , num "y" (middle.y + normal.y * 11.0 + 3.5)
@@ -170,12 +174,11 @@ branchMark b =
         [ elem Rect [ num "x" (p.x - 5.5), num "y" (p.y - 5.5), num "width" 11.0, num "height" 11.0, str "class" "ge-breaker-open" ] [] ]
     _ -> []
 
--- | About how wide a run of bold text is, at a font size.
--- | WORKAROUND, upstream/HYLOGRAPH-GAPS.md, gap B: hylograph-components has
--- | `estimateTextWidth` in `Hylograph.Components.Legend` but does not
--- | export it, so this is a local stand-in.
+-- | About how wide a run of bold text is, at a font size: the legend's own
+-- | estimate (`Hylograph.Components.Legend.estimateTextWidth`, for regular
+-- | weight), a tenth wider for bold.
 boldTextWidth :: Number -> String -> Number
-boldTextWidth fontSize words = fontSize * 0.6 * toNumber (String.length words)
+boldTextWidth fontSize words = 1.1 * estimateTextWidth fontSize words
 
 -- =============================================================================
 -- Device tags: one layer above everything, placed so that none overlap
@@ -254,30 +257,13 @@ busMark b =
               , str "class" (if b.fill == Nothing then "ge-busbar ge-busbar--dead" else "ge-busbar")
               ]
               []
-          -- The state, apart from the fill (`GE.Diagram.Encoding.voltageState`):
-          -- a heavy outline below the warning limit, and a ring around it as
-          -- well below the critical one. Both are always drawn, shown or not,
-          -- so the bus's elements keep one shape (gap A).
-          , elem Rect
-              [ num "x" (at.x - 23.0)
-              , num "y" (at.y - 4.5)
-              , num "width" 46.0
-              , num "height" 9.0
-              , str "class" "ge-limit-outline"
-              , str "display" (if underWarning then "inline" else "none")
-              ]
-              []
-          , elem Rect
-              [ num "x" (at.x - 27.5)
-              , num "y" (at.y - 9.0)
-              , num "width" 55.0
-              , num "height" 18.0
-              , str "class" "ge-limit-ring"
-              , str "display" (if underCritical then "inline" else "none")
-              ]
-              []
-          , label
           ]
+        -- The state, apart from the fill (`GE.Diagram.Encoding.voltageState`):
+        -- a heavy outline below the warning limit, and a ring around it as
+        -- well below the critical one.
+        <> (if underWarning then [ elem Rect [ num "x" (at.x - 23.0), num "y" (at.y - 4.5), num "width" 46.0, num "height" 9.0, str "class" "ge-limit-outline" ] [] ] else [])
+        <> (if underCritical then [ elem Rect [ num "x" (at.x - 27.5), num "y" (at.y - 9.0), num "width" 55.0, num "height" 18.0, str "class" "ge-limit-ring" ] [] ] else [])
+        <> [ label ]
     )
   where
   at = b.placement.at
@@ -361,13 +347,15 @@ busMark b =
 -- The legend: drawn below the diagram, never on it
 -- =============================================================================
 
--- | WORKAROUND, upstream/HYLOGRAPH-GAPS.md, gap C: `Hylograph.Components.Legend`
--- | draws categorical swatches only, so the two continuous ramps with
--- | ticks, the line weights and the dash styles are drawn here by hand.
--- |
--- | Four small drawings, each at its own size in CSS pixels (no `viewBox`
--- | scaling), so the legend's text is the size the stylesheet says at every
+-- | Five small drawings, each at its own size in CSS pixels (no `viewBox`
+-- | scaling), so the legend's text is the size the theme says at every
 -- | window width. The page lays them out in a row that wraps.
+-- |
+-- | The two ramps and the line swatches are `Hylograph.Components.Legend`'s
+-- | (`rampLegend`, `legend` with `SwatchStroke`); each is placed under its
+-- | title in a drawing of the page's. The voltage ramp also carries the
+-- | shedding relay's pick-up, which is an annotation of this page's and is
+-- | drawn here in the ramp's own geometry.
 data LegendMode = AnalysisLegend | ProtectionLegend
 
 derive instance eqLegendMode :: Eq LegendMode
@@ -380,10 +368,35 @@ type Legend =
   , symbols :: Tree
   }
 
+-- | The legend's type: the page's sans-serif, 13 px, in the page's second
+-- | ink. The library draws its labels with the theme's attributes, so the
+-- | stylesheet's legend rules do not reach them.
+legendTheme :: Theme
+legendTheme = defaultTheme
+  { fontFamily = "\"Helvetica Neue\", Helvetica, Arial, system-ui, sans-serif"
+  , axisFontSize = 13.0
+  , axisTextColor = "#4a4f57"
+  , axisColor = mutedInk
+  }
+
 -- | Room left of a ramp and right of it, so that the labels of its end
 -- | ticks, centred on them, are inside the drawing.
 inset :: Number
 inset = 16.0
+
+-- | Where a library drawing starts below its title.
+belowTitle :: Number
+belowTitle = 18.0
+
+-- | A ramp `barWidth` wide, inset on both sides, as `rampLegend` lays it out.
+rampOf :: Number -> Ramp -> Tree
+rampOf barWidth ramp =
+  rampLegend
+    { config: rampConfig
+        { layout = { width: barWidth + 2.0 * inset, height: 44.0, margin: { top: 4.0, right: inset, bottom: 4.0, left: inset } } }
+    , ramp
+    , theme: legendTheme
+    }
 
 -- | The legend for a mode. `shedAt` is the under-voltage relay's pick-up in
 -- | per unit, when the page knows it (from the artifact, or the run's
@@ -391,46 +404,57 @@ inset = 16.0
 legendTrees :: LegendMode -> Maybe Number -> Legend
 legendTrees mode shedAt =
   { loading:
-      part "Line colour: loading, % of rating" (260.0 + 2.0 * inset)
-        ( [ elem Defs []
-              [ elem LinearGradient [ str "id" "ge-loading-ramp", str "x1" "0", str "x2" "1", str "y1" "0", str "y2" "0" ]
-                  (map (\s -> elem Stop [ str "offset" (numberText 3 (s.at / 130.0)), str "stop-color" s.colour ] []) loadingStops)
-              ]
-          , elem Rect [ num "x" inset, num "y" 26.0, num "width" 260.0, num "height" 10.0, str "fill" "url(#ge-loading-ramp)" ] []
-          ]
-            <> map (\v -> tick (inset + 260.0 * v / 130.0) 36.0 (numberText 0 v)) [ 0.0, 60.0, 80.0, 100.0, 130.0 ]
-        )
+      part "Line colour: loading, % of rating" (loadingWidth + 2.0 * inset)
+        [ placed
+            ( rampOf loadingWidth
+                { gradientId: "ge-loading-ramp"
+                , low: 0.0
+                , high: 130.0
+                , colour: loadingColour
+                , ticks: map (\(Scale.Stop stop) -> stop.at) (NonEmptyArray.toArray loadingStops)
+                , format: numberText 0
+                }
+            )
+        ]
   , lines: case mode of
       AnalysisLegend ->
-        part "Line weight: taking it out (N-1)" 250.0
-          [ weight 0.0 Grid.Safe "safe"
-          , weight 70.0 Grid.Warning "warning"
-          , weight 164.0 Grid.Critical "critical"
+        part "Line weight: taking it out (N-1)" 300.0
+          [ swatches
+              [ stroke "safe" mutedInk (severityWidth Grid.Safe) Solid
+              , stroke "warning" mutedInk (severityWidth Grid.Warning) Solid
+              , stroke "critical" mutedInk (severityWidth Grid.Critical) Solid
+              ]
           ]
       ProtectionLegend ->
-        part "Line state" 250.0
-          [ swatchLine 0.0 "none" (loadingColour 40.0) unratedWidth "closed"
-          , swatchLine 82.0 "7 5" openColour 2.0 "open"
-          , swatchLine 150.0 "1.5 4" deadColour 2.0 "no source"
+        part "Line state" 300.0
+          [ swatches
+              [ stroke "closed" (loadingColour 40.0) unratedWidth Solid
+              , stroke "open" openColour 2.0 (CustomDash "7 5")
+              , stroke "no source" deadColour 2.0 (CustomDash "1.5 4")
+              ]
           ]
   , voltage:
       part "Bus fill: voltage, pu" (voltageWidth + 2.0 * inset)
-        ( [ elem Defs []
-              [ elem LinearGradient [ str "id" "ge-voltage-ramp", str "x1" "0", str "x2" "1", str "y1" "0", str "y2" "0" ]
-                  (map (\i -> let t = toNumber i / 10.0 in elem Stop [ str "offset" (numberText 2 t), str "stop-color" (voltageColour (voltageDomain.low + t * (voltageDomain.high - voltageDomain.low))) ] []) (range 0 10))
-              ]
-          , elem Rect [ num "x" inset, num "y" 26.0, num "width" voltageWidth, num "height" 10.0, str "fill" "url(#ge-voltage-ramp)", str "stroke" ink, num "stroke-width" 0.6 ] []
+        ( [ placed
+              ( rampOf voltageWidth
+                  { gradientId: "ge-voltage-ramp"
+                  , low: voltageDomain.low
+                  , high: voltageDomain.high
+                  , colour: voltageColour
+                  , ticks: [ defaultLimits.criticalVoltagePu, defaultLimits.warningVoltagePu, 1.0, voltageDomain.high ]
+                  , format: numberText 2
+                  }
+              )
           ]
-            <> map (\v -> tick (voltageAt v) 36.0 (numberText 2 v)) voltageTicks
             -- Where the shedding relay acts, when the page knows: a longer
             -- tick, labelled on a second row so that it does not crowd the
-            -- limits' labels. Always drawn, shown or not (gap A).
-            <>
-              [ elem Group [ str "class" "ge-legend-shed", str "display" (if shedAt == Nothing then "none" else "inline") ]
-                  [ elem Line [ num "x1" (voltageAt shed), num "y1" 36.0, num "x2" (voltageAt shed), num "y2" 56.0, str "stroke" ink, num "stroke-width" 1.0 ] []
-                  , text [ num "x" (voltageAt shed), num "y" 67.0, str "text-anchor" "middle", str "class" "ge-legend-text" ] ("shed " <> numberText 2 shed)
-                  ]
-              ]
+            -- limits' labels.
+            <> case shedAt of
+              Nothing -> []
+              Just shed ->
+                [ elem Line [ num "x1" (voltageAt shed), num "y1" (belowTitle + 14.0), num "x2" (voltageAt shed), num "y2" 56.0, str "stroke" ink, num "stroke-width" 1.0 ] []
+                , text [ num "x" (voltageAt shed), num "y" 67.0, str "text-anchor" "middle", str "class" "ge-legend-text" ] ("shed " <> numberText 2 shed)
+                ]
         )
   , limits:
       part "Bus state: under a voltage limit" 230.0
@@ -455,15 +479,13 @@ legendTrees mode shedAt =
         ]
   }
   where
-  height = 70.0
+  height = 72.0
 
+  loadingWidth = 260.0
   voltageWidth = 300.0
-  shed = fromMaybe 0.92 shedAt
   voltageAt v = inset + voltageWidth * (v - voltageDomain.low) / (voltageDomain.high - voltageDomain.low)
-  voltageTicks = [ defaultLimits.criticalVoltagePu, defaultLimits.warningVoltagePu, 1.0, voltageDomain.high ]
 
-  -- One drawing, `width` CSS pixels wide, with its title. It is the same
-  -- element with the same attributes on every render (gap A).
+  -- One drawing, `width` CSS pixels wide, with its title.
   part title width children =
     elem SVG
       [ str "viewBox" ("0 0 " <> show width <> " " <> show height)
@@ -475,16 +497,21 @@ legendTrees mode shedAt =
       ]
       ([ text [ num "x" 0.0, num "y" 14.0, str "class" "ge-legend-title" ] title ] <> children)
 
-  tick x y label =
-    elem Group []
-      [ elem Line [ num "x1" x, num "y1" y, num "x2" x, num "y2" (y + 5.0), str "stroke" mutedInk, num "stroke-width" 1.0 ] []
-      , text [ num "x" x, num "y" (y + 18.0), str "text-anchor" "middle", str "class" "ge-legend-text" ] label
-      ]
+  -- A library drawing, under the title.
+  placed tree = elem Group [ str "transform" ("translate(0," <> show belowTitle <> ")") ] [ tree ]
 
-  weight x severity label = swatchLine x "none" mutedInk (severityWidth severity) label
+  stroke label colour width style = { label, color: colour, shape: SwatchStroke { style, width } }
 
-  swatchLine x dash colour width label =
-    elem Group []
-      [ elem Line [ num "x1" x, num "y1" 31.0, num "x2" (x + 26.0), num "y2" 31.0, str "stroke" colour, num "stroke-width" width, str "stroke-dasharray" dash ] []
-      , text [ num "x" (x + 32.0), num "y" 35.0, str "class" "ge-legend-text" ] label
-      ]
+  swatches items =
+    placed
+      ( Legend.legend
+          { config: Legend.config
+              { layout = { width: 300.0, height: 26.0, margin: { top: 13.0, right: 4.0, bottom: 4.0, left: 2.0 } }
+              , swatchSize = 26.0
+              , swatchLabelGap = 6.0
+              , itemSpacing = 16.0
+              }
+          , items
+          , theme: legendTheme
+          }
+      )

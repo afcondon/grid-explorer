@@ -1,0 +1,24 @@
+# A Glassbox machine, drawn as a HATS tree: its states and transitions from
+# the artifact (Glassbox's edge set, laid out by hylograph-layout's
+# state-machine layout through glassbox-draw), with a state lit, a
+# transition marked and a pending deadline shown.
+#
+# Its own package so that the compiler holds it to its dependencies: Glassbox
+# and Hylograph only, nothing of the Grid Explorer. It is written to move
+# upstream (upstream/glassbox-machine-drawing.md).
+package:
+  name: glassbox-machine-drawing
+  dependencies:
+    - arrays
+    - foldable-traversable
+    - glassbox
+    - glassbox-draw
+    - hylograph-graph
+    - hylograph-layout
+    - hylograph-selection
+    - maybe
+    - numbers
+    - ordered-collections
+    - prelude
+    - strings
+    - tuples

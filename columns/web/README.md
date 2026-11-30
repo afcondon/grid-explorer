@@ -1,8 +1,44 @@
-# The page
+# The pages
 
-A Halogen page that draws with Hylograph's HATS (`hylograph-selection`). There
-is no D3 and no foreign drawing code: every mark is placed by PureScript, and
-every field it reads is typed against `api/` and `devices/`.
+Two Halogen pages, each its own bundle in its own directory under `public/`,
+drawn with Hylograph's HATS (`hylograph-selection`). There is no D3 and no
+foreign drawing code: every mark is placed by PureScript, and every field
+read is typed against `api/` and `devices/`.
+
+| Path | Module | Needs |
+|---|---|---|
+| `public/stepper/` | `GE.Stepper.Main` | nothing but static files: `data/` (built by `make stepper-data`) |
+| `public/lab/` | `GE.Main` | the API behind `/api` (`serve.mjs`) |
+| `public/index.html` | | a redirect to `stepper/` until the overview page exists |
+
+Both carry `GE.Shell.masthead` (Overview, Stepper, Lab) and one stylesheet,
+`style/ge.css`, whose colours, type scale and spacing are custom properties;
+`make web` copies it beside each page so each directory is complete alone.
+
+`machine-drawing/` is a package of its own, `glassbox-machine-drawing`
+(`Glassbox.Draw.Machine`): a Glassbox machine as a HATS tree, depending on
+Glassbox and Hylograph only (`upstream/glassbox-machine-drawing.md`).
+
+The libraries: `hylograph-selection` and `hylograph-components` are taken
+by path from the local checkouts of their fix branches
+(`spago.yaml`), **temporarily, until both release 0.8.0**.
+
+## The Stepper
+
+`GE.Stepper.App`. Loads the two device artifacts and the recording for the
+load factor shown (`GE.Stepper.Data`), runs the scenario with
+`Grid.Stepper.runFrom`, and draws: the timeline lanes (`GE.Stepper.Lanes`,
+drawn at the measured width of their box, so the text is real size), the
+event in words (`GE.Stepper.Narrative`: the guard that held is evaluated by
+`Glassbox.Run.evalGuard` on the device's world at that moment), the
+machine of the current event's device or a kept one (laid out for the
+measured width of its box by `Glassbox.Draw.Machine.fittedLayout`: left to
+right if it fits, else top to bottom, shown at its own size), the single-line
+diagram (`GE.Diagram.*`, shared with the Lab) and the event list. The state
+is in the URL fragment. A state not in the recording shows
+`#not-recorded`. Keys: arrows step, Home and End, space plays.
+
+# The Lab
 
 ## What it shows
 
@@ -79,17 +115,20 @@ the answer with `Grid.Api.protectionReportCodec`: the codecs the API encodes
 with, compiled into the page from `api/` and `devices/`. The page has no
 codec of its own for any answer.
 
-## What it works around
+## What it worked around
 
-Four things the page needed from Hylograph and did not find are written up,
-with minimal reproductions, in `upstream/HYLOGRAPH-GAPS.md`.
-Each workaround is marked in the code (`git grep "HYLOGRAPH-GAPS.md, gap"`).
+Four things the page needed from Hylograph are written up in
+`upstream/HYLOGRAPH-GAPS.md`. All four are fixed on the libraries' branches
+and the workarounds are gone. With no API behind it (a static host, or the
+API down), the Lab says so in one sentence and points at the Stepper and
+the install instructions (`GE.Data.Loader.Failure`: `Unreachable`).
 
 ## Check
 
 ```bash
-make check-page                                      # own API and page server on spare ports
-PAGE_URL=http://127.0.0.1:3144 node check/page.mjs   # a page already served
+make check-page                                      # the Lab: own API and page server on spare ports
+PAGE_URL=http://127.0.0.1:3144 node check/page.mjs   # a page already served (it opens /lab/)
+make check-stepper                                   # the Stepper: every recorded run replayed, then the page
 ```
 
 Screenshots go to `build/page-screenshots/`.

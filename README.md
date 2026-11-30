@@ -6,7 +6,10 @@ N-1 contingency analysis, a simulation of protection relays acting over time,
 and topology metrics, over pandapower's `case30` (the MATPOWER case, a
 modified IEEE 30-bus system), with a page to drive them: move the load
 factor, take out a line, change a relay's settings, scrub through what the
-relays do. The operating point, the
+relays do. The hosted demo is the **Stepper**: a protection run stepped
+event by event in your browser, with no server, against power flows
+recorded from pandapower. The **Lab** is the interactive page that needs
+the API running. The operating point, the
 verdicts, the relays' runtime, the graph search and the arithmetic are
 PureScript, compiled to Python by [Pythia](https://github.com/afcondon/Pythia)
 (`purepy`). The relays' behaviour is data: two
@@ -17,10 +20,12 @@ pandapower's.
 ## Build, check, run
 
 ```bash
-make          # Python environment, API (PureScript -> Python), JS test column, page
+make          # Python environment, API (PureScript -> Python), JS test column, the two
+              # pages, and the Stepper's recorded power flows (about 80 s, needs pandapower)
 make check    # the device machines; the analysis on JS against Python; the API against
-              # its native reference; the page
-make run      # API on 127.0.0.1:3033, page on http://localhost:3034
+              # its native reference; every Stepper run replayed in JS against Python;
+              # the Stepper from a plain static server; the Lab
+make run      # API on 127.0.0.1:3033, pages on http://localhost:3034 (/stepper/, /lab/)
 ```
 
 You need `spago`, `purs`, `node`, [`uv`](https://docs.astral.sh/uv/), and a
@@ -34,9 +39,16 @@ the Pythia checkout's HEAD, the binary's path and build time, and
 `stale-binary` (with a warning) if that binary is older than HEAD's commit.
 purepy cannot say what it was built from (`bin/purepy-revision.sh`).
 
-Nothing built is committed: `make` produces the Python from the PureScript and
-the page bundle from its source every time. The Python packages are pinned by
-`uv.lock`.
+Nothing built is committed: `make` produces the Python from the PureScript,
+the page bundles from their source, and the Stepper's recording from
+pandapower every time. The Python packages are pinned by `uv.lock`.
+
+**Temporary path dependency.** `columns/web` takes `hylograph-selection` and
+`hylograph-components` by relative path from local checkouts of their fix
+branches (`../../../../purescript-hylograph-libs/…`, branches
+`fix/hats-rerender-and-friends` and `fix/legend-exports-and-ramps`), so a
+clone builds only beside them. This is until both libraries release 0.8.0;
+then it goes back to the registry (`upstream/HYLOGRAPH-GAPS.md`).
 
 ## Layout
 
@@ -64,6 +76,7 @@ core/src/                THE ANALYSIS                                   FFI-free
   Grid/Request.purs        what a request may ask, and every refusal's words
   Grid/Transcript.purs     record a solver's calls; answer from the record
   Grid/Scenarios.purs      the demo case, and the questions the JS test asks
+  Grid/Stepper.purs        the Stepper's recorded space, its recording, and a run from it
 columns/python/          the API server
   src/Main.purs            routes
   src/Grid/Pandapower.purs the solver: pandapower behind three foreign calls
@@ -71,13 +84,16 @@ columns/python/          the API server
   src/Check/Entry.purs     entry points for native/compare.py and check/record.py
   ffi-py/                  the foreigns (pandapower, Flask, os.environ, open)
 columns/node/            the same core on the stock JS backend, against a transcript
-columns/web/             the page: Halogen, drawn with Hylograph's HATS, no D3 and no foreign
-                           drawing code (columns/web/README.md)
+columns/web/             the pages, Stepper and Lab: Halogen, drawn with Hylograph's HATS, no
+                           D3 and no foreign drawing code (columns/web/README.md)
+  machine-drawing/         Glassbox.Draw.Machine: a Glassbox machine as a HATS tree (Glassbox and
+                           Hylograph only; written to move upstream)
+  style/ge.css             the one stylesheet: colours, type scale, spacing as custom properties
 native/                  the same analysis in plain Python, and the differ
   protection_native.py     the protection simulation, with a small Glassbox interpreter
   seam.py                  the protection seam's per-solve figures, measured
-serve.mjs                serves the page and forwards /api to the API
-check/                   the HTTP check, the page check, the transcript recorder
+serve.mjs                serves the pages (/ redirects to /stepper/) and forwards /api to the API
+check/                   the HTTP check, the page checks, the transcript and Stepper recorders
 bin/purepy-revision.sh   records which purepy built the API
 upstream/                gaps in pandapower, Pythia, Glassbox and Hylograph, one file
                            each, with a reproduction; none filed (upstream/README.md)
@@ -131,6 +147,96 @@ different questions.
 This is the differential method the backends use one level down, applied to
 this program's logic. It says the PureScript means the same thing on both
 backends. It does not say the model is right.
+
+## The Stepper
+
+`/stepper/`, static: it runs with no `/api` from any file server
+(`python3 -m http.server` in `columns/web/public` is enough, and so is the
+`stepper/` directory served alone). It says what it is in two sentences: the
+relays you are stepping through are running in your browser, from the same
+machine files and the same PureScript simulation that run in Python beside
+pandapower; only pandapower's power-flow answers were recorded.
+
+**How.** `Grid.Stepper.runFrom` is `Grid.Protection.protect`, the function
+behind `POST /api/protection`, compiled by `purs` into the page and handed
+a solver that answers from a recording (`Grid.Transcript.replaying`). The
+recording is a build product of `make stepper-data`
+(`check/record_stepper.py`): `Grid.Stepper.recordAt`, under purepy, runs
+every scenario of the recorded space against pandapower with a solver that
+writes each call down, and keeps each question once. A question that is not
+in the recording is a typed `NotRecorded`, not a crash: the page says the
+state was not recorded, which power flow it needed, and points at the Lab.
+Rebuilding the recording needs pandapower; the page itself needs nothing.
+
+**The recorded space** (`Grid.Stepper`): each of the 41 branches out alone;
+at load factors 0.70 (the default), 0.80, 0.90, 0.95, 1.00, 1.05, 1.10 and
+1.20, closer together where the relays act; with under-voltage shedding off
+and on; under four settings presets: defaults, no reclose, three recloses, a
+4 s trip delay. 2,624 runs, 3,064 distinct power flows. One file per load
+factor, loaded when that load factor is first shown. Measured on 30
+November 2026:
+
+| | raw | gzipped |
+|---|---:|---:|
+| all eight recordings | 9,175,341 B | 1,587,581 B |
+| `lf-070.json` (the opening) | 153,405 B | 29,781 B |
+| `lf-120.json` (the largest) | 2,549,194 B | 434,029 B |
+| the page's bundle (minified) | 393,334 B | 96,113 B |
+| first load: page, stylesheet, bundle, both artifacts, `lf-070.json` | 578,755 B | 133,973 B |
+
+The recordings hold the solver's requests whole (every load and generator
+set-point), which repeat from call to call and cost almost nothing
+gzipped; the answers were not trimmed, so the byte-for-byte check holds
+exactly. Recording takes about 80 s on the Mini, one process per load
+factor.
+
+**What it shows.** The timeline is the hero: one lane per device that
+moves, its states over the run (a thin rule while resting, light while a
+deadline runs, dark when final: tones derived from the artifact), the moves
+ticked, the move on the cursor ringed, the future pale. Step forward and
+back, play, scrub, or click a move. Beside it, the event in words: which
+device, which transition, the event or deadline that set it off, the guard
+that held and those that did not, with their values (evaluated by
+Glassbox's own `evalGuard` on the device's world at that moment), what
+entering the state does, and what alarm is now pending. Under that, the
+state machine of the current event's device (or a kept one: click its
+lane), drawn from its artifact by `Glassbox.Draw.Machine`, with the state
+it is in filled, the move just taken heavy, a running deadline dark with
+its due time under its name, and the disturbance's edges dotted, faint and
+unnamed; a key under it names each mark. The drawing is shown at its own
+size, never scaled, so its labels are 13 px and its state names 15 px: at
+1440 px wide the right column is 660 px and the machine is laid out left
+to right beside the timeline, all of it (timeline, the event's words and
+the machine) in the first 900 px; where the column is narrower it is laid
+out top to bottom; on a phone top to bottom at 12 and 14 px, scrolling
+sideways inside its box (it is about 420 px wide), which keeps the state
+the machine is in in view. Below the timeline, the single-line diagram at
+that event. Choose the first
+outage from the list or by clicking a line, the load factor, shedding and
+preset. The URL fragment holds the state.
+
+**It opens on** line 9 out at 0.70, shedding off, defaults: the Lab's
+opening run. At the default operating point it is the one single outage
+that moves a relay, and in 18 events and nine seconds it walks the
+overcurrent relay through all three of its deadlines: line 39 picks up,
+trips at 2.0 s, recloses at 7.0 s onto the same overload and locks out at
+9.0 s, and bus 7 is lost. Considered: line 27 at 1.00 (108 events, twelve
+relays) is the richest run recorded but too busy to learn the machine
+from; it is two clicks away.
+
+**Checks.** `check/stepper-replay.mjs` replays all 2,624 runs with the
+page's own compiled JavaScript (`columns/web/output`, what the bundle is
+made of) from the very files the page loads, and requires each answer to
+be the text Python gave against pandapower, byte for byte (153.9 million
+characters); a recording with one loading altered by 0.5 fails it.
+`check/stepper.mjs` serves `columns/web/public` with `python3 -m
+http.server` (no API) and drives the page in headless Chrome: the opening,
+every one of its 18 events (clock, count, list, the machine view's device,
+lit state and marked move, against Python's timeline), the trip's and the
+pick-up's explanations, a kept lane, play, an outage clicked on the diagram,
+load factor 1.00, shedding and a preset (each against Python's run), two
+unrecorded states, 390 px with nothing off the side, the directory served
+alone, and no browser errors. Both are in `make check`.
 
 ## Endpoints
 
@@ -195,12 +301,15 @@ machine that does not decode, or a layout the host cannot run, stops it with
 exit code 1. It holds no lock, file or device afterwards, so stopping it is
 only letting go of the socket.
 
-## The page
+## The Lab
 
-`make run`, then `http://localhost:3034`. Halogen, drawn with Hylograph's
+`make run`, then `http://localhost:3034/lab/`. Halogen, drawn with Hylograph's
 HATS, with no D3 and no foreign drawing code (`columns/web/README.md`). It
 reads every answer with the API's own codecs.
 
+- **Without its API** (a static host, or the API down) it says so in one
+  sentence and points at the Stepper and at these instructions; no decode
+  error is shown.
 - **It opens on a protection run**: the headline below, line 9 out at 0.70
   with shedding off, at its end, and a sentence on where the busy operating
   points are.
@@ -228,7 +337,8 @@ reads every answer with the API's own codecs.
   protection is thermal and acts over minutes, and auto-reclose is for
   transient faults, so a real scheme would not reclose onto an overload.
 
-`check/page.mjs` drives it in headless Chrome against a real API: the
+`check/page.mjs` drives it in headless Chrome against a real API, at
+`/lab/`: the
 opening run's figures, every event of three runs drawn as their timelines
 say (including one at load factor 1.0 and one with a 4 s trip delay, which
 it also asks the API for directly and compares), the N-1 figures below, the
@@ -240,7 +350,8 @@ is first shown able to fail, on a text put outside on purpose; the colours
 of line 39 (red at 101.7 %, grey at 18.9 %, the open colour when tripped);
 bus 7 at 0.912 pu marked and darker than the lowest bus within the limits;
 "Taken out" on line 9; the drop-out field, the refusal of a pick-up under
-it with both values, and the run once both are moved; and serve.mjs's 502.
+it with both values, and the run once both are moved; serve.mjs's 502, its
+redirect of `/` to the Stepper, and the Lab's sentence with no API.
 
 ## What it shows, and how to check it
 

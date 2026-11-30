@@ -1,4 +1,4 @@
-// The page, checked in a headless browser against a real API.
+// The Lab (/lab/), checked in a headless browser against a real API.
 //
 //   node check/page.mjs          (after `make`; or `make check-page`)
 //   PAGE_URL=http://127.0.0.1:3144 node check/page.mjs    (a page already served)
@@ -36,7 +36,10 @@
 //   8. a new operating point redraws and drops answers for the old one:
 //      1.0 gives 189.20 MW and N-1 12 / 8 / 21; a run at 1.0 (line 27 out,
 //      shedding on) scrubs as in 6 and ends as check/api.py says;
-//   9. the browser logged no error; and the page's source has no foreign
+//   9. with no API behind it the Lab says so in one plain sentence, pointing
+//      at the Stepper and the install instructions, with no decode error;
+//      serve.mjs sends / to the Stepper;
+//  10. the browser logged no error; and the page's source has no foreign
 //      JavaScript and no D3 package.
 //
 // Screenshots go to build/page-screenshots/ (gitignored). Uses the Chrome
@@ -263,19 +266,22 @@ try {
     fill: getComputedStyle(g.querySelector('.ge-busbar')).fill,
     state: g.getAttribute('data-voltage-state'),
     voltage: g.getAttribute('data-voltage'),
-    outline: getComputedStyle(g.querySelector('.ge-limit-outline')).display,
-    ring: getComputedStyle(g.querySelector('.ge-limit-ring')).display,
+    // A mark the bus does not carry is not drawn at all (no longer drawn
+    // hidden: HATS now removes what a redraw leaves out).
+    outline: g.querySelector('.ge-limit-outline') ? getComputedStyle(g.querySelector('.ge-limit-outline')).display : 'none',
+    ring: g.querySelector('.ge-limit-ring') ? getComputedStyle(g.querySelector('.ge-limit-ring')).display : 'none',
   }));
 
   // The page has no D3 and no foreign drawing code: no .js beside its
   // PureScript, and no d3 package among its dependencies.
-  const foreignFiles = fs.readdirSync(path.join(ROOT, 'columns/web/src'), { recursive: true }).filter((f) => f.endsWith('.js'));
+  const foreignFiles = ['columns/web/src', 'columns/web/machine-drawing/src']
+    .flatMap((dir) => fs.readdirSync(path.join(ROOT, dir), { recursive: true }).filter((f) => f.endsWith('.js')).map((f) => `${dir}/${f}`));
   const webPackage = JSON.parse(fs.readFileSync(path.join(ROOT, 'columns/web/package.json'), 'utf8'));
   const d3 = Object.keys({ ...webPackage.dependencies, ...webPackage.devDependencies }).filter((d) => /^d3/.test(d));
-  check('the page has no foreign JavaScript and no D3', foreignFiles.length === 0 && d3.length === 0, [...foreignFiles, ...d3].join(' '));
+  check('the pages (Lab, Stepper, the machine drawing) have no foreign JavaScript and no D3', foreignFiles.length === 0 && d3.length === 0, [...foreignFiles, ...d3].join(' '));
 
   // 0. the page opens on the headline run, from the endpoint
-  await page.goto(`${pageUrl}/`);
+  await page.goto(`${pageUrl}/lab/`);
   await until(() => (document.querySelector('#scrubber') && document.querySelector('#termination')) || document.querySelector('#run-error') || document.querySelector('#error-message'));
   const loadError = await page.$('#error-message') ?? await page.$('#run-error');
   check('the page loads and opens on a protection run', !loadError, loadError ? await page.evaluate((el) => el.textContent, loadError) : '');
@@ -619,6 +625,18 @@ try {
     const body = await answer.text();
     check('with the API down, serve.mjs answers 502 in the refusal shape, with no null',
       answer.status === 502 && !body.includes('null') && JSON.parse(body).success === false && typeof JSON.parse(body).error === 'string', `${answer.status} ${body.slice(0, 80)}`);
+    const root = await fetch(`http://127.0.0.1:${lonePort}/`, { redirect: 'manual' });
+    check('serve.mjs sends / to the Stepper', root.status === 302 && root.headers.get('location') === '/stepper/', `${root.status} ${root.headers.get('location')}`);
+    const absent = await browser.newPage();
+    await absent.goto(`http://127.0.0.1:${lonePort}/lab/`, { waitUntil: 'networkidle0' });
+    await absent.waitForSelector('#no-api', { timeout: 10000 }).catch(() => null);
+    const said = await absent.$eval('#no-api-sentence', (el) => el.textContent).catch(() => '');
+    const links = await absent.$$eval('#no-api-sentence a', (as) => as.map((a) => a.getAttribute('href'))).catch(() => []);
+    const decodeWords = await absent.evaluate(() => /decode|JSON|TypeMismatch|Request failed/i.test(document.body.textContent));
+    check('with the API down the Lab says so in one sentence, pointing at the Stepper and the install instructions, and shows no decode error',
+      said.includes('no Grid Explorer API is answering here') && links.includes('../stepper/') && links.some((h) => h.includes('#build-check-run')) && !decodeWords, said);
+    await absent.screenshot({ path: path.join(SHOTS, 'lab-no-api-1440.png') });
+    await absent.close();
   }
 
   // 9. nothing went wrong quietly
