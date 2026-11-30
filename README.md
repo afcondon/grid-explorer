@@ -353,6 +353,17 @@ bus 7 at 0.912 pu marked and darker than the lowest bus within the limits;
 it with both values, and the run once both are moved; serve.mjs's 502, its
 redirect of `/` to the Stepper, and the Lab's sentence with no API.
 
+## The landing page
+
+`landing/` is the exhibit's front page: what it is, the architecture as a
+diagram, a slot for a video, and links to the Stepper (`/stepper/`) and the
+Lab (`/lab/`). Plain HTML and CSS, no build step and no JavaScript; its fonts
+(IBM Plex, SIL OFL) and its photograph are self-hosted, so it makes no
+third-party requests. `cd landing && python3 -m http.server` shows it. The
+photograph is a stand-in: swap the two files in `landing/images/`, set
+`--photo-x` and `--photo-y` in `landing/style.css`, and update the credits in
+the page and in `landing/CREDITS.md`, which also records the licences.
+
 ## What it shows, and how to check it
 
 At the default operating point, **case30 at load factor 0.7**, the intact
