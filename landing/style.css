@@ -161,9 +161,10 @@ pre { margin: calc(var(--b) * 1) 0 calc(var(--b) * 3); padding: calc(var(--b) * 
 /* ---------- Variant: a very tall photograph (own.html) ----------
    The picture is about 1:4, far taller than the column. The column is
    narrower, and where the browser can tie an animation to scrolling the
-   picture travels from its top (sky and conductors) to its bottom (the
-   pylons) as the page is read. Elsewhere it rests on the pylons. */
-.own .photo img { object-position: 50% 86%; }
+   picture moves against the page: it opens on its bottom (the pylons) and,
+   as the text scrolls up, slides down until its top (sky and conductors)
+   is in view. Elsewhere it rests on the pylons. */
+.own .photo img { object-position: 50% 100%; }
 @media (min-width: 900px) {
   .own .sheet { grid-template-columns: minmax(0, 30fr) minmax(0, 70fr); }
   @supports (animation-timeline: scroll()) {
@@ -172,7 +173,7 @@ pre { margin: calc(var(--b) * 1) 0 calc(var(--b) * 3); padding: calc(var(--b) * 
     }
   }
 }
-@keyframes follow-the-line { from { object-position: 50% 0%; } to { object-position: 50% 100%; } }
+@keyframes follow-the-line { from { object-position: 50% 100%; } to { object-position: 50% 0%; } }
 
 /* Grain. The photograph is a hard crop and is enlarged on dense screens.
    Fine noise drawn at the screen's own resolution keeps it crisp, so the
