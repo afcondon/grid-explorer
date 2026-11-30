@@ -10,19 +10,19 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body class="own">
 <div class="sheet">
 
-  <!-- The photograph slot. To swap the picture: replace the two files in
-       images/, change --photo-x and --photo-y in style.css, the alt text,
-       the credit below, section 7 and CREDITS.md. -->
+  <!-- The photograph slot. To swap the picture: replace the file in
+       images/, the alt text and the credit below, section 7 and CREDITS.md.
+       A very tall picture travels with the page (see "Variant" in
+       style.css); for an ordinary one remove class "own" from <body> and
+       set --photo-x and --photo-y. -->
   <figure class="photo">
-    <img src="images/pylon-1200.jpg"
-         srcset="images/pylon-1200.jpg 1200w, images/pylon-2400.jpg 2400w"
-         sizes="(min-width: 1181px) 40vw, (min-width: 900px) 36vw, 100vw"
-         width="2400" height="1668"
-         alt="Looking up at the steel lattice cross-arm of a high-voltage pylon, with insulator strings and conductors against a grey sky.">
-    <figcaption>Photo: <a href="https://commons.wikimedia.org/wiki/File:High_voltage_pylon_from_below.jpg">Balise42</a>, CC BY-SA 4.0</figcaption>
+    <img src="images/line-760.jpg"
+         width="760" height="2990"
+         alt="A high-voltage line running downhill: conductors sweep from the top of the frame to a row of lattice pylons on a wooded slope, under a band of cloud.">
+    <figcaption>Photo: Andrew Condon</figcaption>
   </figure>
 
   <main class="page">
@@ -267,10 +267,10 @@ make run      # API on 127.0.0.1:3033, pages on http://localhost:3034</code></pr
         <div><dt>Glassbox</dt><dd>State machines as typed, checkable data, with their conformance generator. <a href="https://github.com/afcondon/purescript-glassbox">afcondon/purescript-glassbox</a></dd></div>
         <div><dt>Pythia</dt><dd><code>purepy</code>, PureScript to Python. <a href="https://github.com/afcondon/Pythia">afcondon/Pythia</a></dd></div>
         <div><dt>Pages</dt><dd>Halogen, drawn with Hylograph's HATS.</dd></div>
-        <div><dt>Photograph</dt><dd>“High voltage pylon from below” by Balise42, <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>, via <a href="https://commons.wikimedia.org/wiki/File:High_voltage_pylon_from_below.jpg">Wikimedia Commons</a>. Resized and saved as greyscale; the resized files are CC BY-SA 4.0 too.</dd></div>
+        <div><dt>Photograph</dt><dd>Andrew Condon.</dd></div>
         <div><dt>Type</dt><dd>IBM Plex Sans and IBM Plex Mono, SIL Open Font License 1.1.</dd></div>
       </dl>
-      <p class="foot">Grid Explorer, a Hylograph exhibit. A prototype of this page; its photograph stands in for one still to be taken.</p>
+      <p class="foot">Grid Explorer, a Hylograph exhibit. A prototype of this page.</p>
     </section>
   </main>
 </div>

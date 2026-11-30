@@ -173,3 +173,11 @@ pre { margin: calc(var(--b) * 1) 0 calc(var(--b) * 3); padding: calc(var(--b) * 
   }
 }
 @keyframes follow-the-line { from { object-position: 50% 0%; } to { object-position: 50% 100%; } }
+
+/* Grain. The photograph is a hard crop and is enlarged on dense screens.
+   Fine noise drawn at the screen's own resolution keeps it crisp, so the
+   enlargement reads as film grain and not as softness. */
+.photo::after { content: ""; position: absolute; inset: 0; pointer-events: none; mix-blend-mode: overlay; opacity: 0.55;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+  background-size: 240px 240px; }
+.photo figcaption { z-index: 1; }
