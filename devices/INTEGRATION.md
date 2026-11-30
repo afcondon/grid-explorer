@@ -163,11 +163,13 @@ alphabetical, and is the same on both runtimes):
 ```json
 { "entries": [
     {"type": "device-moved", "time": 2000, "device": "oc-2", "from": "picked-up",
-     "event": "trip-delay-elapsed", "to": "tripped", "commands": ["open-breaker"]},
+     "event": "trip-delay-elapsed", "to": "tripped", "commands": ["open-breaker"],
+     "alarm": {"due": 7000, "fires": "dead-time-elapsed"}},
     {"type": "branch-opened", "time": 2000, "branch": 2, "cause": {"type": "device", "device": "oc-2"}},
     {"type": "power-flow-solved", "time": 2000, "frame": 2},
     {"type": "device-moved", "time": 2000, "device": "uv-1", "from": "normal",
-     "event": "voltage-changed", "to": "timing", "commands": []},
+     "event": "voltage-changed", "to": "timing", "commands": [],
+     "alarm": {"due": 3000, "fires": "shed-delay-elapsed"}},
     {"type": "device-moved", "time": 3000, "device": "uv-1", "from": "timing",
      "event": "shed-delay-elapsed", "to": "shed", "commands": ["shed-load"]} ],
   "frames": [
@@ -203,12 +205,13 @@ send frames as deltas; not before.
 - **A device's state at cursor k** is its machine's `initial` folded over its
   `device-moved` entries up to k. Label it with the artifact's state label
   (`labelOfState`), not the id. Draw a badge on the branch or bus: picked up
-  (timer running), tripped, reclosing, locked out, shed.
-- **A running timer** is visible without extra data: a device that entered a
-  state with a deadline at time t has an alarm due at t + the deadline's
-  `after` under its settings. The page can compute it from the artifact, or
-  the API can add `dueAt` to `device-moved` later. Showing the countdown is
-  what makes "time" legible.
+  (timer running), tripped, reclosing, locked out, taken out (by the
+  disturbance, not the relay), shed.
+- **A running timer** is in the entry: a `device-moved` carries the `alarm`
+  the move set (`due`, `fires`), absent when the new state has no deadline.
+  It is the simulation's own figure; the page reads it and computes no
+  deadline (review of 30 November, R10). Showing the countdown is what makes
+  "time" legible.
 - **The totals line**: `servedMw`, `shedMw`, `lostMw` of the current frame,
   and the run's `termination` at the end, stated plainly. "Stopped by the step
   budget" is not "settled", and the page must say which.

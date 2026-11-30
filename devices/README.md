@@ -36,7 +36,7 @@ not what the binary was built from. That trap is real: on 29 November 2026 the
 `purescript-python` checkout was at the ADR-0005 merge with a binary from
 before it, and the Python failed to import `Foreign_Object_ST_foreign`.
 
-On 29 November 2026, with Glassbox at `31150a4` and purepy built from
+On 30 November 2026, with Glassbox at `31150a4` and purepy built from
 `fc2b43c` (`wt-pythia-main`), on registry package set 85.2.0 (the exhibit's;
 it was 80.8.0 until phase 2, with the same result):
 
@@ -44,7 +44,7 @@ it was 80.8.0 until phase 2, with the same result):
 identical  overcurrent-relay.json  (committed = Node = Python)
 identical  under-voltage-shedding.json  (committed = Node = Python)
 2 vector files byte-identical on Node and Python, 0 not
-identical: 318 lines (318 TEST lines) on Node and Python
+identical: 320 lines (320 TEST lines) on Node and Python
 ```
 
 ## Layout
@@ -78,7 +78,7 @@ One per branch. It reads its branch's loading and opens and closes its breaker.
 
 | | |
 |---|---|
-| **States** | `closed` (initial; entry `reset-reclose-count`) · `picked-up` (trip delay running) · `tripped` (entry `open-breaker`; dead time running) · `reclosing` (entry `close-breaker`, `count-reclose-attempt`; reclaim time running) · `locked-out` (final; entry `open-breaker`) |
+| **States** | `closed` (initial; entry `reset-reclose-count`) · `picked-up` (trip delay running) · `tripped` (entry `open-breaker`; dead time running) · `reclosing` (entry `close-breaker`, `count-reclose-attempt`; reclaim time running) · `locked-out` (final; entry `open-breaker`) · `taken-out` (final; entry `open-breaker`) |
 | **Events** | `current-changed` (the host re-solved) · `forced-open` (the disturbance took this line out) · `trip-delay-elapsed`, `dead-time-elapsed`, `reclaim-elapsed` (deadlines) |
 | **Facts** | `loading-percent` (quantity; 0 when open or de-energised) · `reclose-attempts-used` (quantity) |
 | **Config** | `pickup-percent` 100 · `dropout-percent` 95 · `trip-delay-ms` 2000 · `dead-time-ms` 5000 · `reclaim-ms` 20000 · `reclose-attempts` 1 |
@@ -93,7 +93,10 @@ The transitions that matter:
   reclose-attempts`, otherwise `locked-out`.
 - `tripped` on `dead-time-elapsed` → `reclosing`.
 - `reclosing` → `picked-up` on overload; on `reclaim-elapsed` → `closed`.
-- `forced-open` → `locked-out` from every state.
+- `forced-open` → `taken-out` from every state. Taken out is final like
+  locked out, but the relay did not act: the disturbance opened the line.
+  Until 30 November 2026 it went to `locked-out`, and the page called a line
+  the disturbance removed "Locked out" (review R8).
 
 ### `under-voltage-shedding`: under-voltage load shedding
 
@@ -244,7 +247,10 @@ the bus (`BusDecl.sheddableMw`), so the relay's artifact only says `shed-load`.
 
 **What is refused before anything runs** (`Simulation.prepare`, `Host.check`):
 a device on a branch or bus that does not exist; two devices with one id; a
-setting the machine does not declare; a network with no slack bus; a machine
+setting the machine does not declare; with `prepareWith`, a device whose
+configs, after its settings, break an order the caller gives
+(`ConfigOrder`: a relay's drop-out below its pick-up; the format cannot say
+it in the artifact, gap 6); a network with no slack bus; a machine
 Glassbox's lints reject; a machine whose commands the host cannot carry out at
 that attachment, whose facts it does not supply, whose events nothing sends
 (the host's own events, or the machine's deadlines), or whose clock it does not
@@ -322,9 +328,24 @@ say. Glassbox's repository was not modified.
    differential scenarios, not by the vectors. This is a limit of the
    generator's coverage, not of the format.
 
+6. **No invariant between configs.** A relay with hysteresis needs its
+   drop-out below its pick-up (the under-voltage relay the other way round).
+   The artifact cannot state that, so no lint or conformance vector holds
+   it, and settings that cross gave runs that "settled" with a relay closed
+   past its pick-up (review of 30 November, R1). Chosen: the caller states the
+   order as data (`ConfigOrder`) and `prepareWith` refuses a layout that
+   breaks it. `upstream/glassbox-format-gaps.md` writes this up.
+
 ## Pythia
 
-Nothing found wrong. The simulation, the codec (codec-argonaut over Pythia's
+Nothing found wrong in what was compiled, with one condition: Pythia's `Int`
+is unbounded, JavaScript's wraps at 32 bits, and which Pythia should do is an
+open decision for its maintainer. The simulation adds times in `Int`. Until
+30 November 2026 a request could set a delay near 2^31 ms, and then a reclose
+fired at once on JavaScript and never on Python (review R3). The exhibit now
+bounds every setting so that no sum can reach 2^31
+(`core/src/Grid/Protection.purs`, `maximumDurationMs`);
+`upstream/pythia-int32-wrap-case.md` records the case for Pythia. Otherwise: The simulation, the codec (codec-argonaut over Pythia's
 ADR-0005 `argonaut-core` and `Foreign.Object` shims), Glassbox's runtime, its
 lints and its conformance generator all compiled with `purepy` and gave
 byte-identical output on the first run, including every `show` of a `Number`
@@ -346,10 +367,6 @@ checkout's HEAD is not proof of what its binary was built from.
 
 ## Not done
 
-- **The page.** `INTEGRATION.md` says what it needs. (The real solver
-  adapter, the endpoint and a native reference were done in phase 2 of the
-  rework: `core/src/Grid/Protection.purs`, `POST /api/protection`,
-  `native/protection_native.py`. See the repository's `REPORT.md`.)
 - **An inverse-time relay.** See gaps 1 and 2.
 - **Generated vocabulary.** Glassbox's CLI can emit each machine's alphabet as
   a PureScript module (`vocabulary`). The rows in `Host.purs` are written by

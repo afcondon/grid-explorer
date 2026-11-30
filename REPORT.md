@@ -424,7 +424,7 @@ lints each once per kind of attachment now, 10 ms, and the request takes
 
 ## Pythia
 
-Nothing found wrong, nothing changed. Glassbox's runtime, the simulation and
+Nothing found wrong, nothing changed (but see the after-review section, R3). Glassbox's runtime, the simulation and
 the new codecs compiled and agreed with Node on the first build, again.
 
 ## Not done
@@ -508,7 +508,7 @@ service on 3033/3034 and Bosun were not touched.
   headline and asserts the page's sentence on where the relays act.
 - **Documents.** README (the page, the headline, the figures now asserted),
   `columns/web/README.md`, `reviews/TRIAGE.md` (rows moved to Fixed; a
-  section on what remains), `HYLOGRAPH-GAPS.md` (new), and this section.
+  section on what remains), `HYLOGRAPH-GAPS.md` (new; now `upstream/HYLOGRAPH-GAPS.md`), and this section.
   `columns/web/NEEDS.md` is removed: its integrator items are done and its
   Hylograph items are `HYLOGRAPH-GAPS.md`.
 
@@ -591,9 +591,86 @@ time, a new dependency); not done here, and on the ledger (O19, F20).
 
 ## Pythia
 
-Nothing found wrong, nothing changed.
+Nothing found wrong, nothing changed. (Amended after the review of 30 November: one real disagreement between the backends, R3, which the exhibit now bounds; see the after-review section.)
 
 ## Not done
 
 - `/api/metrics` is still not drawn (ledger).
-- The Hylograph gaps are written up, not fixed (`HYLOGRAPH-GAPS.md`).
+- The Hylograph gaps are written up, not fixed (`upstream/HYLOGRAPH-GAPS.md`).
+
+# After review: the third review, of the rework (30 November 2026)
+
+An independent review of the rework (`reviews/2026-11-30-opus-rework.md`,
+R1 to R14) found four things that kept it from replacing the live exhibit:
+wrong answers reachable from the page's own settings (R1), a self-
+contradictory N-1 cause served above load factor 1.2 (R2), the two backends
+disagreeing on large time settings (R3), and every legend label smeared by a
+CSS class collision (R4). All fourteen are triaged in
+`reviews/TRIAGE-2026-11-30.md`; all are fixed or documented, none rejected.
+
+## What was done
+
+- **Settings are checked against each other and bounded (R1, R3).** Every
+  config of both machines has a kind and bounds (`Grid.Protection.
+  settingRules`): delays 0 to an hour, reclose attempts 0 to 10 and whole,
+  thresholds 0 to 1000 %. After the settings are applied over the defaults,
+  a relay's pick-up and drop-out must not cross. The orders are data
+  (`configOrders`), enforced by `Grid.Devices.Simulation.prepareWith`, so
+  every caller of the simulation is refused, not only the API; the API's 400
+  names both values. The bounds keep every `Int` sum under 2^31; `ready`
+  checks the arithmetic at start-up.
+- **N-1's worst case is ours (R2).** Each branch's worst loading and its
+  cause are a fold over the sweep's rows in `Grid.Contingency`;
+  `run_contingency`'s summary no longer crosses the seam. `compare.py
+  --sweep` now covers the API's whole range: N-1 at every tenth from 0.1 to
+  3.0, protection at eleven load factors from 0.1 to 3.0. It cross-checks
+  pandapower's summary: the maxima agree everywhere; the cause names the
+  branch's own outage at 13 of 30 load factors, from 1.4 up. The JS replay
+  adds N-1 at 0.1, 1.5, 2.0 and 3.0.
+- **The page draws what it means (R4, R5, R8).** Layout and mark classes no
+  longer share a name; no SVG text has a stroke but the white halos. Legend
+  ramps are inset so their end labels are inside. Voltage is one sequential
+  ramp, 1.05 down to 0.88 pu, ticked at 0.90, 0.95 and the shedding pick-up;
+  a bus under a limit carries its own mark. A line the disturbance removed
+  goes to a new final state in the artifact, `taken-out`, and the page says
+  "Taken out". A sentence says what the relays model.
+- **One owner for deadlines (R10).** A `device-moved` entry carries the alarm
+  the move set; the page reads it, and the native reference produces the
+  same field, diffed by `compare.py`.
+- **Smaller fixes (R9, R11, R12).** A 64 KB body limit (413); `GET /` in the
+  envelope; `serve.mjs`'s 502 without `null`; the horizon sentence; a
+  `MachineId` newtype; a late protection answer is dropped; the transformer
+  paths exercised on case57 (17 transformers) by `compare.py --sweep`; the
+  page's transformer glyph deleted; stale docs corrected.
+- **Documents (R6, R7, R13).** The README says what each reference is
+  evidence of: the N-1 reference is independent; the protection reference
+  is a port and checks the translation, not the model. `native/seam.py`
+  prints the seam table. `upstream/` holds one file per gap, with a
+  reproduction, for pandapower, Pythia, Glassbox and Hylograph; none filed.
+- **Checks that can fail (R14).** The page check reads computed styles and
+  rendered boxes, and each "inside the box" check first shows it reports a
+  text put outside on purpose. It asserts drawn colours for line 39 and bus
+  7, the limit marks, the drop-out refusal, and the 502.
+
+## What the checks now say
+
+- `compare.py --sweep`: every N-1 field at 30 load factors, every protection
+  field for 41 × 11 single outages and 15 variations, case57 with
+  transformers; no settled run with a relay past its pick-up (466 runs); the
+  four refusals.
+- `check-devices`: 2 vector files (overcurrent 138 vectors), 320 TEST lines
+  identical on Node and Python, including `config-order.kept` and
+  `config-order.broken`.
+- `check-js`: 525 solver calls replayed, byte for byte.
+- The cost table moved by noise only: 1.07 / 3.12 / 1.89 / 1.72.
+
+## Pythia
+
+One real disagreement, now kept out of reach rather than fixed: R3, written
+up for Pythia's `INT32-WRAP` decision in `upstream/pythia-int32-wrap-case.md`.
+
+## Not done
+
+- The decimal comma in the page's number fields under a European locale
+  (the browser's, noted before; ledger).
+- Nothing filed upstream: the files in `upstream/` are for Andrew.

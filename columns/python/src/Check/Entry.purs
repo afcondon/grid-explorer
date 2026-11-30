@@ -21,6 +21,8 @@ module Check.Entry
   , encodeMetrics
   , encodeProtection
   , transcriptText
+  , decodesSolve
+  , decodesFlows
   ) where
 
 import Prelude
@@ -43,7 +45,7 @@ import Grid.Scenarios (answers, demoCase, demoLoadFactor)
 import Grid.Scenarios as Scenarios
 import Grid.Severity (defaultLimits)
 import Grid.Dispatch (operatingPoint, withBranchesOut, withBusesShed)
-import Grid.Solver (CaseData, branchElements, branchIdOf, solveSpecCodec, sweepSpecCodec)
+import Grid.Solver (CaseData, branchElements, branchIdOf, flowsCodec, solveResultCodec, solveSpecCodec, sweepSpecCodec)
 import Grid.Transcript (recording, transcriptCodec)
 import Grid.Types (BranchId(..), BusId(..), CaseName(..), LoadFactor(..), NetworkState, networkStateCodec)
 
@@ -123,3 +125,16 @@ transcriptText machinesDirectory = do
   result <- answers decoded recorder.solver
   calls <- recorder.calls
   pure (stringify (CA.encode transcriptCodec { calls, answers: result }))
+
+-- | Decode a `solve` answer as the analysis does, for `native/seam.py`'s
+-- | timing; true if it decoded.
+decodesSolve :: Json -> Boolean
+decodesSolve json = case CA.decode solveResultCodec json of
+  Left _ -> false
+  Right result -> result.converged || not result.converged
+
+-- | The same for a `flows` answer.
+decodesFlows :: Json -> Boolean
+decodesFlows json = case CA.decode flowsCodec json of
+  Left _ -> false
+  Right result -> result.converged || not result.converged

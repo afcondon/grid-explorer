@@ -52,15 +52,16 @@ api/src/                 THE CONTRACT, compiled into every column      FFI-free
   Grid/Types.purs          vocabulary and the network's wire types, with codecs
   Grid/Api.purs            routes, and every answer's type and codec
 core/src/                THE ANALYSIS                                   FFI-free
-  Grid/Solver.purs         the solver as an interface: three operations, their JSON
+  Grid/Solver.purs         the solver as an interface: four operations, their JSON
   Grid/Dispatch.purs       what a load factor means
   Grid/Network.purs        case + results -> the network the page draws
   Grid/Severity.purs       limits, what an outage is charged with, the verdict
   Grid/Contingency.purs    N-1: one sweep, then the verdicts
-  Grid/Protection.purs     the device layout, and the simulation's solver over this one
+  Grid/Protection.purs     the device layout, the settings' bounds and orders, and the
+                             simulation's solver over this one
   Grid/Graph.purs          BFS, components, degree, diameter
   Grid/Metrics.purs        topology + loading metrics
-  Grid/Request.purs        what a request may ask
+  Grid/Request.purs        what a request may ask, and every refusal's words
   Grid/Transcript.purs     record a solver's calls; answer from the record
   Grid/Scenarios.purs      the demo case, and the questions the JS test asks
 columns/python/          the API server
@@ -74,10 +75,12 @@ columns/web/             the page: Halogen, drawn with Hylograph's HATS, no D3 a
                            drawing code (columns/web/README.md)
 native/                  the same analysis in plain Python, and the differ
   protection_native.py     the protection simulation, with a small Glassbox interpreter
+  seam.py                  the protection seam's per-solve figures, measured
 serve.mjs                serves the page and forwards /api to the API
 check/                   the HTTP check, the page check, the transcript recorder
 bin/purepy-revision.sh   records which purepy built the API
-HYLOGRAPH-GAPS.md        what the page needed from Hylograph and worked around
+upstream/                gaps in pandapower, Pythia, Glassbox and Hylograph, one file
+                           each, with a reproduction; none filed (upstream/README.md)
 ```
 
 **One codec per wire type.** `api/` declares each answer's type and one
@@ -106,15 +109,19 @@ and the same analysis source runs on both.
 
 ```bash
 make check-js
-  recorded 7,252,192 characters in 15.0 s: build/transcript.json
+  recorded 8,276,909 characters in 14.9 s: build/transcript.json
   PASS  the analysis on JavaScript gives Python's answers, byte for byte
-        (473 solver calls replayed, 5512321 characters of answers)
+        (525 solver calls replayed, 6181024 characters of answers)
 ```
 
 `check/record.py` runs `Grid.Scenarios.answers` under purepy with a recording
-solver: every network, metric and N-1 report at load factors 0.5, 0.7, 0.9,
-1.0 and 1.2, and a protection run with each of the 41 branches out at 0.7,
-0.9 and 1.0, plus five runs with other settings and layouts. It writes down
+solver: every network and metric at load factors 0.5, 0.7, 0.9, 1.0 and
+1.2, N-1 at those and at 0.1, 1.5, 2.0 and 3.0 (the API's range), and a
+protection run with each of the 41 branches out at 0.7, 0.9 and 1.0, plus
+seven runs with other settings and layouts. Two of those set every relay at
+the bounds a request may give (an hour's delays, ten attempts): before the
+bounds, a delay near 2^31 ms wrapped on JavaScript and not on Python
+(`upstream/pythia-int32-wrap-case.md`). It writes down
 every call to pandapower with its answer, and the analysis's own answers. The
 JavaScript side reads the same device artifacts from `devices/machines/`. `columns/node` runs the same scenarios, compiled by `purs`, with a
 solver that answers from the record, and requires the same answers as text.
@@ -148,18 +155,28 @@ The protection request (`Grid.Api.protectionRequestCodec`):
 ```
 
 A setting names a machine (every device running it) or one device, a config
-the machine declares, and a value of the kind of that config's default. A
-device's own setting beats its machine's. Anything else is refused with a
-400. The answer (`Grid.Api.protectionReportCodec`) carries the two artifacts
+the machine declares, and a value of that config's kind
+(`Grid.Protection.settingRules`): a delay from 0 to 3,600,000 ms (an hour),
+a count from 0 to 10 and whole, a threshold from 0 to 1000 %, or true or
+false. One scope and config may be set once. A device's own setting beats
+its machine's. With the settings applied over the defaults, every relay's
+pick-up and drop-out must not cross: an overcurrent relay picks up above
+the loading it drops out below, an under-voltage relay below the voltage it
+drops out at. Anything else is refused with a 400 that says why, naming
+both values where two cross. A body over 64 KB is refused with a 413. The
+bounds keep every sum the simulation computes in `Int` under 2^31, where
+JavaScript wraps and Python does not; the arithmetic is in
+`Grid.Protection`, and the API will not start if it stops holding. The answer (`Grid.Api.protectionReportCodec`) carries the two artifacts
 verbatim, the devices (an `oc-<branch>` relay on each of the 41 branches, a
 `uv-<bus>` relay on each of the 20 buses with load, each with its settings)
 and the timeline (`Grid.Devices.Codec.timelineCodec`: entries, one frame per
 solve, the final state, and why the run stopped). `devices/INTEGRATION.md`
-shows the shapes.
+shows the shapes. Each `device-moved` entry carries the alarm the move set
+(`alarm: {due, fires}`), so a reader never computes a deadline.
 
-Every answer is `{success, data, error}`; a refusal is a 4xx with
-`{success: false, error}`. No answer contains `null`: an absent value is an
-absent field.
+Every answer, `GET /` included, is `{success, data, error}`; a refusal is a
+4xx with `{success: false, error}`, and so is `serve.mjs`'s 502 when the API
+is down. No answer contains `null`: an absent value is an absent field.
 
 ## Running it under a supervisor
 
@@ -191,19 +208,39 @@ reads every answer with the API's own codecs.
   for loading (now, or the worst under N-1), line weight for the verdict on
   taking that line out, bus fill for voltage, and the 41 outages listed
   worst first with their reasons. Pointing at either side marks the other.
+- **Voltage** is one purple ramp, darker for lower, from 1.05 down to
+  0.88 pu, with ticks at N-1's limits (0.90 critical, 0.95 warning) and at
+  the shedding relay's pick-up (0.92). A bus under a limit also carries a
+  mark of its own, apart from the fill: a heavy outline under 0.95, and a
+  ring as well under 0.90. So 0.912 pu (bus 7 with line 9 out) does not look
+  like 0.95.
 - **A protection run** for any line, at any load factor, with or without
-  shedding, and with the relays' settings changed (pick-up, trip delay, dead
-  time, reclose attempts; the shedding relay's pick-up and delay). The run
-  comes from `POST /api/protection`. A slider steps through its events; the
-  diagram is the network at that event; a device at work says so, with the
-  time left on its timer under the run's own settings. How the run ends is
-  said apart from the moment on the slider.
+  shedding, and with the relays' settings changed (pick-up, drop-out, trip
+  delay, dead time, reclose attempts; the shedding relay's pick-up, drop-out
+  and delay). The run comes from `POST /api/protection`; a refused one shows
+  the API's reason. A slider steps through its events; the diagram is the
+  network at that event; a device at work says so, with the time left on
+  the timer the run reports. A line the disturbance removed is "Taken out",
+  not "Locked out". How the run ends is said apart from the moment on the
+  slider.
+- **What the relays model** is said on the page: the settings are
+  illustrative; the relays act on overload, not faults; real overload
+  protection is thermal and acts over minutes, and auto-reclose is for
+  transient faults, so a real scheme would not reclose onto an overload.
 
 `check/page.mjs` drives it in headless Chrome against a real API: the
 opening run's figures, every event of three runs drawn as their timelines
 say (including one at load factor 1.0 and one with a 4 s trip delay, which
 it also asks the API for directly and compares), the N-1 figures below, the
-diagram unclipped at four window widths, and no browser errors.
+diagram unclipped at four window widths, and no browser errors. It reads
+what is drawn, not only `data-` attributes: no SVG text has a stroke other
+than a white halo (computed style); every legend label and every diagram
+mark lies inside its drawing's rendered box, and each of those two checks
+is first shown able to fail, on a text put outside on purpose; the colours
+of line 39 (red at 101.7 %, grey at 18.9 %, the open colour when tripped);
+bus 7 at 0.912 pu marked and darker than the lowest bus within the limits;
+"Taken out" on line 9; the drop-out field, the refusal of a pick-up under
+it with both values, and the run once both are moved; and serve.mjs's 502.
 
 ## What it shows, and how to check it
 
@@ -223,7 +260,8 @@ only single outage at 0.7 that moves any relay but its own, with shedding
 on or off (asserted). With the under-voltage relays on, the API's default,
 the protection simulation says what the relays then do:
 
-- at 0 s line 39 carries 101.7 % of its rating and its relay picks up; bus 7,
+- at 0 s line 9's relay goes to "taken out" (the disturbance, not the relay,
+  opened it); line 39 carries 101.7 % of its rating and its relay picks up; bus 7,
   now fed through line 39 alone, falls to 0.912 pu, under the shedding
   relay's 92 %, and that relay starts its 1 s delay;
 - at 1.0 s bus 7's relay sheds its 21.00 MW; line 39 falls back under 95 %
@@ -294,11 +332,18 @@ make check-api                                 # correctness, sweep, independenc
 
 All four scenarios agree field for field to 1e-9, including all 41 outage
 verdicts and all 41 branch summaries, and every entry and frame of two
-protection timelines. `--sweep` repeats the diff for N-1 at seven load
-factors, metrics at five, the protection simulation with each of the 41
-branches out at six (0.6 to 1.2), and eleven runs with other layouts and
-settings (no shedding, no reclose, three recloses, per-device delays,
-shedding a dead bus, several branches out, the intact network).
+protection timelines. `--sweep` covers the range the API serves (load
+factor 0.1 to 3.0): it repeats the diff for N-1 at every tenth from 0.1 to
+3.0, metrics at seven load factors, the protection simulation with each of
+the 41 branches out at eleven (0.1 to 3.0), fifteen runs with other layouts
+and settings (no shedding, no reclose, three recloses, per-device delays,
+shedding a dead bus, several branches out, the intact network, pick-up and
+drop-out moved together, every relay at its bounds), and case57, whose 17
+transformers exercise every transformer path (case30 as pandapower loads it
+has none; case57's transformers sit at a fraction of a percent, so no relay
+on one acts). It also checks that no settled run has a relay resting past
+its pick-up, that the requests R1 and R3 found are refused, and pandapower's
+own summary against ours (below). It takes about two minutes.
 
 **The protection reference** (`native/protection_native.py`) is the
 simulation written again in plain Python against pandapower, from
@@ -307,7 +352,7 @@ small Glassbox interpreter of its own (about 150 lines). That interpreter is
 held to Glassbox's conformance vectors first, in every mode of `compare.py`:
 
 ```
-PASS  the reference's Glassbox interpreter replays 133 conformance vectors and 4 alarms
+PASS  the reference's Glassbox interpreter replays 138 conformance vectors and 4 alarms
 ```
 
 So a disagreement in a timeline is the simulation's, not the interpreter's.
@@ -315,12 +360,27 @@ The vectors cover the machines at their default config only (see
 `devices/README.md`, gap 5); the settings variations in `--sweep` are what
 exercise other configs on both sides.
 
-**What that agreement is evidence of.** That the PureScript, compiled by
-purepy, does what the Python does, and that pandapower's `run_contingency`
-summary (each branch's worst loading and the outage that gives it) agrees
-with a loop written by hand. It is not evidence that the model is right: the
-reference was written to the same rules, by the same hand. See "What the
-model is, and is not" below.
+**What each reference is evidence of.** The two are not the same kind.
+
+- **The N-1 reference is independent.** It is its own loop over pandapower,
+  with its own reading of the results; it shares the rules with the
+  PureScript but not the code or the library's summary. So agreement checks
+  the analysis's arithmetic, and it has found real faults: the NaN that made
+  the old cascade trip dead lines, and pandapower's wrong `cause_index`
+  (below).
+- **The protection reference is a port.** `protection_native.py` is
+  `Grid.Devices.Simulation.simulate` written again in Python, step for step,
+  by the same hand, down to JavaScript's rounding. It shares the layout
+  rule, the energisation search, the wave order and the stale-observation
+  semantics. Agreement says purepy compiled the simulation faithfully and
+  that the artifacts drive it the same way on both sides. It does not check
+  the model: a fault in the semantics would be in both, as the crossing
+  pick-up and drop-out of review R1 was.
+
+Neither is evidence that the model is right; see "What the model is, and is
+not" below. The checks that look at the model rather than the translation
+are properties: no run that says it settled has a relay resting past its
+pick-up (`compare.py --sweep`, 466 runs), and the refusals.
 
 - **The power flow balances.** At 0.7: generation 133.59 − load 132.44 =
   1.15 MW, the reported losses.
@@ -348,13 +408,23 @@ exhibit must not have: at load factor 1.0 the flag is set for all 41 outages,
 because it compares against the limit without asking whether the intact
 network already broke it. It does not count load or generation cut off.
 
+**Its summary is wrong above load factor 1.3.** At 1.4 and above, on 13 of
+the 30 load factors from 0.1 to 3.0, it names line 0's own outage as line
+0's worst case: at 2.0, 121.25 % "with line 0 out", where a loop by hand
+gives 121.25 % with line 1 out. The stored maximum for the branch taken out
+first is NaN until the second outage is folded in, so `val > NaN` never
+updates the cause, and the cause stays uninitialised memory
+(`upstream/pandapower-run-contingency-cause.md`, with a twenty-line plain
+pandapower reproduction; not filed). Until 30 November the API served that
+cause; the page's slider stops at 1.2, so the page never showed it.
+
 **What was chosen.** `run_contingency` takes a
 `contingency_evaluation_function`, the library's hook for replacing `runpp`.
 Ours calls `runpp` and copies out the three quantities the verdict reads (bus
 voltages, line and transformer loadings) for that outage. So one call to
-`run_contingency` yields both the library's per-branch summary and a row per
-outage, and crosses the seam once. The flag is not used. PureScript reads the
-rows and decides:
+`run_contingency` yields a row per outage, and crosses the seam once. The
+library's summary and its flag are not used. PureScript reads the rows and
+decides:
 
 - **Limits** (`Grid.Severity.defaultLimits`, sent with every answer): 100 %
   of rating is critical and 80 % a warning; 0.90 pu is critical and 0.95 pu a
@@ -371,8 +441,12 @@ rows and decides:
   safe.
 
 Each branch gets a summary the page can colour by: intact loading, worst
-loading under N-1 and the outage that causes it (both from `run_contingency`),
-and the verdict on taking it out.
+loading under N-1 and the outage that causes it (a fold over the rows in
+`Grid.Contingency`: the highest loading over every outage that solved, the
+first in sweep order on a tie, never the branch's own outage), and the
+verdict on taking it out. `compare.py --sweep` cross-checks pandapower's
+summary against it at every load factor: the maxima agree everywhere, and
+the causes agree except where the library names the branch itself.
 
 Two properties are checked rather than assumed (`compare.py
 --check-independence`): each of the sweep's 41 rows equals a single `runpp`
@@ -385,7 +459,9 @@ Two independent reviews on 29 November 2026 (`reviews/`) found the physics to
 be a toy presented as an analysis. Phase 1 of the rework fixed the dispatch
 and the N-1 verdict. Phase 2 replaced the threshold cascade with protection
 relays that act over time. Phases 3 and 4 redrew the page on HATS and
-connected it to the protection endpoint.
+connected it to the protection endpoint. A third review, on 30 November,
+reviewed the rework; `reviews/TRIAGE-2026-11-30.md` says what was done with
+each finding.
 
 - **The load factor scales load and generation.** Every load's P and Q is
   multiplied by it. So is every generator's set-point except the slack's,
@@ -417,9 +493,19 @@ connected it to the protection endpoint.
   what an overcurrent relay sees after a line is lost and its flow moves onto
   others. Real networks usually leave that job to thermal or distance
   protection.
+- **The relays act on overload, not faults, and that is not how a real
+  network is protected.** Overcurrent protection is not set at 100 % of the
+  thermal rating with a 2 s delay; overload is thermal protection's job,
+  over minutes. Auto-reclose is for transient faults, and real practice
+  blocks a reclose after an overload trip. The headline, a relay that
+  recloses onto the same overload, is what these illustrative settings do,
+  not what a utility's would. The page says so.
+- **"Loading" is pandapower's current-based percentage** of the line's
+  thermal rating, which the page writes as "% of its rating".
 - **The relays are definite-time.** A fixed trip delay (2 s), dead time
   (5 s), reclaim time (20 s) and one reclose attempt; pick-up at 100 % of
-  rating, drop-out below 95 %. A real overcurrent relay is usually
+  rating, drop-out below 95 % (a request may move both, but not across each
+  other). A real overcurrent relay is usually
   inverse-time, and integrates as the current changes. Glassbox's format
   cannot say that yet (`devices/README.md`, gaps 1 and 2). The settings are
   illustrative, not any utility's.
@@ -438,6 +524,8 @@ connected it to the protection endpoint.
 - **Non-convergence is reported, not interpreted.** A run whose power flow
   stops solving ends with `solver-failed` and keeps its timeline. It is not
   called a collapse.
+- **A line the disturbance takes out is "taken out"**, a final state of its
+  own in the relay's artifact, not "locked out": the relay did not act.
 - **Every run stops.** The API's step budget is 200 (a step is a wave of
   relay events or a solve); a run that would go on longer ends with
   `step-budget-exhausted` and says so. Only `settled` means the protection
@@ -521,18 +609,16 @@ does not change when they do.
 
 Four ratios rather than one number, because they call for different fixes.
 `.venv/bin/python native/compare.py`, median of three runs, on the Mac Mini
-(M4), 29 November 2026, case30 at load factor 0.7:
+(M4), 30 November 2026, case30 at load factor 0.7:
 
 | scenario | architecture tax | structural distortion | displaced compute | seam cost |
 |---|---:|---:|---:|---:|
-| contingency (42 solves, 1 crossing) | 1.09x | **1.02x** | 8.0 % | 0.6 % |
-| metrics (1 solve) | 3.13x | **0.99x** | 75.2 % | 1.5 % |
-| protection, line 9 out at 0.7 (3 solves) | 1.82x | **1.01x** | 49.9 % | 2.2 % |
-| protection, line 27 out at 1.0 (11 solves) | 1.71x | **1.01x** | 42.5 % | 2.6 % |
+| contingency (42 solves, 1 crossing) | 1.07x | **1.01x** | 8.9 % | 0.6 % |
+| metrics (1 solve) | 3.12x | **0.99x** | 74.9 % | 1.5 % |
+| protection, line 9 out at 0.7 (3 solves) | 1.89x | **1.02x** | 51.8 % | 2.1 % |
+| protection, line 27 out at 1.0 (11 solves) | 1.72x | **1.01x** | 42.8 % | 2.5 % |
 
-Phase 2's figures, from the run of 29 November 2026 after the protection
-simulation went in; the first two rows moved by run-to-run noise, not by any
-change to them.
+From the run of 30 November 2026, after the review's fixes.
 
 The numbers move a few percent between runs; read the shape rather than the
 third digit.
@@ -565,12 +651,18 @@ the metrics alone.
 
 ### The protection simulation's seam
 
+Every figure in this section is printed by `.venv/bin/python
+native/seam.py`. They are one machine's (the Mini, 30 November 2026) and
+move a few percent between runs.
+
 The simulation solves once per wave of breaker or load actions. Over the 41
 single-branch disturbances at 0.7, 0.8, 0.9, 1.0 and 1.2 (205 runs) a run
-makes 2 to 13 solves: median 3, mean 4.3. At 0.7 nearly every run makes 2
+makes 2 to 13 solves: median 3, mean 4.29. At 0.7 nearly every run makes 2
 (the intact network, then the disturbance), and at 1.2 the median is 10.
-Only 10 of those 881 solves repeat a topology the same run had already
-solved, so caching solves within a run is not worth having.
+Only 10 of those 880 solves repeat a topology the same run had already
+solved, so caching solves within a run is not worth having. (A solve that
+does not converge records no frame and is not counted; the review counted
+one such, making 881.)
 
 Each solve crosses the seam twice: the operating point described in full
 (every load and generator set-point, the branches out, the buses shed), and
@@ -581,12 +673,12 @@ asks for `flows`, not `solve`. Measured on case30 with line 9 out, median of
 | per solve | `solve` (full answer) | `flows` (narrow) |
 |---|---:|---:|
 | answer, as JSON | 8,067 characters | 1,406 characters |
-| copying results out of pandapower (Python) | 0.21 ms | 0.04 ms |
-| decoding them (PureScript, under purepy) | 0.94 ms | 0.23 ms |
-| `runpp` itself | 9.0 ms | 8.9 ms |
+| copying results out of pandapower (Python) | 0.18 ms | 0.04 ms |
+| decoding them (PureScript, under purepy) | 0.95 ms | 0.24 ms |
+| `runpp` itself | 9.05 ms | 9.00 ms |
 
-The request side (encoding the description, 0.36 ms, and writing it into the
-working network, 0.33 ms) is the same for both. So narrowing saves about
+The request side (building and encoding the description, 0.37 ms, and
+writing it into the working network, 0.33 ms) is the same for both. So narrowing saves about
 0.9 ms of a ~10 ms solve; the time is pandapower's.
 
 The rest of a request's PureScript share is the simulation itself (a
