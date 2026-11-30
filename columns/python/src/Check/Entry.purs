@@ -21,6 +21,8 @@ module Check.Entry
   , encodeMetrics
   , encodeProtection
   , transcriptText
+  , stepperLoadFactorNames
+  , stepperRecording
   , decodesSolve
   , decodesFlows
   ) where
@@ -29,6 +31,7 @@ import Prelude
 
 import Data.Argonaut.Core (Json, stringify)
 import Data.Array (find, mapMaybe)
+import Data.Maybe (Maybe(..))
 import Data.Codec.Argonaut as CA
 import Data.Either (Either(..))
 import Data.String (joinWith)
@@ -46,6 +49,7 @@ import Grid.Scenarios as Scenarios
 import Grid.Severity (defaultLimits)
 import Grid.Dispatch (operatingPoint, withBranchesOut, withBusesShed)
 import Grid.Solver (CaseData, branchElements, branchIdOf, flowsCodec, solveResultCodec, solveSpecCodec, sweepSpecCodec)
+import Grid.Stepper (expectedCodec, loadFactorName, recordAt, recordingCodec, recordingFile, stepperLoadFactors)
 import Grid.Transcript (recording, transcriptCodec)
 import Grid.Types (BranchId(..), BusId(..), CaseName(..), LoadFactor(..), NetworkState, networkStateCodec)
 
@@ -138,3 +142,24 @@ decodesFlows :: Json -> Boolean
 decodesFlows json = case CA.decode flowsCodec json of
   Left _ -> false
   Right result -> result.converged || not result.converged
+
+-- | The stepper's load factors, as `check/record_stepper.py` names them.
+stepperLoadFactorNames :: Array String
+stepperLoadFactorNames = map loadFactorName stepperLoadFactors
+
+-- | Record the stepper's scenarios at one load factor (named as
+-- | `stepperLoadFactorNames` names it) against pandapower: the recording the
+-- | page loads, its file name, and every scenario's answer for the check
+-- | that replays them in JavaScript (`check/stepper-replay.mjs`).
+stepperRecording :: String -> String -> Effect { file :: String, recording :: String, expected :: String }
+stepperRecording machinesDirectory name =
+  case find (\lf -> loadFactorName lf == name) stepperLoadFactors of
+    Nothing -> throw ("not a stepper load factor: " <> name)
+    Just loadFactor -> do
+      decoded <- machines machinesDirectory
+      recorded <- recordAt solver decoded loadFactor
+      pure
+        { file: recordingFile loadFactor
+        , recording: stringify (CA.encode recordingCodec recorded.recording)
+        , expected: stringify (CA.encode expectedCodec recorded.expected)
+        }

@@ -30,7 +30,7 @@ import Effect.Console (log)
 import Grid.Protection (machineFile, machinesFrom)
 import Grid.Api (overcurrentRelay, underVoltageShedding)
 import Grid.Scenarios (answers)
-import Grid.Transcript (replaying, transcriptCodec)
+import Grid.Transcript (describeReplayFailure, replaying, transcriptCodec)
 import Node.Encoding (Encoding(..))
 import Node.FS.Sync (readTextFile)
 import Node.Process (argv, exit')
@@ -49,7 +49,7 @@ main = do
         Right machines, Right json -> case CA.decode transcriptCodec json of
           Left err -> fail ("the transcript does not decode: " <> CA.printJsonDecodeError err)
           Right transcript -> case answers machines (replaying transcript.calls) of
-            Left why -> fail why
+            Left why -> fail (describeReplayFailure why)
             Right mine -> do
               let
                 expected = stringify transcript.answers
