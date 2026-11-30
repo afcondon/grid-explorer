@@ -626,7 +626,11 @@ try {
     check('with the API down, serve.mjs answers 502 in the refusal shape, with no null',
       answer.status === 502 && !body.includes('null') && JSON.parse(body).success === false && typeof JSON.parse(body).error === 'string', `${answer.status} ${body.slice(0, 80)}`);
     const root = await fetch(`http://127.0.0.1:${lonePort}/`, { redirect: 'manual' });
-    check('serve.mjs sends / to the Stepper', root.status === 302 && root.headers.get('location') === '/stepper/', `${root.status} ${root.headers.get('location')}`);
+    const rootText = root.status === 200 ? await root.text() : '';
+    check('serve.mjs serves the landing page at /', root.status === 200 && rootText.includes('href="stepper/"') && rootText.includes('href="lab/"'), `${root.status}`);
+    const photo = await fetch(`http://127.0.0.1:${lonePort}/images/line-760.jpg`);
+    const font = await fetch(`http://127.0.0.1:${lonePort}/fonts/OFL.txt`);
+    check('and its photograph and fonts, with their types', photo.status === 200 && photo.headers.get('content-type') === 'image/jpeg' && font.status === 200, `${photo.status} ${photo.headers.get('content-type')} ${font.status}`);
     const absent = await browser.newPage();
     await absent.goto(`http://127.0.0.1:${lonePort}/lab/`, { waitUntil: 'networkidle0' });
     await absent.waitForSelector('#no-api', { timeout: 10000 }).catch(() => null);

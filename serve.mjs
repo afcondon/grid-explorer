@@ -39,6 +39,10 @@ const TYPES = {
   '.json': 'application/json',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.woff2': 'font/woff2',
+  '.md': 'text/markdown; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
 };
 
 // A directory's page is its index.html; a directory asked for without its
@@ -67,7 +71,6 @@ function redirect(res, location) {
 
 function serveStatic(req, res) {
   const pathname = decodeURIComponent(new URL(req.url, 'http://x').pathname);
-  if (pathname === '/') return redirect(res, '/stepper/');
   if (PAGES.some((page) => pathname === `/${page}`)) return redirect(res, `${pathname}/`);
   const file = path.normalize(path.join(ROOT, pathname.endsWith('/') ? `${pathname}index.html` : pathname));
   if (!file.startsWith(ROOT + path.sep)) {
