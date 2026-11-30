@@ -1,9 +1,41 @@
 # What the page needed from Hylograph and did not find
 
-Found while redrawing the page on HATS (phase 3, 30 November 2026). The
-Hylograph libraries were not changed here; each gap has a workaround in this
-repository, marked in the code with `WORKAROUND, upstream/HYLOGRAPH-GAPS.md, gap X`.
-`git grep "HYLOGRAPH-GAPS.md, gap"` finds them all.
+Found while redrawing the page on HATS (phase 3, 30 November 2026).
+
+## Status, 30 November 2026 (branch `stepper`): fixed upstream, used here
+
+All four are fixed on unreleased branches of the libraries, and the pages
+now build against those checkouts by path (`columns/web/spago.yaml`), with
+every workaround below removed. Temporary until both release 0.8.0.
+
+| Gap | Fixed in | Used here as |
+|---|---|---|
+| A | `hylograph-selection` `fix/hats-rerender-and-friends`, `163be19` (and later commits on that branch) | `GE.Diagram.Draw`: a closed line has no `stroke-dasharray` at all; the limit outline and ring are drawn only on a bus under a limit; the legend's shed marker only when the pick-up is known |
+| B | `hylograph-components` `fix/legend-exports-and-ramps`, `db83407` | `boldTextWidth` is `1.1 × estimateTextWidth` (the library's estimate is for regular weight) |
+| C | same, `db83407` | the two ramps are `rampLegend`; the weights and dash styles are `legend` with `SwatchStroke` |
+| D | `hylograph-selection`, `8459a86` | `loadingColour = piecewise interpolateRgb loadingStops` |
+
+**How they behaved in a real app.** No fix misbehaved. The Lab's page
+check (100 assertions, including every event of three runs drawn as their
+timelines say, computed styles and rendered boxes) passes against them
+unchanged except one helper, which read the limit outline's computed
+`display` and now finds the element absent instead of hidden. The Stepper
+re-renders its lanes, diagram, legend and machine drawing on every step,
+across runs of 4 to 108 events whose lanes, tags and edges come and go,
+with no stale attribute or wrong element seen. The screenshots before and
+after match, except that the legend's shed label now sits on its own row
+below the ramp's labels (better) and the line-state legend is wider.
+
+Two things to know, neither a bug:
+
+- `Legend.legend` and `rampLegend` set their text's size, colour and
+  family as attributes from the `Theme`, so a page's stylesheet does not
+  reach them; the page passes a theme with its own font and 13 px.
+- Neither draws a title; each is placed under one in a drawing of the
+  page's (a `Group` with a `transform` around the library's `<svg>`).
+
+The original write-up, kept for the record:
+
 
 Versions: `hylograph-selection` 0.7.0 (registry 85.2.0), and
 `hylograph-components` 0.1.2.
