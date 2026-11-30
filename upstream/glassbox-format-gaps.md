@@ -5,6 +5,12 @@ written up in `devices/README.md`, "Gaps in Glassbox's format", with the
 choice made; this file gives each a minimal reproduction for upstream. None
 is a bug in Glassbox: each is a thing the format, by design, does not say.
 
+**Checked against Glassbox's source on 30 November 2026** (Glassbox branch
+`docs/relay-format-gaps`: `docs/modelling-timed-devices.md` and
+`docs/relay-format-gaps-2026-11.md`). Three of the six were wrong or
+overstated here as first written; each has a "Checked" paragraph below.
+Only gap 6 is left as a question for Glassbox's design.
+
 ## 1. No arithmetic in `after`: no inverse-time curve
 
 **Needed.** An IEC inverse-time overcurrent relay trips after
@@ -22,6 +28,13 @@ fact. This does not decode:
 host could compute the curve and pass it in as a fact, but then the relay's
 behaviour would live in the host.
 
+**Checked.** That last objection is wrong. Glassbox's README puts timing
+outside its claim, so a delay computed by the host and read by the deadline
+as a quantity fact is the intended way, and the vectors enumerate it.
+Glassbox's note argues against arithmetic in `after`: it would break the
+argument that makes the vectors complete (only the order of quantities
+matters) and make agreement between runtimes depend on `pow`.
+
 ## 2. A deadline is fixed when its state is entered
 
 **Needed.** An inverse-time relay integrates: a current that rises while the
@@ -35,6 +48,12 @@ the state, which would also re-run entry commands.
 
 **Instead.** Definite time; the notes say a rising loading does not shorten
 the delay.
+
+**Checked.** Partly wrong. A `Move` to the same state re-arms the deadline,
+and `picked-up` has no entry commands, so re-entering it costs nothing. With
+the delay as a host fact (gap 1), a self-move on `current-changed` gives a
+timer that follows the current. What remains outside the machine is the
+integral itself, which is memory and belongs to the host.
 
 ## 3. One deadline per state, and no history state
 
@@ -57,6 +76,10 @@ and there is no way for `picked-up` to remember it was entered from
 a pick-up drops out. Duplicating `picked-up` into `picked-up-after-reclose`
 would encode it at the cost of a second copy of every pick-up rule.
 
+**Checked.** True for one machine. Glassbox's guide answers it by splitting
+the relay into an overcurrent element and an auto-recloser, two machines
+wired by the host, as real relays are built.
+
 ## 4. Commands carry no arguments
 
 **Needed.** `shed-load` could say how much.
@@ -78,6 +101,11 @@ pickup-percent` compares a fact with a config, so every vector has
 
 **Instead.** Settings are exercised by the differential scenarios and
 `compare.py --sweep`, not the vectors.
+
+**Checked.** The example is wrong. Config defaults count as constants, so
+`loading-percent` is tried at 95, 96, 100 and 101 and both branches of the
+guard are taken. The real gap is narrower: a rule that reads two settings is
+only tried with them in their default order. That is gap 6.
 
 ## 6. No invariant between configs (new, 30 November 2026)
 
@@ -106,3 +134,9 @@ generator.
 (`Grid.Protection.configOrders`), `Grid.Devices.Simulation.prepareWith`
 refuses a layout that breaks them, and the API refuses the request with both
 values named.
+
+**Checked.** True. Glassbox's note recommends changing the machine before
+the format: drop out only when the loading is below both thresholds, so
+crossed settings mean no hysteresis, not oscillation. It argues against an
+`invariants` section for now, and says a minimum and maximum per setting
+would be the cheaper first step. Not yet decided.
