@@ -250,7 +250,8 @@ body {
 .ge-page-tab:hover { color: var(--ink); }
 .ge-page-tab--current { color: var(--ink); font-weight: 700; border-bottom-color: var(--ink); }
 @media (max-width: 640px) {
-  .ge-pages { gap: var(--space-3); }
+  .ge-masthead { justify-content: flex-start; }
+  .ge-pages { gap: var(--space-4); }
   .ge-masthead-name { font-size: var(--type-s); }
 }
 .ge-absent { max-width: 60em; padding: var(--space-6) 0; border-top: 4px solid var(--ink); padding-top: var(--space-3); }

@@ -674,3 +674,83 @@ up for Pythia's `INT32-WRAP` decision in `upstream/pythia-int32-wrap-case.md`.
 - The decimal comma in the page's number fields under a European locale
   (the browser's, noted before; ledger).
 - Nothing filed upstream: the files in `upstream/` are for Andrew.
+
+# The Stepper: the protection run, replayed in the browser (30 November 2026)
+
+By Claude (Opus 5.5), on the Mini, branch `stepper`, working alone. The
+exhibit will be hosted without a backend, so the hosted demo is a page that
+steps through protection runs using recorded pandapower answers, and says
+so. Nothing deployed; the live service and the rework preview untouched.
+
+## What was done
+
+1. **A recording for the browser.** `Grid.Stepper` (core, FFI-free) fixes
+   the recorded space: each of 41 branches out alone, at load factors 0.70,
+   0.80, 0.90, 0.95, 1.00, 1.05, 1.10 and 1.20, shedding off and on, under
+   four presets (defaults, no reclose, three recloses, 4 s trip delay):
+   2,624 runs. `Check.Entry.stepperRecording` runs them under purepy with
+   a recording solver; `check/record_stepper.py` (`make stepper-data`, one
+   process per load factor, about 80 s) writes one recording per load
+   factor, each question once (3,064 power flows), and every run's answer
+   for the check. Measured before choosing: the first cut (6 load factors,
+   3 presets) was 1.02 MB gzipped; the chosen space is 1.59 MB gzipped,
+   9.2 MB raw; the opening load factor is 30 KB gzipped, the largest
+   434 KB; the first load (page, stylesheet, bundle, artifacts, 0.70) is
+   134 KB gzipped. Nothing was trimmed: requests repeat and compress to
+   almost nothing, and trimming answers would have broken nothing only by
+   luck.
+2. **The browser run.** `Grid.Stepper.runFrom` is `Grid.Protection.protect`
+   with `Grid.Transcript.replaying` (the replay code `columns/node` already
+   used, now with a typed `ReplayFailure`: `NotRecorded`,
+   `AnswerUndecodable`). Nothing was duplicated: the core was already
+   shared; `columns/node` only maps the new type to its message.
+3. **The Stepper page** (`/stepper/`, `GE.Stepper.*`), described in the
+   README: lanes as the hero, the event in words with the guard evaluated
+   by Glassbox, the machine view, the diagram, the event list, the URL
+   fragment, keys. Opens on line 9 out at 0.70, shedding off (why: README).
+4. **The machine view.** Reused: Glassbox's edge set (`Glassbox.Edges`),
+   `glassbox-draw`'s `describe` and `inducedFrom`, `hylograph-layout`'s
+   state-machine layout with `treeStrategy` and its path helpers. Nothing
+   drew a machine outside the Glassbox demo app, so `Glassbox.Draw.Machine`
+   is new, in a package that may depend only on Glassbox and Hylograph.
+   Derived from the artifact for both machines; no per-machine positions.
+   Found on the way: `Edges.edgesOf` loses every edge guarded on a number
+   (4 of the overcurrent relay's 11, the trip among them; 1 of the
+   shedding relay's 3) (`upstream/glassbox-machine-drawing.md`).
+5. **Tabs and the Lab.** `GE.Shell.masthead` on both pages; the Lab moved
+   to `/lab/`; with no API it says so in one sentence
+   (`GE.Data.Loader.Failure`). `serve.mjs` redirects `/` to `/stepper/`;
+   `public/index.html` does the same on a static host. One stylesheet
+   (`columns/web/style/ge.css`) with the tokens as custom properties.
+6. **The fixed Hylograph libraries**, by path, with gaps A to D's
+   workarounds removed (`upstream/HYLOGRAPH-GAPS.md`, status section). No
+   fix misbehaved.
+
+## Checks
+
+- `check/stepper-replay.mjs`: 2,624 runs replayed by the page's compiled
+  JavaScript, each equal to Python's answer byte for byte (153,926,689
+  characters); shown able to fail on a recording altered by 0.5 %.
+- `check/stepper.mjs`: 29 assertions in headless Chrome against `python3 -m
+  http.server`.
+- `check/page.mjs` (the Lab, at `/lab/`): two new assertions (the redirect,
+  the no-API sentence); one helper changed because a hidden element is now
+  absent.
+
+## From a clean build
+
+`make clean`, `make`, `make check` on the Mini, 30 November 2026, purepy from
+`wt-pythia-main`, `hylograph-selection` at `a3ec8bc` (its fix branch, three
+commits past the two this work started on), `hylograph-components` at
+`db83407`: **304 PASS, 0 FAIL** (248 before this work, plus 25 from the
+replay check, 29 from the Stepper's page check, 2 new in the Lab's).
+
+## Not done, or not verified
+
+- The machine drawing's edge labels can touch an edge near a busy state
+  (the overcurrent relay's `picked-up`), and at phone width the machine and
+  the diagram are small (the diagram as it was in the Lab).
+- Only Chrome was driven; no other browser was tried.
+- The Stepper's recording needs pandapower to rebuild (`make stepper-data`);
+  the page and its check do not.
+- The overview page (`/`) is a redirect to the Stepper, as asked.
