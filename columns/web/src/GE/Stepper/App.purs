@@ -1,0 +1,761 @@
+-- | The Stepper: a protection run, one event at a time, in the browser.
+-- |
+-- | Nothing here asks a server. The relays run in the page: the device
+-- | artifacts (`data/machines/`), decoded and run by the same PureScript
+-- | simulation the API runs under purepy (`Grid.Stepper.runFrom`, which is
+-- | `Grid.Protection.protect`), against pandapower's answers recorded for
+-- | the stepper's scenarios, one file per load factor (`data/lf-NNN.json`,
+-- | loaded when that load factor is first shown). A state whose power flows
+-- | were not recorded says so, and points at the Lab.
+-- |
+-- | **What it shows.** The timeline (`GE.Stepper.Lanes`) is the hero: one
+-- | lane per device that moves, stepped event by event. Beside it, the event
+-- | in words (`GE.Stepper.Narrative`) and the state machine of one device
+-- | (`Glassbox.Draw.Machine`): the device of the current event, unless a
+-- | lane is clicked to keep one. Below, the single-line diagram as the
+-- | network was at that event (`GE.Diagram.*`, shared with the Lab).
+-- |
+-- | **What it opens on.** Line 9 out at load factor 0.70, shedding off, the
+-- | relays at their defaults: the Lab's opening run. At the default
+-- | operating point it is the one single outage that moves a relay, and in
+-- | nine seconds it walks the overcurrent relay through every one of its
+-- | deadlines: line 39 picks up, trips at 2.0 s, recloses at 7.0 s onto the
+-- | same overload, and locks out at 9.0 s, and bus 7 is lost.
+-- |
+-- | The state is in the URL's fragment (`#out=9&lf=070&shedding=off&preset=defaults`,
+-- | `Grid.Stepper.scenarioKey`), so a step can be linked to.
+module GE.Stepper.App
+  ( component
+  ) where
+
+import Prelude
+
+import Control.Alt ((<|>))
+import Data.Argonaut.Core (Json)
+import Data.Array (filter, find, length, mapMaybe, mapWithIndex, null)
+import Data.Array as Array
+import Data.Codec.Argonaut as CA
+import Data.Either (Either(..), hush)
+import Data.Foldable (for_)
+import Data.Int (toNumber)
+import Data.Int as Int
+import Data.Map (Map)
+import Data.Map as Map
+import Data.Maybe (Maybe(..), fromMaybe, isJust, maybe)
+import Data.Newtype (unwrap)
+import Data.Number.Format (fixed, toStringWith)
+import Data.String (Pattern(..), joinWith, split, stripPrefix)
+import Data.String as String
+import Data.Traversable (traverse)
+import Data.Tuple (Tuple(..))
+import DataViz.Layout.StateMachine (StateMachineLayout)
+import Effect (Effect)
+import Effect.Aff (Milliseconds(..), delay)
+import Effect.Aff.Class (class MonadAff, liftAff)
+import Effect.Class (liftEffect)
+import Foreign (unsafeToForeign)
+import GE.Diagram.Draw (LegendMode(..), diagramTree, legendTrees)
+import GE.Diagram.Scene (Focus(..), protectionScene)
+import GE.Protection.Timeline (Moment, Run, describeEntry, endingText, entryCount, formatTime, machineFor, momentAt, runOf)
+import GE.Shell (Page(..), labInstallUrl, masthead)
+import GE.Stepper.Data (fetchMachines, fetchRecording)
+import GE.Stepper.Lanes (Lane, lanesOf, lanesTree)
+import GE.Stepper.Narrative (configuredWorld, deviceName, shortLabel, storyAt, subjectAt)
+import Glassbox.Draw (EdgeExtra, StateExtra)
+import Glassbox.Draw.Machine (Highlight, configured, defaultStyle, machineLayout, machineTree)
+import Glassbox.Spec (ConfigId(..), Spec, Value(..), deadlineFor)
+import Grid.Api (DeviceLayout, ProtectionRequest, underVoltageShedding, machineIdOf)
+import Grid.Devices.Types (DeviceId(..), Entry(..), Milliseconds(..)) as Devices
+import Grid.Devices.Types (Attachment(..), entryTime)
+import Grid.Protection (Machines, describeProblem)
+import Grid.Solver (solveSpecCodec)
+import Grid.Stepper (Preset(..), Recording, RunOutcome(..), Scenario, loadFactorFromName, loadFactorName, networkFrom, presetFromName, presetName, presetSettings, presetTitle, presets, runFrom, scenarioKey, stepperLoadFactors)
+import Grid.Transcript (ReplayFailure)
+import Grid.Transcript as Transcript
+import Grid.Types (BranchId(..), BusId(..), LoadFactor(..), NetworkState)
+import Halogen as H
+import Halogen.HTML as HH
+import Halogen.HTML.Events as HE
+import Halogen.HTML.Properties as HP
+import Halogen.Query.Event (eventListener)
+import Hylograph.HATS.InterpreterTick (rerender)
+import Web.DOM.Element as Element
+import Web.DOM.ParentNode (QuerySelector(..), querySelector)
+import Web.Event.Event (Event, EventType(..))
+import Web.Event.Event as Event
+import Web.HTML (window)
+import Web.HTML.HTMLDocument as HTMLDocument
+import Web.HTML.HTMLElement as HTMLElement
+import Web.HTML.History (DocumentTitle(..), URL(..), replaceState)
+import Web.HTML.Location (hash)
+import Web.HTML.Window (document, history, location)
+import Web.HTML.Window as Window
+import Web.UIEvent.KeyboardEvent as KeyboardEvent
+import Web.UIEvent.MouseEvent as MouseEvent
+
+-- =============================================================================
+-- State
+-- =============================================================================
+
+-- | A run on screen, with what is derived from it once.
+type Shown =
+  { run :: Run
+  , network :: NetworkState
+  , lanes :: Array Lane
+  , until :: Int
+  , machineViews :: Array MachineView
+  }
+
+-- | One machine as its devices in this run are configured, laid out once.
+type MachineView =
+  { key :: String
+  , spec :: Spec
+  , laid :: StateMachineLayout StateExtra EdgeExtra
+  }
+
+data Showing
+  = Waiting String
+  | Shows Shown
+  | NotRecorded String
+  | Broken String
+
+type State =
+  { machines :: Maybe Machines
+  , recordings :: Map String Recording
+  , scenario :: Scenario
+  , showing :: Showing
+  , cursor :: Int
+  , pinned :: Maybe Devices.DeviceId
+  , playing :: Maybe H.ForkId
+  , hovered :: Maybe Focus
+  }
+
+data Action
+  = Initialize
+  | KeyPressed KeyboardEvent.KeyboardEvent
+  | ChooseOutage String
+  | ChooseLoadFactor LoadFactor
+  | ChooseShedding Boolean
+  | ChoosePreset Preset
+  | BackToOpening
+  | SetCursor Int
+  | Step Int
+  | StepToEnd
+  | TogglePlay
+  | Advance
+  | LanesClick Event
+  | DiagramPointer Event
+  | DiagramLeave
+  | DiagramClick Event
+  | Resized
+
+-- | Line 9 out at 0.70, shedding off, defaults: see the module header.
+opening :: Scenario
+opening = { forcedOut: [ BranchId 9 ], loadFactor: LoadFactor 0.7, shedding: false, preset: Defaults }
+
+component :: forall q i o m. MonadAff m => H.Component q i o m
+component = H.mkComponent
+  { initialState: \_ ->
+      { machines: Nothing
+      , recordings: Map.empty
+      , scenario: opening
+      , showing: Waiting "Loading the relays"
+      , cursor: 0
+      , pinned: Nothing
+      , playing: Nothing
+      , hovered: Nothing
+      }
+  , render
+  , eval: H.mkEval $ H.defaultEval { handleAction = handleAction, initialize = Just Initialize }
+  }
+
+-- =============================================================================
+-- Render
+-- =============================================================================
+
+cls :: forall r i. String -> HP.IProp (class :: String | r) i
+cls = HP.class_ <<< H.ClassName
+
+render :: forall m. State -> H.ComponentHTML Action () m
+render state =
+  HH.div [ cls "ge-app st-app" ]
+    [ masthead Stepper
+    , HH.header [ cls "st-intro" ]
+        [ HH.h1 [ cls "ge-title", HP.id "story-title" ] [ HH.text (titleOf state.scenario) ]
+        , HH.p [ cls "ge-lede", HP.id "claim" ]
+            [ HH.text "The relays you are stepping through are running in your browser, from the same machine files and the same PureScript simulation that run in Python beside pandapower. Only pandapower's power-flow answers were recorded." ]
+        , HH.p [ cls "ge-model", HP.id "recorded-space" ]
+            [ HH.text
+                ( "Recorded: each of the 41 lines out alone, at load factors "
+                    <> joinWith ", " (map showLoadFactor stepperLoadFactors)
+                    <> ", with under-voltage shedding off and on, under "
+                    <> show (length presets)
+                    <> " settings ("
+                    <> joinWith ", " (map (String.toLower <<< presetTitle) presets)
+                    <> "): "
+                    <> show (41 * length stepperLoadFactors * 2 * length presets)
+                    <> " runs. Anything else needs the real solver: the "
+                )
+            , HH.a [ HP.href "../lab/" ] [ HH.text "Lab" ]
+            , HH.text ", on your own machine."
+            ]
+        ]
+    , renderControls state
+    , case state.showing of
+        Waiting words -> HH.p [ cls "ge-waiting", HP.id "status" ] [ HH.text words ]
+        Broken why -> HH.p [ cls "ge-problem", HP.id "broken" ] [ HH.text why ]
+        NotRecorded why -> renderNotRecorded why
+        Shows shown -> renderShown state shown
+    ]
+
+titleOf :: Scenario -> String
+titleOf scenario =
+  "Line " <> joinWith " and " (map (show <<< unwrap) scenario.forcedOut) <> " out at load factor " <> showLoadFactor scenario.loadFactor
+    <> ", shedding " <> (if scenario.shedding then "on" else "off")
+
+showLoadFactor :: LoadFactor -> String
+showLoadFactor (LoadFactor lf) = toStringWith (fixed 2) lf
+
+renderControls :: forall m. State -> H.ComponentHTML Action () m
+renderControls state =
+  HH.section [ cls "st-controls", HP.attr (HH.AttrName "aria-label") "The run" ]
+    [ HH.label [ cls "st-control" ]
+        [ HH.span [ cls "st-control-name" ] [ HH.text "Line out first" ]
+        , HH.select [ HP.id "outage", HE.onValueChange ChooseOutage ]
+            ( map
+                ( \b ->
+                    HH.option
+                      [ HP.value (show (unwrap b.id)), HP.selected (state.scenario.forcedOut == [ b.id ]) ]
+                      [ HH.text ("Line " <> show (unwrap b.id) <> " (bus " <> show (unwrap b.fromBus) <> "–" <> show (unwrap b.toBus) <> ")") ]
+                )
+                branches
+                <> (if Array.length state.scenario.forcedOut == 1 then [] else [ HH.option [ HP.value "", HP.selected true, HP.disabled true ] [ HH.text ("Lines " <> joinWith ", " (map (show <<< unwrap) state.scenario.forcedOut)) ] ])
+            )
+        ]
+    , choiceGroup "Load factor" "load-factor"
+        (map (\lf -> { id: "lf-" <> loadFactorName lf, label: showLoadFactor lf, on: lf == state.scenario.loadFactor, action: ChooseLoadFactor lf, data: loadFactorName lf }) stepperLoadFactors)
+    , choiceGroup "Under-voltage shedding" "shedding"
+        [ { id: "shedding-off", label: "off", on: not state.scenario.shedding, action: ChooseShedding false, data: "off" }
+        , { id: "shedding-on", label: "on", on: state.scenario.shedding, action: ChooseShedding true, data: "on" }
+        ]
+    , choiceGroup "Relay settings" "preset"
+        (map (\p -> { id: "preset-" <> presetName p, label: presetTitle p, on: p == state.scenario.preset, action: ChoosePreset p, data: presetName p }) presets)
+    , if state.scenario == opening then HH.text ""
+      else HH.button [ HP.id "back-to-opening", cls "ge-button ge-button--quiet st-back", HE.onClick \_ -> BackToOpening ] [ HH.text "Back to the opening run" ]
+    ]
+  where
+  branches = case state.showing of
+    Shows shown -> shown.network.branches
+    _ -> []
+  choiceGroup name key choices =
+    HH.div [ cls "st-control", HP.attr (HH.AttrName "role") "group", HP.attr (HH.AttrName "aria-label") name ]
+      [ HH.span [ cls "st-control-name" ] [ HH.text name ]
+      , HH.div [ cls "ge-switch st-choices" ]
+          ( map
+              ( \c ->
+                  HH.button
+                    [ HP.id c.id
+                    , cls (if c.on then "ge-switch-option ge-switch-option--on" else "ge-switch-option")
+                    , HP.attr (HH.AttrName ("data-" <> key)) c.data
+                    , HP.attr (HH.AttrName "aria-pressed") (if c.on then "true" else "false")
+                    , HE.onClick \_ -> c.action
+                    ]
+                    [ HH.text c.label ]
+              )
+              choices
+          )
+      ]
+
+renderNotRecorded :: forall m. String -> H.ComponentHTML Action () m
+renderNotRecorded why =
+  HH.section [ cls "st-absent", HP.id "not-recorded" ]
+    [ HH.h2 [ cls "st-absent-title" ] [ HH.text "This state was not recorded" ]
+    , HH.p [ HP.id "not-recorded-why" ] [ HH.text why ]
+    , HH.p_
+        [ HH.text "The stepper answers only from pandapower's recorded power flows; this one needs the real solver. Run it in the "
+        , HH.a [ HP.href "../lab/" ] [ HH.text "Lab" ]
+        , HH.text ", on your own machine once "
+        , HH.a [ HP.href labInstallUrl ] [ HH.text "Grid Explorer is installed" ]
+        , HH.text " (make, then make run), or go "
+        , HH.button [ HP.id "back-to-opening-absent", cls "ge-button ge-button--quiet", HE.onClick \_ -> BackToOpening ] [ HH.text "back to the opening run" ]
+        , HH.text "."
+        ]
+    ]
+
+renderShown :: forall m. State -> Shown -> H.ComponentHTML Action () m
+renderShown state shown =
+  HH.div [ cls "st-stage" ]
+    [ HH.div [ cls "st-main" ] [ hero, figure ]
+    , HH.div [ cls "st-side" ] [ now, machine, events ]
+    ]
+  where
+  hero =
+    HH.section [ cls "st-hero", HP.attr (HH.AttrName "aria-label") "Timeline" ]
+        [ HH.div [ cls "st-transport" ]
+            [ HH.div [ cls "st-clock" ]
+                [ HH.span [ HP.id "clock", cls "ge-clock-time" ] [ HH.text (formatTime moment.time) ]
+                , HH.span [ HP.id "event-count", cls "ge-clock-entry" ] [ HH.text ("event " <> show (state.cursor + 1) <> " of " <> show total) ]
+                ]
+            , HH.div [ cls "st-buttons" ]
+                [ stepButton "step-first" "First event" "⏮" (SetCursor 0)
+                , stepButton "step-back" "Previous event" "◀" (Step (-1))
+                , HH.button
+                    [ HP.id "play", cls "ge-button st-play", HP.title (if playing then "Pause" else "Play"), HE.onClick \_ -> TogglePlay ]
+                    [ HH.text (if playing then "❚❚ Pause" else "▶ Play") ]
+                , stepButton "step-forward" "Next event" "▶" (Step 1)
+                , stepButton "step-last" "Last event" "⏭" StepToEnd
+                ]
+            ]
+        , HH.input
+            [ HP.type_ HP.InputRange
+            , HP.id "scrubber"
+            , cls "ge-scrubber"
+            , HP.min 0.0
+            , HP.max (toNumber (total - 1))
+            , HP.step (HP.Step 1.0)
+            , HP.value (show state.cursor)
+            , HP.attr (HH.AttrName "aria-label") "Event"
+            , HE.onValueInput \raw -> SetCursor (fromMaybe state.cursor (Int.fromString raw))
+            ]
+        , HH.div [ HP.id "lanes", cls "st-lanes-box", HE.onClick (LanesClick <<< MouseEvent.toEvent) ] []
+        , HH.p [ cls "ge-note st-lanes-key" ]
+            [ HH.text "A lane per relay that moves. A thin rule: resting in its first state; light: waiting on a deadline; dark: final. A tick is a move; the ring is the move on the cursor; what is still to come is pale. Click a lane to keep its machine in view; click again to follow the events." ]
+        ]
+  now =
+    HH.section [ cls "st-now", HP.attr (HH.AttrName "aria-label") "This event" ]
+        [ HH.h2 [ cls "ge-block-title" ] [ HH.text "This event" ]
+        , HH.p [ HP.id "now-headline", cls "st-now-headline" ] [ HH.text story.headline ]
+        , HH.ul [ HP.id "now-reasons", cls "st-now-reasons" ] (map (\r -> HH.li_ [ HH.text r ]) story.reasons)
+        ]
+  machine =
+    HH.section [ cls "st-machine", HP.attr (HH.AttrName "aria-label") "The device's state machine" ]
+        ( case subject of
+            Nothing -> [ HH.p [ cls "ge-quiet" ] [ HH.text "No device has moved yet." ] ]
+            Just device ->
+              [ HH.h2 [ cls "ge-block-title", HP.id "machine-title" ] [ HH.text (deviceName device) ]
+              , HH.p [ cls "ge-quiet", HP.id "machine-mode" ]
+                  [ HH.text
+                      ( maybe "" (\spec -> spec.title <> ". ") (machineFor shown.run device)
+                          <> if isJust state.pinned then "Kept: click its lane again to follow the events." else "The device of the current event."
+                      )
+                  ]
+              , HH.div [ HP.id "machine", cls "st-machine-box" ] []
+              , HH.p [ cls "st-machine-now", HP.id "machine-now" ] [ HH.text (machineNowText shown device moment) ]
+              , HH.p [ cls "ge-note" ]
+                  [ HH.text "Drawn from the artifact: every transition Glassbox finds by resolving each state and event under the device's settings. Lit: the state it is in. Heavy: the move that brought it there. Dashed: a deadline (labelled with its due time while it runs). Dotted and faint: the disturbance." ]
+              ]
+        )
+  figure =
+    HH.section [ cls "st-figure", HP.attr (HH.AttrName "aria-label") "The network at this event" ]
+        [ HH.h2 [ cls "ge-block-title" ] [ HH.text "The network at this event" ]
+        , HH.div
+            [ HP.id "diagram"
+            , cls "ge-diagram-box"
+            , HE.onMouseOver (DiagramPointer <<< MouseEvent.toEvent)
+            , HE.onMouseLeave (const DiagramLeave)
+            , HE.onClick (DiagramClick <<< MouseEvent.toEvent)
+            ]
+            []
+        , HH.div [ HP.id "legend", cls "ge-legend-box" ]
+            [ HH.div [ HP.id "legend-loading" ] []
+            , HH.div [ HP.id "legend-lines" ] []
+            , HH.div [ HP.id "legend-voltage" ] []
+            , HH.div [ HP.id "legend-limits" ] []
+            , HH.div [ HP.id "legend-symbols" ] []
+            ]
+        , HH.p [ cls "ge-note" ]
+            [ HH.text "Click a line to take it out first instead. Numbers are pandapower's, from 0: MATPOWER's bus n is bus n − 1 here." ]
+        ]
+  events =
+    HH.section [ cls "st-events" ]
+        [ HH.div [ cls "ge-ending", HP.id "ending" ]
+            [ HH.h3 [ cls "ge-subtitle" ] [ HH.text "How the run ends" ]
+            , HH.p [ HP.id "termination" ] [ HH.text (endingText shown.run.answer.timeline) ]
+            , case Array.last shown.run.answer.timeline.frames of
+                Nothing -> HH.text ""
+                Just frame ->
+                  HH.p [ HP.id "ending-totals", cls "ge-quiet" ]
+                    [ HH.text ("In the end " <> megawatts frame.servedMw <> " served, " <> megawatts frame.shedMw <> " shed, " <> megawatts frame.lostMw <> " lost.") ]
+            ]
+        , HH.h2 [ cls "ge-block-title st-events-title" ] [ HH.text "Every event" ]
+        , HH.ol [ HP.id "events", cls "ge-events" ] (mapWithIndex eventRow shown.run.answer.timeline.entries)
+        ]
+  total = entryCount shown.run
+  moment = momentAt shown.run state.cursor
+  story = storyAt shown.run moment
+  playing = isJust state.playing
+  subject = subjectDevice state shown
+  stepButton id title glyph action =
+    HH.button [ HP.id id, cls "ge-button ge-button--quiet st-step", HP.title title, HP.attr (HH.AttrName "aria-label") title, HE.onClick \_ -> action ] [ HH.text glyph ]
+  eventRow index entry =
+    HH.li
+      [ cls ("ge-event" <> (if index == state.cursor then " is-current" else "") <> (if index > state.cursor then " is-future" else ""))
+      , HP.attr (HH.AttrName "data-entry") (show index)
+      , HE.onClick \_ -> SetCursor index
+      ]
+      [ HH.span [ cls "ge-event-time" ] [ HH.text (formatTime (entryTime entry)) ]
+      , HH.span [ cls "ge-event-text" ] [ HH.text (describeEntry shown.run entry) ]
+      ]
+
+-- | The device the machine view shows: the kept one, or the current
+-- | event's, or the first to move.
+subjectDevice :: State -> Shown -> Maybe DeviceLayout
+subjectDevice state shown = find (\d -> Just d.id == chosen) shown.run.answer.devices
+  where
+  chosen = state.pinned <|> subjectAt shown.run state.cursor <|> map _.device.id (Array.head shown.lanes)
+
+machineNowText :: Shown -> DeviceLayout -> Moment -> String
+machineNowText shown device moment = case find (\d -> d.device.id == device.id) moment.devices, machineFor shown.run device of
+  Just now, Just spec ->
+    "In " <> shortLabel now.stateLabel <> " since " <> formatTime now.since <> "."
+      <> case now.timer of
+        Just timer -> " Waiting: " <> lowerFirst timer.fires <> " at " <> formatTime timer.dueAt <> "."
+        Nothing
+          | isFinal spec now.state -> " Final."
+          | otherwise -> ""
+  _, _ -> ""
+  where
+  isFinal spec id = maybe false _.final (find (\s -> s.id == id) spec.states)
+
+-- =============================================================================
+-- Actions
+-- =============================================================================
+
+handleAction :: forall o m. MonadAff m => Action -> H.HalogenM State Action () o m Unit
+handleAction = case _ of
+  Initialize -> do
+    w <- liftEffect window
+    void $ H.subscribe $ eventListener (EventType "keydown") (Window.toEventTarget w) (KeyboardEvent.fromEvent >=> (Just <<< KeyPressed))
+    void $ H.subscribe $ eventListener (EventType "resize") (Window.toEventTarget w) (const (Just Resized))
+    fragment <- liftEffect (location w >>= hash)
+    let scenario = fromMaybe opening (scenarioFromFragment fragment)
+    H.modify_ _ { scenario = scenario }
+    liftAff fetchMachines >>= case _ of
+      Left why -> H.modify_ _ { showing = Broken ("The relays' machine files did not load: " <> why) }
+      Right machines -> do
+        H.modify_ _ { machines = Just machines }
+        showScenario scenario
+
+  KeyPressed event -> do
+    typing <- liftEffect (isTyping (KeyboardEvent.toEvent event))
+    unless typing case KeyboardEvent.key event of
+      "ArrowRight" -> prevent event *> handleAction (Step 1)
+      "ArrowLeft" -> prevent event *> handleAction (Step (-1))
+      "Home" -> prevent event *> handleAction (SetCursor 0)
+      "End" -> prevent event *> handleAction StepToEnd
+      " " -> prevent event *> handleAction TogglePlay
+      _ -> pure unit
+
+  ChooseOutage raw -> for_ (Int.fromString raw) \branch -> change _ { forcedOut = [ BranchId branch ] }
+  ChooseLoadFactor lf -> change _ { loadFactor = lf }
+  ChooseShedding on -> change _ { shedding = on }
+  ChoosePreset preset -> change _ { preset = preset }
+  BackToOpening -> change (const opening)
+
+  SetCursor index -> moveCursor (const index)
+  Step delta -> moveCursor (_ + delta)
+  StepToEnd -> moveCursor (const top)
+
+  TogglePlay -> do
+    state <- H.get
+    case state.playing of
+      Just fork -> do
+        H.kill fork
+        H.modify_ _ { playing = Nothing }
+      Nothing -> do
+        -- From the end, play starts again from the beginning.
+        atEnd <- H.gets \s -> case s.showing of
+          Shows shown -> s.cursor >= entryCount shown.run - 1
+          _ -> true
+        when atEnd (moveCursor (const 0))
+        fork <- H.fork playLoop
+        H.modify_ _ { playing = Just fork }
+
+  Advance -> do
+    state <- H.get
+    case state.showing of
+      Shows shown | state.cursor < entryCount shown.run - 1 -> moveCursor (_ + 1)
+      _ -> stopPlaying
+
+  LanesClick event -> do
+    entry <- liftEffect (attributeUnder "[data-entry]" "data-entry" event)
+    device <- liftEffect (attributeUnder "[data-device]" "data-device" event)
+    case entry >>= Int.fromString of
+      Just index -> moveCursor (const index)
+      Nothing -> for_ device \id -> do
+        H.modify_ \s -> s { pinned = if s.pinned == Just (Devices.DeviceId id) then Nothing else Just (Devices.DeviceId id) }
+        redraw
+
+  DiagramPointer event -> do
+    target <- liftEffect (markUnder event)
+    hovered <- H.gets _.hovered
+    when (hovered /= target) do
+      H.modify_ _ { hovered = target }
+      redraw
+
+  DiagramLeave -> do
+    hovered <- H.gets _.hovered
+    when (isJust hovered) do
+      H.modify_ _ { hovered = Nothing }
+      redraw
+
+  DiagramClick event -> do
+    target <- liftEffect (markUnder event)
+    case target of
+      Just (FocusBranch branch) -> change _ { forcedOut = [ branch ] }
+      _ -> pure unit
+
+  Resized -> redraw
+
+  where
+  top = 1000000
+  prevent event = liftEffect (Event.preventDefault (KeyboardEvent.toEvent event))
+
+  change :: (Scenario -> Scenario) -> H.HalogenM State Action () o m Unit
+  change f = do
+    stopPlaying
+    scenario <- H.gets (f <<< _.scenario)
+    H.modify_ _ { scenario = scenario, pinned = Nothing, cursor = 0, hovered = Nothing }
+    liftEffect (writeFragment scenario)
+    showScenario scenario
+
+  moveCursor change' = do
+    state <- H.get
+    case state.showing of
+      Shows shown -> do
+        let index = max 0 (min (entryCount shown.run - 1) (change' state.cursor))
+        when (index /= state.cursor) do
+          H.modify_ _ { cursor = index }
+          redraw
+      _ -> pure unit
+
+  playLoop = do
+    liftAff (delay (Milliseconds 900.0))
+    handleAction Advance
+    playing <- H.gets _.playing
+    when (isJust playing) playLoop
+
+  stopPlaying = do
+    playing <- H.gets _.playing
+    for_ playing \fork -> H.kill fork
+    H.modify_ _ { playing = Nothing }
+
+-- | Show a scenario: load its load factor's recording if it is not loaded,
+-- | run it, and draw it.
+showScenario :: forall o m. MonadAff m => Scenario -> H.HalogenM State Action () o m Unit
+showScenario scenario = do
+  state <- H.get
+  case state.machines of
+    Nothing -> pure unit
+    Just machines -> case Array.elem scenario.loadFactor stepperLoadFactors of
+      false -> H.modify_ _ { showing = NotRecorded ("Load factor " <> showLoadFactor scenario.loadFactor <> " was not recorded; the recorded ones are " <> joinWith ", " (map showLoadFactor stepperLoadFactors) <> ".") }
+      true -> do
+        let name = loadFactorName scenario.loadFactor
+        recording <- case Map.lookup name state.recordings of
+          Just loaded -> pure (Right loaded)
+          Nothing -> do
+            H.modify_ _ { showing = Waiting ("Loading the power flows recorded at load factor " <> showLoadFactor scenario.loadFactor) }
+            loaded <- liftAff (fetchRecording scenario.loadFactor)
+            for_ loaded \r -> H.modify_ \s -> s { recordings = Map.insert name r s.recordings }
+            pure loaded
+        -- The scenario may have changed while the file was loading.
+        current <- H.gets _.scenario
+        when (current == scenario) do
+          H.modify_ _ { showing = shownFor machines scenario recording }
+          redraw
+
+shownFor :: Machines -> Scenario -> Either String Recording -> Showing
+shownFor machines scenario = case _ of
+  Left why -> Broken ("The recorded power flows did not load: " <> why)
+  Right recording -> case networkFrom recording of
+    Left failure -> NotRecorded (unrecordedText failure)
+    Right network -> case runFrom machines recording scenario of
+      Unrecorded failure -> NotRecorded (unrecordedText failure)
+      Unrunnable problems -> Broken (joinWith "; " (map describeProblem problems))
+      Ran report ->
+        let
+          run = runOf (requestOf scenario) report
+          final = case report.timeline.final.time of
+            Devices.Milliseconds t -> t
+          until = final + max 1000 (final / 8)
+        in
+          Shows
+            { run
+            , network
+            , lanes: lanesOf run until
+            , until
+            , machineViews: machineViewsOf run
+            }
+
+requestOf :: Scenario -> ProtectionRequest
+requestOf scenario =
+  { forcedOut: scenario.forcedOut
+  , loadFactor: Just scenario.loadFactor
+  , underVoltage: Just scenario.shedding
+  , settings: case presetSettings scenario.preset of
+      [] -> Nothing
+      settings -> Just settings
+  }
+
+-- | Each machine as the run's devices are configured, laid out once per
+-- | distinct configuration.
+machineViewsOf :: Run -> Array MachineView
+machineViewsOf run = Array.nubByEq (\a b -> a.key == b.key) (mapMaybe view run.answer.devices)
+  where
+  view device = do
+    spec <- machineFor run device
+    let set = configured (map (\s -> Tuple s.config s.value) device.settings) spec
+    pure { key: viewKey device, spec: set, laid: machineLayout set }
+
+viewKey :: DeviceLayout -> String
+viewKey device = unwrap device.machine <> " " <> joinWith ";" (map (\s -> configText s.config <> "=" <> valueText s.value) device.settings)
+  where
+  configText (ConfigId c) = c
+  valueText = case _ of
+    VNumber n -> show n
+    VBoolean b -> show b
+    VString t -> t
+
+-- | Why a state is not in the recording, in words.
+unrecordedText :: ReplayFailure -> String
+unrecordedText = case _ of
+  Transcript.NotRecorded asked -> case asked.operation of
+    "flows" -> "The run asks for a power flow" <> outText asked.request <> " that was not recorded."
+    operation -> "The run asks the solver for a " <> operation <> " that was not recorded."
+  Transcript.AnswerUndecodable bad -> "The recording is damaged: " <> bad.operation <> ": " <> bad.why
+  where
+  outText :: Json -> String
+  outText request = case hush (CA.decode solveSpecCodec request) of
+    Nothing -> ""
+    Just spec ->
+      let
+        out = map (\e -> show e.index) spec.branchesOut
+        shed = nubbed (map (\l -> show (unwrap l.bus)) (filter (not <<< _.inService) spec.loads))
+      in
+        (if null out then " with nothing out" else " with line " <> joinWith ", " out <> " out")
+          <> (if null shed then "" else " and bus " <> joinWith ", " shed <> " shed")
+  nubbed = Array.nub
+
+-- =============================================================================
+-- Drawing
+-- =============================================================================
+
+redraw :: forall o m. MonadAff m => H.HalogenM State Action () o m Unit
+redraw = do
+  state <- H.get
+  case state.showing of
+    Shows shown -> liftEffect do
+      let
+        moment = momentAt shown.run state.cursor
+        subject = subjectDevice state shown
+      width <- boxWidth "#lanes"
+      void $ rerender "#lanes" (lanesTree { run: shown.run, lanes: shown.lanes, until: shown.until, moment, selected: map _.id subject, width: max 280.0 width })
+      void $ rerender "#diagram" (diagramTree "Single-line diagram of case30 at this event" (protectionScene { network: shown.network, run: shown.run, moment, focus: state.hovered }))
+      let parts = legendTrees ProtectionLegend (shedPickup shown)
+      void $ rerender "#legend-loading" parts.loading
+      void $ rerender "#legend-lines" parts.lines
+      void $ rerender "#legend-voltage" parts.voltage
+      void $ rerender "#legend-limits" parts.limits
+      void $ rerender "#legend-symbols" parts.symbols
+      for_ subject \device ->
+        for_ (find (\v -> v.key == viewKey device) shown.machineViews) \view ->
+          void $ rerender "#machine" (machineTree defaultStyle shortLabel view.spec (highlightFor shown moment device view.spec) view.laid)
+    _ -> pure unit
+
+-- | What the run says about a device's machine at the cursor: its state, the
+-- | last move it made, and the deadline it is waiting on.
+highlightFor :: Shown -> Moment -> DeviceLayout -> Spec -> Highlight
+highlightFor shown moment device spec =
+  { current: map _.state now
+  , taken: lastMove <#> \m -> { from: m.from, to: m.to, deadline: maybe false (\d -> d.fires == m.event) (deadlineFor spec m.from) }
+  , pending: now >>= _.timer <#> \timer -> "due " <> formatTime timer.dueAt
+  }
+  where
+  now = find (\d -> d.device.id == device.id) moment.devices
+  lastMove = Array.last (mapMaybe own (Array.slice 0 (moment.cursor + 1) shown.run.answer.timeline.entries))
+  own = case _ of
+    Devices.DeviceMoved r | r.device == device.id -> Just r
+    _ -> Nothing
+
+-- | The shedding relay's pick-up in per unit, from the run's devices.
+shedPickup :: Shown -> Maybe Number
+shedPickup shown = do
+  spec <- find (\s -> machineIdOf s == underVoltageShedding) shown.run.answer.machines
+  let world = case find (\d -> d.machine == underVoltageShedding) shown.run.answer.devices of
+        Just device -> configuredWorld spec device
+        Nothing -> configuredWorld spec { id: Devices.DeviceId "", machine: underVoltageShedding, attachment: OnBus (BusId 0), settings: [] }
+  case Map.lookup (ConfigId "pickup-percent") world.config of
+    Just (VNumber n) -> Just (n / 100.0)
+    _ -> Nothing
+
+-- =============================================================================
+-- The fragment
+-- =============================================================================
+
+scenarioFromFragment :: String -> Maybe Scenario
+scenarioFromFragment fragment = do
+  body <- stripPrefix (Pattern "#") fragment
+  let
+    pairs = mapMaybe pair (split (Pattern "&") body)
+    pair p = case split (Pattern "=") p of
+      [ k, v ] -> Just (Tuple k v)
+      _ -> Nothing
+    find' k = map (\(Tuple _ v) -> v) (find (\(Tuple key _) -> key == k) pairs)
+  out <- find' "out" >>= \raw -> traverse Int.fromString (split (Pattern ",") raw)
+  when (null out) Nothing
+  pure
+    { forcedOut: map BranchId out
+    , loadFactor: fromMaybe opening.loadFactor (find' "lf" >>= \name -> loadFactorFromName name <|> hundredths name)
+    , shedding: find' "shedding" == Just "on"
+    , preset: fromMaybe Defaults (find' "preset" >>= presetFromName)
+    }
+  where
+  hundredths name = Int.fromString name <#> \n -> LoadFactor (toNumber n / 100.0)
+
+writeFragment :: Scenario -> Effect Unit
+writeFragment scenario = do
+  w <- window
+  h <- history w
+  replaceState (unsafeToForeign unit) (DocumentTitle "") (URL ("#" <> scenarioKey scenario)) h
+
+-- =============================================================================
+-- Small things
+-- =============================================================================
+
+markUnder :: Event -> Effect (Maybe Focus)
+markUnder event = do
+  branch <- attributeUnder "[data-branch]" "data-branch" event
+  bus <- attributeUnder "[data-bus]" "data-bus" event
+  pure $ map (FocusBranch <<< BranchId) (branch >>= Int.fromString)
+    <|> map (FocusBus <<< BusId) (bus >>= Int.fromString)
+
+-- | The width of an element on the page, in CSS pixels.
+boxWidth :: String -> Effect Number
+boxWidth selector = do
+  w <- window
+  d <- document w
+  found <- querySelector (QuerySelector selector) (HTMLDocument.toParentNode d)
+  case found of
+    Nothing -> pure 0.0
+    Just element -> _.width <$> Element.getBoundingClientRect element
+
+attributeUnder :: String -> String -> Event -> Effect (Maybe String)
+attributeUnder selector name event = case Event.target event >>= Element.fromEventTarget of
+  Nothing -> pure Nothing
+  Just element -> Element.closest (QuerySelector selector) element >>= case _ of
+    Nothing -> pure Nothing
+    Just found -> Element.getAttribute name found
+
+-- | Whether a key press belongs to a field (a select, a slider) rather than
+-- | to the page.
+isTyping :: Event -> Effect Boolean
+isTyping event = case Event.target event >>= HTMLElement.fromEventTarget of
+  Nothing -> pure false
+  Just element -> pure (Array.elem (String.toUpper (Element.tagName (HTMLElement.toElement element))) [ "INPUT", "SELECT", "TEXTAREA" ])
+
+lowerFirst :: String -> String
+lowerFirst s = String.toLower (String.take 1 s) <> String.drop 1 s
+
+megawatts :: Number -> String
+megawatts mw = toStringWith (fixed 2) mw <> " MW"
+

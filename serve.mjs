@@ -1,6 +1,11 @@
-// The page's server: the static front end, and /api forwarded to the Python
-// process on loopback. One origin, so the page calls /api/... and the API
+// The pages' server: the static front end, and /api forwarded to the Python
+// process on loopback. One origin, so the Lab calls /api/... and the API
 // itself never has to listen on the network.
+//
+//   /           redirects to /stepper/ until the overview page exists
+//   /stepper/   the Stepper: static, it never calls /api
+//   /lab/       the Lab: needs the API
+//   /api/...    forwarded to the API
 //
 //   GE_WEB_PORT=3034 GE_API_PORT=3033 node serve.mjs
 //
@@ -36,6 +41,10 @@ const TYPES = {
   '.png': 'image/png',
 };
 
+// A directory's page is its index.html; a directory asked for without its
+// trailing slash is sent to it, so the page's relative links resolve.
+const PAGES = ['stepper', 'lab'];
+
 function forward(req, res) {
   const upstream = http.request(
     { host: '127.0.0.1', port: API_PORT, method: req.method, path: req.url, headers: req.headers },
@@ -52,9 +61,15 @@ function forward(req, res) {
   req.pipe(upstream);
 }
 
+function redirect(res, location) {
+  res.writeHead(302, { location, 'content-type': 'text/plain' }).end(`see ${location}`);
+}
+
 function serveStatic(req, res) {
   const pathname = decodeURIComponent(new URL(req.url, 'http://x').pathname);
-  const file = path.normalize(path.join(ROOT, pathname === '/' ? 'index.html' : pathname));
+  if (pathname === '/') return redirect(res, '/stepper/');
+  if (PAGES.some((page) => pathname === `/${page}`)) return redirect(res, `${pathname}/`);
+  const file = path.normalize(path.join(ROOT, pathname.endsWith('/') ? `${pathname}index.html` : pathname));
   if (!file.startsWith(ROOT + path.sep)) {
     res.writeHead(403).end();
     return;
@@ -72,9 +87,11 @@ function serveStatic(req, res) {
   });
 }
 
-if (!fs.existsSync(path.join(ROOT, 'bundle.js'))) {
-  console.error(`${path.join(ROOT, 'bundle.js')} is missing: run \`make web\` first`);
-  process.exit(2);
+for (const page of PAGES) {
+  if (!fs.existsSync(path.join(ROOT, page, 'bundle.js'))) {
+    console.error(`${path.join(ROOT, page, 'bundle.js')} is missing: run \`make web\` first`);
+    process.exit(2);
+  }
 }
 
 // One bad request must not end the process. `decodeURIComponent` throws on a
@@ -93,7 +110,7 @@ const server = http.createServer((req, res) => {
 server.requestTimeout = 60_000;
 
 server.listen(WEB_PORT, WEB_HOST, () => {
-  console.log(`Grid Explorer page on http://${WEB_HOST}:${WEB_PORT}, API at 127.0.0.1:${API_PORT}`);
+  console.log(`Grid Explorer on http://${WEB_HOST}:${WEB_PORT} (/stepper/, /lab/), API at 127.0.0.1:${API_PORT}`);
 });
 
 for (const signal of ['SIGTERM', 'SIGINT']) {

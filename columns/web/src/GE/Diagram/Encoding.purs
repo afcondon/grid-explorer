@@ -43,12 +43,10 @@ module GE.Diagram.Encoding
 
 import Prelude
 
-import Data.Array (find, last, zip, drop)
-import Data.Maybe (Maybe(..), maybe)
-import Data.Tuple (Tuple(..))
+import Data.Array.NonEmpty (NonEmptyArray, cons')
 import Grid.Types (Severity(..))
 import Grid.Severity (defaultLimits)
-import Hylograph.Scale (interpolatePurples, interpolateRgb)
+import Hylograph.Scale (Stop(..), interpolatePurples, interpolateRgb, piecewise)
 
 ink :: String
 ink = "#1d1f23"
@@ -71,26 +69,21 @@ deadColour = "#c3c7cd"
 openColour :: String
 openColour = "#6b717b"
 
--- | Loading in % of rating, and the colour at each stop. The page draws its
--- | legend from the same stops.
-loadingStops :: Array { at :: Number, colour :: String }
+-- | Loading in % of rating, and the colour at each stop. The legend ticks
+-- | the same stops.
+loadingStops :: NonEmptyArray (Stop String)
 loadingStops =
-  [ { at: 0.0, colour: "#cfd4da" }
-  , { at: 60.0, colour: "#7c8794" }
-  , { at: 80.0, colour: "#e3a21a" }
-  , { at: 100.0, colour: "#d1352b" }
-  , { at: 130.0, colour: "#6e0f0f" }
-  ]
+  cons' (Stop { at: 0.0, value: "#cfd4da" })
+    [ Stop { at: 60.0, value: "#7c8794" }
+    , Stop { at: 80.0, value: "#e3a21a" }
+    , Stop { at: 100.0, value: "#d1352b" }
+    , Stop { at: 130.0, value: "#6e0f0f" }
+    ]
 
--- | WORKAROUND, upstream/HYLOGRAPH-GAPS.md, gap D: `Hylograph.Scale` has no scale
--- | from a numeric domain with several stops to colours, so this walks the
--- | stops and interpolates between two with `interpolateRgb`.
+-- | Clamped at both ends: under 0 % is the lightest grey, over 130 % the
+-- | darkest red.
 loadingColour :: Number -> String
-loadingColour percent =
-  case find (\(Tuple _ upper) -> percent <= upper.at) (zip loadingStops (drop 1 loadingStops)) of
-    Just (Tuple lower upper) ->
-      interpolateRgb lower.colour upper.colour (clamp01 ((percent - lower.at) / (upper.at - lower.at)))
-    Nothing -> maybe "#6e0f0f" _.colour (last loadingStops)
+loadingColour = piecewise interpolateRgb loadingStops
 
 clamp01 :: Number -> Number
 clamp01 t = max 0.0 (min 1.0 t)

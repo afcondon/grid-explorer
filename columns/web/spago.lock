@@ -1,6 +1,29 @@
 {
   "workspace": {
     "packages": {
+      "glassbox-machine-drawing": {
+        "path": "machine-drawing",
+        "core": {
+          "dependencies": [
+            "arrays",
+            "foldable-traversable",
+            "glassbox",
+            "glassbox-draw",
+            "hylograph-graph",
+            "hylograph-layout",
+            "hylograph-selection",
+            "maybe",
+            "numbers",
+            "ordered-collections",
+            "prelude",
+            "strings",
+            "tuples"
+          ]
+        },
+        "test": {
+          "dependencies": []
+        }
+      },
       "grid-explorer-web": {
         "path": "./",
         "core": {
@@ -14,12 +37,18 @@
             "effect",
             "either",
             "foldable-traversable",
+            "foreign",
             "foreign-object",
             "glassbox",
+            "glassbox-draw",
+            "glassbox-machine-drawing",
             "grid-explorer-api",
             "grid-explorer-core",
             "grid-explorer-devices",
             "halogen",
+            "hylograph-components",
+            "hylograph-graph",
+            "hylograph-layout",
             "hylograph-selection",
             "identity",
             "integers",
@@ -29,6 +58,7 @@
             "ordered-collections",
             "prelude",
             "strings",
+            "tailrec",
             "tuples",
             "web-dom",
             "web-events",
@@ -719,6 +749,11 @@
         "ref": "31150a4595ed9953bce4054b291af1bac1d54844",
         "subdir": "core"
       },
+      "glassbox-draw": {
+        "git": "https://github.com/afcondon/purescript-glassbox.git",
+        "ref": "31150a4595ed9953bce4054b291af1bac1d54844",
+        "subdir": "draw"
+      },
       "grid-explorer-api": {
         "path": "../../api"
       },
@@ -727,6 +762,12 @@
       },
       "grid-explorer-devices": {
         "path": "../../devices"
+      },
+      "hylograph-components": {
+        "path": "../../../../purescript-hylograph-libs/purescript-hylograph-components"
+      },
+      "hylograph-selection": {
+        "path": "../../../../purescript-hylograph-libs/purescript-hylograph-selection"
       }
     }
   },
@@ -1261,6 +1302,22 @@
         "variant"
       ]
     },
+    "glassbox-draw": {
+      "type": "git",
+      "url": "https://github.com/afcondon/purescript-glassbox.git",
+      "rev": "31150a4595ed9953bce4054b291af1bac1d54844",
+      "subdir": "draw",
+      "dependencies": [
+        "arrays",
+        "glassbox",
+        "hylograph-graph",
+        "hylograph-layout",
+        "maybe",
+        "prelude",
+        "strings",
+        "tuples"
+      ]
+    },
     "graphs": {
       "type": "registry",
       "version": "8.1.1",
@@ -1437,6 +1494,25 @@
         "strings"
       ]
     },
+    "hylograph-components": {
+      "type": "local",
+      "path": "../../../../purescript-hylograph-libs/purescript-hylograph-components",
+      "dependencies": [
+        "aff",
+        "arrays",
+        "effect",
+        "enums",
+        "foldable-traversable",
+        "halogen",
+        "hylograph-selection",
+        "integers",
+        "maybe",
+        "numbers",
+        "prelude",
+        "strings",
+        "tuples"
+      ]
+    },
     "hylograph-graph": {
       "type": "registry",
       "version": "0.3.1",
@@ -1457,10 +1533,33 @@
         "tuples"
       ]
     },
-    "hylograph-selection": {
+    "hylograph-layout": {
       "type": "registry",
       "version": "0.7.0",
-      "integrity": "sha256-Z0iE4rxSbcAI1b9/2ztyWh5t9WBA8XbEN4kqiURas10=",
+      "integrity": "sha256-Mg/j92GRocaMhv0/HuIg2eEJ02X36aI6C+RoNcXfOHs=",
+      "dependencies": [
+        "arrays",
+        "either",
+        "foldable-traversable",
+        "foreign",
+        "free",
+        "hylograph-graph",
+        "integers",
+        "lists",
+        "maybe",
+        "numbers",
+        "ordered-collections",
+        "orders",
+        "prelude",
+        "strings",
+        "transformers",
+        "tree-rose",
+        "tuples"
+      ]
+    },
+    "hylograph-selection": {
+      "type": "local",
+      "path": "../../../../purescript-hylograph-libs/purescript-hylograph-selection",
       "dependencies": [
         "arrays",
         "colors",
