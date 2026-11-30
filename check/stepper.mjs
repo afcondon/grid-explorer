@@ -27,7 +27,16 @@
 //   5. a state that was not recorded (two lines out; an unrecorded load
 //      factor) says so, and points at the Lab;
 //   6. nothing is clipped sideways at 390 px; no browser errors; the
-//      stepper's directory works served on its own.
+//      stepper's directory works served on its own;
+//   7. the machine drawing reads: at every event of the opening story and
+//      of a busy run (line 27 out at 1.00, shedding off and on, so both
+//      machines), at 1440 and at 390 px, every edge label is at least 12 px
+//      on screen and every state name at least 14 px, and no label touches
+//      another label, a state or an edge (measured from the DOM: text boxes,
+//      pill boxes, and each edge's path sampled every 2 px); at 1440x900 the
+//      machine, the timeline and the event's words are all in the first
+//      900 px; the key names every mark; at 390 px the state the machine is
+//      in is in view in its box.
 //
 // Screenshots go to build/page-screenshots/ (gitignored).
 
@@ -113,10 +122,74 @@ try {
   const machineState = () => page.evaluate(() => ({
     machine: document.querySelector('#machine svg')?.getAttribute('data-machine') ?? null,
     current: document.querySelector('#machine [data-current]')?.getAttribute('data-state') ?? null,
-    taken: [...document.querySelectorAll('#machine [data-taken]')].map((e) => `${e.getAttribute('data-from')}>${e.getAttribute('data-to')}`),
-    pending: document.querySelector('#machine [data-pending] text')?.textContent ?? null,
+    taken: [...document.querySelectorAll('#machine .gbm-edge[data-taken]')].map((e) => `${e.getAttribute('data-from')}>${e.getAttribute('data-to')}`),
+    pending: document.querySelector('#machine .gbm-label[data-pending]')?.textContent ?? null,
     title: document.querySelector('#machine-title')?.textContent ?? null,
   }));
+
+  // What the machine drawing looks like on screen, measured from the DOM:
+  // the smallest edge label and state name in CSS px as drawn (computed
+  // size times the drawing's scale), and every clash between a label and
+  // another label, a state's pill, or an edge (its path sampled every 2 px).
+  const machineReport = () => page.evaluate(() => {
+    const svg = document.querySelector('#machine svg');
+    if (!svg) return null;
+    const box = (el) => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; };
+    const meet = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+    const shown = (t) => parseFloat(getComputedStyle(t).fontSize) * t.getScreenCTM().a;
+    const labels = [...svg.querySelectorAll('.gbm-label text')].map((t) => ({ ...box(t), name: t.textContent }));
+    const pills = [...svg.querySelectorAll('.gbm-pill')].map((p) => ({ ...box(p), name: p.closest('[data-state]').getAttribute('data-state') }));
+    const ctm = svg.getScreenCTM();
+    const edges = [...svg.querySelectorAll('.gbm-edge-line, .gbm-initial')].map((path) => {
+      const points = [];
+      const length = path.getTotalLength();
+      for (let l = 0; l <= length; l += 2) { const p = path.getPointAtLength(l); points.push({ x: ctm.a * p.x + ctm.e, y: ctm.d * p.y + ctm.f }); }
+      const g = path.closest('[data-from]');
+      return { points, name: g ? `${g.getAttribute('data-from')}>${g.getAttribute('data-to')}` : 'the initial arrow' };
+    });
+    const clashes = [];
+    labels.forEach((l, i) => {
+      labels.slice(i + 1).forEach((m) => { if (meet(l, m)) clashes.push(`"${l.name}" on "${m.name}"`); });
+      pills.forEach((p) => { if (meet(l, p)) clashes.push(`"${l.name}" on state ${p.name}`); });
+      edges.forEach((e) => { if (e.points.some((p) => p.x >= l.x && p.x <= l.x + l.w && p.y >= l.y && p.y <= l.y + l.h)) clashes.push(`"${l.name}" on edge ${e.name}`); });
+    });
+    // A state's name inside its own pill.
+    svg.querySelectorAll('[data-state]').forEach((g) => {
+      const name = box(g.querySelector('.gbm-state-name'));
+      const pill = box(g.querySelector('.gbm-pill:last-of-type'));
+      if (name.x < pill.x || name.x + name.w > pill.x + pill.w) clashes.push(`state name ${g.getAttribute('data-state')} outside its pill`);
+    });
+    return {
+      machine: svg.getAttribute('data-machine'),
+      direction: svg.getAttribute('data-direction'),
+      edgeLabel: Math.min(...[...svg.querySelectorAll('.gbm-label text')].map(shown)),
+      stateName: Math.min(...[...svg.querySelectorAll('.gbm-state-name')].map(shown)),
+      clashes,
+    };
+  });
+  // Every event of the run on the page, from the first: the machine drawing
+  // at each, and what failed.
+  const machineAtEveryEvent = async (count) => {
+    await page.click('#step-first'); await settle();
+    const failed = [];
+    const machines = new Set();
+    let edgeLabel = Infinity;
+    let stateName = Infinity;
+    for (let k = 0; k < count; k++) {
+      if (k > 0) { await page.click('#step-forward'); await settle(); }
+      const m = await machineReport();
+      if (!m) continue;
+      machines.add(m.machine);
+      edgeLabel = Math.min(edgeLabel, m.edgeLabel);
+      stateName = Math.min(stateName, m.stateName);
+      // (a size times a scale of 1 can come back a hair under the size)
+      if (m.edgeLabel < 11.99 || m.stateName < 13.99) failed.push(`event ${k + 1}: labels ${m.edgeLabel.toFixed(1)} px, names ${m.stateName.toFixed(1)} px`);
+      for (const c of m.clashes) failed.push(`event ${k + 1} (${m.machine}): ${c}`);
+    }
+    return { failed, machines: [...machines].sort(), edgeLabel, stateName };
+  };
+  // The bottom of an element on the page, scrolled to the top.
+  const bottomOf = (sel) => page.$eval(sel, (el) => el.getBoundingClientRect().bottom + window.scrollY);
 
   // 0. the opening
   await page.goto(`${site.url}/stepper/`, { waitUntil: 'networkidle0' });
@@ -158,8 +231,7 @@ try {
         pendingSeen = m.pending;
       }
     }
-    if (k === 6) await shot('stepper-mid-1440.png');
-  }
+    }
   check(`at each of the ${entries.length} events the clock, the count, the list and the machine view are the timeline's`, mismatches.length === 0, mismatches.slice(0, 4).join('; '));
   const moves = entries.filter((e) => e.type === 'device-moved' && e.device === 'oc-39').map((e) => [e.time, e.to]);
   check('the story: oc-39 picks up at 0 s, trips at 2.0 s, recloses at 7.0 s, picks up, and locks out at 9.0 s',
@@ -243,15 +315,91 @@ try {
   await page.waitForSelector('#lanes svg');
   check('... and goes back to the opening run', (await text('#story-title')) === 'Line 9 out at load factor 0.70, shedding off');
 
+  // 7. the machine drawing reads, at 1440 (the viewport a film is made at)
+  await page.setViewport({ width: 1440, height: 900 });
+  await settle(); await settle();
+  const fold = async () => ({
+    machine: await bottomOf('#machine'),
+    timeline: await bottomOf('#lanes'),
+    words: await bottomOf('#now-reasons'),
+  });
+  const openingFold = await fold();
+  check('at 1440x900 the opening shows the timeline, the event\'s words and the whole machine without scrolling',
+    openingFold.machine <= 900 && openingFold.timeline <= 900 && openingFold.words <= 900, JSON.stringify(openingFold));
+  check('... the machine drawn left to right, at its own size', await page.$eval('#machine svg', (el) => el.getAttribute('data-direction') === 'left-to-right'
+    && Math.abs(el.getBoundingClientRect().width - el.viewBox.baseVal.width) < 0.5));
+  const keyed = await page.$$eval('#machine-key [data-key]', (els) => els.map((e) => e.getAttribute('data-key')));
+  check('the key names every mark: the state it is in, the move taken, a deadline running, a deadline, an event, the disturbance, a final state',
+    same(keyed, ['current', 'taken', 'running', 'deadline', 'event', 'disturbance', 'final']), keyed.join(' '));
+  const story1440 = await machineAtEveryEvent(entries.length);
+  check(`every event of the opening story at 1440: edge labels at least 12 px, state names at least 14, no label touching a label, a state or an edge`,
+    story1440.failed.length === 0, story1440.failed.length ? story1440.failed.slice(0, 4).join('; ') : `labels ${story1440.edgeLabel.toFixed(1)} px, names ${story1440.stateName.toFixed(1)} px`);
+  await page.click('#step-first');
+  for (let k = 0; k < 6; k++) await page.click('#step-forward');
+  await settle();
+  const midFold = await fold();
+  check('... and at the trip (event 7) the timeline, the words and the machine are still in the first 900 px',
+    midFold.machine <= 900 && midFold.timeline <= 900 && midFold.words <= 900, JSON.stringify(midFold));
+  await shot('stepper-mid-1440.png');
+
+  await open('#out=27&lf=100&shedding=off&preset=defaults');
+  await page.waitForSelector('#machine svg');
+  const busyCount = pythonAnswer('out=27&lf=100&shedding=off&preset=defaults').timeline.entries.length;
+  const busy1440 = await machineAtEveryEvent(busyCount);
+  check(`every event of the busy run (line 27 out at 1.00, ${busyCount} events) at 1440: the same`,
+    busy1440.failed.length === 0, busy1440.failed.slice(0, 4).join('; '));
+  await page.click('#step-first');
+  for (let k = 0; k < 3; k++) await page.click('#step-forward');
+  await settle();
+  const busyFold = await fold();
+  check('... with twelve lanes, the machine and the event\'s words are still in the first 900 px, beside the timeline',
+    busyFold.machine <= 900 && busyFold.words <= 900, JSON.stringify(busyFold));
+  await shot('stepper-busy-1440.png');
+  await open('#out=27&lf=100&shedding=on&preset=defaults');
+  await page.waitForSelector('#machine svg');
+  const shedCount = pythonAnswer('out=27&lf=100&shedding=on&preset=defaults').timeline.entries.length;
+  const shed1440 = await machineAtEveryEvent(shedCount);
+  check(`... and with shedding on (${shedCount} events), both machines: the same`,
+    shed1440.failed.length === 0 && same(shed1440.machines, ['overcurrent-relay', 'under-voltage-shedding']), shed1440.failed.slice(0, 4).join('; ') || shed1440.machines.join(' '));
+
   // 6. narrow, and the directory on its own
+  await open('');
+  await page.waitForSelector('#machine svg');
   await page.setViewport({ width: 390, height: 900 });
   await settle(); await settle();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   check('at 390 px nothing runs off the side', overflow <= 0, `${overflow} px`);
   await shot('stepper-opening-390.png');
+  check('at 390 px the machine is drawn top to bottom', await page.$eval('#machine svg', (el) => el.getAttribute('data-direction') === 'top-to-bottom'));
+  const story390 = await machineAtEveryEvent(entries.length);
+  check('every event of the opening story at 390: edge labels at least 12 px, state names at least 14, no label touching a label, a state or an edge',
+    story390.failed.length === 0, story390.failed.slice(0, 4).join('; '));
+  const hidden = [];
+  await page.click('#step-first'); await settle();
+  for (let k = 0; k < entries.length; k++) {
+    if (k > 0) { await page.click('#step-forward'); await settle(); }
+    const inView = await page.evaluate(() => {
+      const pill = document.querySelector('#machine [data-current] rect');
+      if (!pill) return true;
+      const p = pill.getBoundingClientRect();
+      const b = document.querySelector('#machine').getBoundingClientRect();
+      return p.left >= b.left - 0.5 && p.right <= b.right + 0.5;
+    });
+    if (!inView) hidden.push(k + 1);
+  }
+  check('... and at every event the state the machine is in is in view in its box', hidden.length === 0, `hidden at ${hidden.join(', ')}`);
+  await page.click('#step-first');
   for (let k = 0; k < 6; k++) await page.click('#step-forward');
   await settle();
   await shot('stepper-mid-390.png');
+  await open('#out=27&lf=100&shedding=off&preset=defaults');
+  await page.waitForSelector('#machine svg');
+  const busy390 = await machineAtEveryEvent(busyCount);
+  check(`every event of the busy run at 390: the same`, busy390.failed.length === 0, busy390.failed.slice(0, 4).join('; '));
+  await page.click('#step-first');
+  for (let k = 0; k < 3; k++) await page.click('#step-forward');
+  await settle();
+  await shot('stepper-busy-390.png');
   await page.setViewport({ width: 1440, height: 1000 });
 
   const lone = await browser.newPage();

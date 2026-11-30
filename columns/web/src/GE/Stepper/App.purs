@@ -48,7 +48,6 @@ import Data.String (Pattern(..), joinWith, split, stripPrefix)
 import Data.String as String
 import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..))
-import DataViz.Layout.StateMachine (StateMachineLayout)
 import Effect (Effect)
 import Effect.Aff (Milliseconds(..), delay)
 import Effect.Aff.Class (class MonadAff, liftAff)
@@ -61,8 +60,7 @@ import GE.Shell (Page(..), labInstallUrl, masthead)
 import GE.Stepper.Data (fetchMachines, fetchRecording)
 import GE.Stepper.Lanes (Lane, lanesOf, lanesTree)
 import GE.Stepper.Narrative (configuredWorld, deviceName, shortLabel, storyAt, subjectAt)
-import Glassbox.Draw (EdgeExtra, StateExtra)
-import Glassbox.Draw.Machine (Highlight, configured, defaultStyle, machineLayout, machineTree)
+import Glassbox.Draw.Machine (Direction(..), Highlight, Laid, LayoutOptions, configured, defaultLayoutOptions, defaultStyle, fittedLayout, machineKey, machineTree)
 import Glassbox.Spec (ConfigId(..), Spec, Value(..), deadlineFor)
 import Grid.Api (DeviceLayout, ProtectionRequest, underVoltageShedding, machineIdOf)
 import Grid.Devices.Types (DeviceId(..), Entry(..), Milliseconds(..)) as Devices
@@ -106,11 +104,11 @@ type Shown =
   , machineViews :: Array MachineView
   }
 
--- | One machine as its devices in this run are configured, laid out once.
+-- | One machine as its devices in this run are configured. It is laid out
+-- | when drawn, for the width its box has.
 type MachineView =
   { key :: String
   , spec :: Spec
-  , laid :: StateMachineLayout StateExtra EdgeExtra
   }
 
 data Showing
@@ -128,6 +126,7 @@ type State =
   , pinned :: Maybe Devices.DeviceId
   , playing :: Maybe H.ForkId
   , hovered :: Maybe Focus
+  , laidOut :: Map String Laid
   }
 
 data Action
@@ -164,6 +163,7 @@ component = H.mkComponent
       , pinned: Nothing
       , playing: Nothing
       , hovered: Nothing
+      , laidOut: Map.empty
       }
   , render
   , eval: H.mkEval $ H.defaultEval { handleAction = handleAction, initialize = Just Initialize }
@@ -341,8 +341,9 @@ renderShown state shown =
                   ]
               , HH.div [ HP.id "machine", cls "st-machine-box" ] []
               , HH.p [ cls "st-machine-now", HP.id "machine-now" ] [ HH.text (machineNowText shown device moment) ]
-              , HH.p [ cls "ge-note" ]
-                  [ HH.text "Drawn from the artifact: every transition Glassbox finds by resolving each state and event under the device's settings. Lit: the state it is in. Heavy: the move that brought it there. Dashed: a deadline (labelled with its due time while it runs). Dotted and faint: the disturbance." ]
+              , HH.div [ HP.id "machine-key", cls "st-machine-key" ] []
+              , HH.p [ cls "ge-note", HP.id "machine-caption" ]
+                  [ HH.text "Drawn from the artifact: every transition Glassbox finds by resolving each state and event under the device's settings, laid out as the tree a run follows from its first state. An edge is named by its events' ids, as the machine's rules name them; one name serves an edge and its reverse, or the edges a deadline can take from one state. The disturbance's edges are not named: it can strike from any state." ]
               ]
         )
   figure =
@@ -605,7 +606,7 @@ machineViewsOf run = Array.nubByEq (\a b -> a.key == b.key) (mapMaybe view run.a
   view device = do
     spec <- machineFor run device
     let set = configured (map (\s -> Tuple s.config s.value) device.settings) spec
-    pure { key: viewKey device, spec: set, laid: machineLayout set }
+    pure { key: viewKey device, spec: set }
 
 viewKey :: DeviceLayout -> String
 viewKey device = unwrap device.machine <> " " <> joinWith ";" (map (\s -> configText s.config <> "=" <> valueText s.value) device.settings)
@@ -644,7 +645,21 @@ redraw :: forall o m. MonadAff m => H.HalogenM State Action () o m Unit
 redraw = do
   state <- H.get
   case state.showing of
-    Shows shown -> liftEffect do
+    Shows shown -> do
+      machineWidth <- liftEffect (boxWidth "#machine")
+      -- A machine is laid out once for each width its box has had.
+      let
+        view = subjectDevice state shown >>= \device -> find (\v -> v.key == viewKey device) shown.machineViews
+        cacheKey = maybe "" (\v -> v.key <> " @" <> show machineWidth) view
+        laid = case Map.lookup cacheKey state.laidOut of
+          Just known -> Just known
+          Nothing -> view >>= \v -> fittedLayout machineWidth machineLayouts v.spec
+      for_ laid \l -> unless (Map.member cacheKey state.laidOut) (H.modify_ \s -> s { laidOut = Map.insert cacheKey l s.laidOut })
+      liftEffect (drawShown state shown laid)
+    _ -> pure unit
+
+drawShown :: State -> Shown -> Maybe Laid -> Effect Unit
+drawShown state shown laid = do
       let
         moment = momentAt shown.run state.cursor
         subject = subjectDevice state shown
@@ -659,8 +674,24 @@ redraw = do
       void $ rerender "#legend-symbols" parts.symbols
       for_ subject \device ->
         for_ (find (\v -> v.key == viewKey device) shown.machineViews) \view ->
-          void $ rerender "#machine" (machineTree defaultStyle shortLabel view.spec (highlightFor shown moment device view.spec) view.laid)
-    _ -> pure unit
+          for_ laid \l -> do
+            void $ rerender "#machine" (machineTree defaultStyle view.spec (highlightFor shown moment device view.spec) l)
+            keepCurrentInView
+      keyWidth <- boxWidth "#machine-key"
+      when (keyWidth > 0.0) do
+        void $ rerender "#machine-key" (machineKey defaultStyle 13.0 keyWidth)
+
+-- | The machine drawing's layouts, in order of preference: depth left to
+-- | right, which reads as the story does, where the box is wide enough;
+-- | else top to bottom, which is narrower. Either is drawn at its own size,
+-- | so every label is at least 13 px; at phone width a drawing wider than
+-- | its box scrolls inside it.
+machineLayouts :: Array LayoutOptions
+machineLayouts =
+  [ defaultLayoutOptions { stateText = shortLabel, layerGap = 48.0, siblingGap = 56.0, backEdgeBow = 0.0 }
+  , defaultLayoutOptions { direction = TopToBottom, stateText = shortLabel, layerGap = 70.0, siblingGap = 90.0, backEdgeBow = 0.3 }
+  , defaultLayoutOptions { direction = TopToBottom, stateText = shortLabel, stateFontSize = 14.0, edgeFontSize = 12.0, statePaddingX = 10.0, layerGap = 64.0, siblingGap = 24.0, backEdgeBow = 0.25 }
+  ]
 
 -- | What the run says about a device's machine at the cursor: its state, the
 -- | last move it made, and the deadline it is waiting on.
@@ -728,6 +759,25 @@ markUnder event = do
   bus <- attributeUnder "[data-bus]" "data-bus" event
   pure $ map (FocusBranch <<< BranchId) (branch >>= Int.fromString)
     <|> map (FocusBus <<< BusId) (bus >>= Int.fromString)
+
+-- | Where the machine drawing is wider than its box (a phone), scroll the
+-- | box so that the state the machine is in is in the middle of it.
+keepCurrentInView :: Effect Unit
+keepCurrentInView = do
+  w <- window
+  d <- document w
+  let parent = HTMLDocument.toParentNode d
+  box <- querySelector (QuerySelector "#machine") parent
+  current <- querySelector (QuerySelector "#machine [data-current] rect") parent
+  for_ box \b -> for_ current \c -> do
+    outer <- Element.getBoundingClientRect b
+    inner <- Element.getBoundingClientRect c
+    left <- Element.scrollLeft b
+    let
+      centre = left + (inner.left - outer.left) + inner.width / 2.0
+      visible = inner.left >= outer.left && inner.right <= outer.right
+    unless visible do
+      Element.setScrollLeft (max 0.0 (centre - outer.width / 2.0)) b
 
 -- | The width of an element on the page, in CSS pixels.
 boxWidth :: String -> Effect Number

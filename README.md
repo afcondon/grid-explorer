@@ -201,8 +201,17 @@ Glassbox's own `evalGuard` on the device's world at that moment), what
 entering the state does, and what alarm is now pending. Under that, the
 state machine of the current event's device (or a kept one: click its
 lane), drawn from its artifact by `Glassbox.Draw.Machine`, with the state
-lit, the move just taken marked and a running deadline labelled with its
-due time. Below, the single-line diagram at that event. Choose the first
+it is in filled, the move just taken heavy, a running deadline dark with
+its due time under its name, and the disturbance's edges dotted, faint and
+unnamed; a key under it names each mark. The drawing is shown at its own
+size, never scaled, so its labels are 13 px and its state names 15 px: at
+1440 px wide the right column is 660 px and the machine is laid out left
+to right beside the timeline, all of it (timeline, the event's words and
+the machine) in the first 900 px; where the column is narrower it is laid
+out top to bottom; on a phone top to bottom at 12 and 14 px, scrolling
+sideways inside its box (it is about 420 px wide), which keeps the state
+the machine is in in view. Below the timeline, the single-line diagram at
+that event. Choose the first
 outage from the list or by clicking a line, the load factor, shedding and
 preset. The URL fragment holds the state.
 

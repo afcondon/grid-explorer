@@ -725,14 +725,29 @@ so. Nothing deployed; the live service and the rework preview untouched.
 6. **The fixed Hylograph libraries**, by path, with gaps A to D's
    workarounds removed (`upstream/HYLOGRAPH-GAPS.md`, status section). No
    fix misbehaved.
+7. **The machine drawing made legible** (later the same day, for film):
+   drawn at its own size, never scaled (edge labels 13 px, state names
+   15 px; before, 10 and 12 px scaled by about 0.75 into the column, so
+   7.5 and 9 px), no label touching a label, a
+   state or an edge, at every event of the opening story and of line 27 at
+   1.00 (shedding off and on), at 1440 and 390 px, measured from the DOM.
+   The right column is 660 px at 1440, which fits the machine left to
+   right beside the timeline: timeline, the event's words and machine in
+   the first 900 px. `Glassbox.Draw.Machine` does its own geometry now
+   (direction, spacing, routing, label placement, `fittedLayout`, a key);
+   the state-machine layout could not be asked for it
+   (`upstream/HYLOGRAPH-GAPS.md`, E).
 
 ## Checks
 
 - `check/stepper-replay.mjs`: 2,624 runs replayed by the page's compiled
   JavaScript, each equal to Python's answer byte for byte (153,926,689
   characters); shown able to fail on a recording altered by 0.5 %.
-- `check/stepper.mjs`: 29 assertions in headless Chrome against `python3 -m
-  http.server`.
+- `check/stepper.mjs`: 41 assertions in headless Chrome against `python3 -m
+  http.server` (12 of them, added with the legible machine drawing, measure
+  the drawing from the DOM at every event of three runs at 1440 and 390 px:
+  label and name sizes, no label touching a label, state or edge, what is
+  in the first 900 px, the key, the current state in view on a phone).
 - `check/page.mjs` (the Lab, at `/lab/`): two new assertions (the redirect,
   the no-API sentence); one helper changed because a hidden element is now
   absent.
@@ -744,12 +759,14 @@ so. Nothing deployed; the live service and the rework preview untouched.
 commits past the two this work started on), `hylograph-components` at
 `db83407`: **304 PASS, 0 FAIL** (248 before this work, plus 25 from the
 replay check, 29 from the Stepper's page check, 2 new in the Lab's).
+After the machine drawing was made legible, `make` and `make check` (no
+`make clean`, same libraries): **316 PASS, 0 FAIL** (12 new in the
+Stepper's page check).
 
 ## Not done, or not verified
 
-- The machine drawing's edge labels can touch an edge near a busy state
-  (the overcurrent relay's `picked-up`), and at phone width the machine and
-  the diagram are small (the diagram as it was in the Lab).
+- At phone width the diagram is small (as it was in the Lab), and the
+  machine drawing (about 420 px) scrolls sideways inside its box.
 - Only Chrome was driven; no other browser was tried.
 - The Stepper's recording needs pandapower to rebuild (`make stepper-data`);
   the page and its check do not.

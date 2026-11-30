@@ -31,7 +31,9 @@ load factor shown (`GE.Stepper.Data`), runs the scenario with
 drawn at the measured width of their box, so the text is real size), the
 event in words (`GE.Stepper.Narrative`: the guard that held is evaluated by
 `Glassbox.Run.evalGuard` on the device's world at that moment), the
-machine of the current event's device or a kept one, the single-line
+machine of the current event's device or a kept one (laid out for the
+measured width of its box by `Glassbox.Draw.Machine.fittedLayout`: left to
+right if it fits, else top to bottom, shown at its own size), the single-line
 diagram (`GE.Diagram.*`, shared with the Lab) and the event list. The state
 is in the URL fragment. A state not in the recording shows
 `#not-recorded`. Keys: arrows step, Home and End, space plays.

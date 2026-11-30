@@ -281,7 +281,7 @@ body {
    network, events. */
 .st-stage {
   display: grid;
-  grid-template-columns: minmax(0, 7fr) minmax(300px, 5fr);
+  grid-template-columns: minmax(0, 1fr) minmax(300px, min(660px, 48%));
   gap: var(--space-5) var(--gutter);
   align-items: start;
 }
@@ -334,9 +334,14 @@ body {
 .st-now-reasons li { padding-left: var(--space-3); border-left: 2px solid var(--rule); }
 
 .st-machine { border-top: 1px solid var(--rule); padding-top: var(--space-3); }
-.st-machine-box { width: 100%; margin: var(--space-2) 0; }
-.gbm-machine { display: block; width: 100%; height: auto; max-height: 340px; }
+/* The machine drawing is shown at its own size, never scaled: its labels
+   are set at 13 px and its state names at 15 px, and stay so. Where the box
+   is narrower than the drawing (a phone), the box scrolls sideways. */
+.st-machine-box { width: 100%; margin: var(--space-2) 0; overflow-x: auto; }
+.gbm-machine { display: block; max-width: none; margin: 0 auto; }
 .st-machine-now { font-size: var(--type-base); }
+.st-machine-key { width: 100%; margin: var(--space-3) 0 var(--space-2); }
+.gbm-key { display: block; }
 
 .st-events .ge-events { max-height: 420px; }
 .st-events-title { margin-top: var(--space-5); }

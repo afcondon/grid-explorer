@@ -116,3 +116,56 @@ the 80 % warning limit, red from the 100 % critical limit.
 **Workaround**: `GE.Diagram.Encoding.loadingColour` walks a table of stops
 and interpolates between two of them with `interpolateRgb`. The legend's
 gradient is drawn from the same table.
+
+## E. The state-machine layout cannot be asked for a legible drawing
+
+Found making the Stepper's machine drawing readable on video (30 November
+2026, `hylograph-layout` 0.7.0, `DataViz.Layout.StateMachine`). Open; not
+filed. Four limits, each a fixed number or a missing pass inside the
+library, none reachable through `LayoutConfig`:
+
+1. **`treeStrategy` fixes the direction and the spacing.** It always lays
+   depth out left to right (`orientation: GL.Horizontal`) and spaces nodes
+   by `2 * stateRadiusY + 110` and `2 * stateRadiusX + 90`. A tall, narrow
+   box (a side column, a phone) cannot ask for top to bottom, and nothing
+   can ask for the gaps the labels need.
+2. **Every state has one size.** `stateRadiusX`/`Y` are per layout, not per
+   state, and nothing sizes a state from its name: the caller guesses a
+   radius and the name fits or does not.
+3. **An arc bows at most 30 units, whatever is in its way.** `arcPath`
+   takes `min 30.0 (dist * edgeCurvature)`. An edge back over two or three
+   layers is drawn straight through the states between (the overcurrent
+   relay's `reclosing -> closed` passed just under `tripped`), and its
+   end points are set from the straight line's direction on an ellipse,
+   so on a pill a diagonal edge's arrowhead lands inside the state.
+4. **Labels are placed blind.** A label sits `labelOffset` off its arc's
+   control point, with no look at other labels, states or edges; and
+   `computeBounds` pads every label by a fixed 34 units either side,
+   whatever its length. Near a state with five edges (`picked-up`) labels
+   met edges and each other at every size tried.
+
+Reproduction: any machine with a state of in- and out-degree four or more
+and an edge back over two layers. With the overcurrent relay
+(`devices/machines/overcurrent-relay.json`, its 11 edges from
+`Glassbox.Draw.Machine.edgesUnder`):
+
+```purescript
+layoutWithConfig defaultConfig (treeStrategy (inducedFrom described "closed")) described
+-- one orientation; reclosing -> closed bows 30 units across a 570-unit
+-- span, through the row of states; labels of picked-up's edges overlap
+```
+
+**What was done here**, in `Glassbox.Draw.Machine` (written to move
+upstream), using `Data.Graph.Layout.treeLayout` directly and none of the
+state-machine layout's geometry: a `Direction` (left to right, top to
+bottom) and gaps between layers and between siblings as options; pills as
+wide as the widest name measured from the type (`textWidth`); edges routed
+as curves clipped at the pills that bow only as far as they must to clear
+every other state, with edges back over two layers or more leaving and
+arriving sideways (a cubic) when asked; a label placement pass that tries
+boxes beside each edge and keeps the cheapest that touches no state, label
+or edge; one label for an edge and its reverse, or for the edges a deadline
+can take from one state; `fittedLayout` to pick the first of several
+layouts that fits a width; and everything drawn at its own size in
+pixels. Of these, the direction and spacing, per-state sizes, obstacle-aware
+bows and the label pass belong in `hylograph-layout`.

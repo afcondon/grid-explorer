@@ -73,9 +73,23 @@ compiler holds it to Glassbox and Hylograph. It reuses `describe`,
   faint and unlabelled. `data-` attributes say what is drawn, for checks.
 
 Nothing is per machine: both relays are drawn by the same code from their
-artifacts. Known limits: edge labels can touch an edge near a busy state
-(`picked-up` has five edges), and the layout has no label placement of its
-own; a label-collision pass would belong in `hylograph-layout`.
+artifacts.
+
+**Made legible (later the same day).** At first it used the state-machine
+layout's geometry and was drawn scaled into its box: labels came out at 7
+to 8 px and met edges near `picked-up`. It now places the states with
+`Data.Graph.Layout.treeLayout` itself and does its own geometry, all in
+pixels at the size it is shown: `LayoutOptions` (a `Direction`, left to
+right or top to bottom; type sizes; gaps between layers and siblings; how
+far an edge back over two layers bows); pills sized from the widest name
+(`textWidth`); curves clipped at the pills that bow only as far as they
+must to clear every other state; a label pass that keeps, for each edge,
+the cheapest box beside it that touches no state, label or edge, with room
+kept under a deadline's name for its due time; one label for an edge and
+its reverse that say the same, or for the edges one deadline can take from
+a state; `fittedLayout`, which picks the first of several layouts that fits
+a width; and `machineKey`, a key drawn with the same marks. Why the
+state-machine layout could not be asked for this: `upstream/HYLOGRAPH-GAPS.md`, E.
 
 Proposed home: `glassbox-draw`, beside `describe`, with `edgesUnder` going
 away once `Edges` enumerates by kind.
