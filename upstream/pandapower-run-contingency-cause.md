@@ -43,17 +43,37 @@ if np.any(max_mask):
 np.fmax(val, stored_max, out=stored_max, where=in_service & ~np.isnan(val))
 ```
 
-1. `cause_index` starts as `np.empty_like(...)`: uninitialised memory
-   (line 113).
-2. On the first outage (line 0 out), line 0's loading is NaN, so
-   `NaN > -1` is False: its cause is not set, and its stored maximum stays
-   NaN (the `fmax` is masked by `in_service`).
-3. On the second outage, `val > NaN` is False for line 0 whatever `val` is,
-   so its cause is still not set, while `fmax` does take the new value as
-   the maximum.
-4. From then on the comparison works. So if the second outage is the one
-   that gives line 0 its maximum, the maximum is right and the cause is
-   whatever was in the uninitialised array (here 0, the branch itself).
+1. On the first outage (line 0 out), pandapower reports line 0's loading as
+   `0.0`, not NaN. `0.0 > -1` is True, so line 0's cause is set to line 0,
+   itself. Its stored maximum stays NaN, because the `fmax` is masked by
+   `in_service`.
+2. On the second outage, `val > NaN` is False for line 0 whatever `val` is,
+   so its cause is not updated, while `fmax` does take the new value as the
+   maximum.
+3. From the third outage on the comparison works. So if the second outage is
+   the one that gives line 0 its maximum, the maximum is right and the cause
+   is still line 0.
+
+(An earlier version of this note said the cause was uninitialised memory.
+`cause_index` is indeed `np.empty_like`, but that is not what is read here.)
+
+## How wide it is
+
+Checked on 30 November 2026 against a hand loop, at load factors 1.0, 1.5
+and 2.0 (loads only):
+
+| case | wrong cause | wrong maximum |
+|---|---|---|
+| case30 | line 0 at 1.5 and 2.0 | none |
+| case14 | line 0 at 1.0, line 1 at 1.5 and 2.0 | none |
+| case118 | line 0 at 1.0 and 1.5 | none |
+| case_ieee30 | line 0 at 1.0 | none |
+
+So: exactly one element per run (the first one taken out that solves), only
+its cause and never its maximum, and only when its worst outage is the next
+one in the list. That is common, because neighbouring lines are usually
+numbered together. The same code is on pandapower's `develop` branch
+(lines 455 to 463) and no issue mentions it.
 
 A fix: initialise the stored maximum to `-inf` rather than leaving it NaN,
 or compare with `np.fmax` semantics (`~(val <= stored)` where stored is NaN),
