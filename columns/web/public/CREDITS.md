@@ -2,8 +2,9 @@
 
 ## Photograph
 
-`images/line-760.jpg`: a high-voltage line running downhill to a row of
-pylons. Photograph by Andrew Condon, cropped hard from the original, so it
+`images/line-760.jpg`: "Pylons looking towards Tarrès, above Sant Bonifaci",
+a high-voltage line running downhill to a row of pylons. Photograph by
+Andrew Condon, cropped hard from the original, so it
 is 760 px wide; the page adds grain over it to suit.
 
 The prototype first used "High voltage pylon from below" by Balise42

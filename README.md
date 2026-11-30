@@ -355,14 +355,22 @@ redirect of `/` to the Stepper, and the Lab's sentence with no API.
 
 ## The landing page
 
-`landing/` is the exhibit's front page: what it is, the architecture as a
-diagram, a slot for a video, and links to the Stepper (`/stepper/`) and the
-Lab (`/lab/`). Plain HTML and CSS, no build step and no JavaScript; its fonts
-(IBM Plex, SIL OFL) and its photograph are self-hosted, so it makes no
-third-party requests. `cd landing && python3 -m http.server` shows it. The
-photograph is a stand-in: swap the two files in `landing/images/`, set
-`--photo-x` and `--photo-y` in `landing/style.css`, and update the credits in
-the page and in `landing/CREDITS.md`, which also records the licences.
+`columns/web/public/index.html` is the exhibit's front page: what it is, the
+architecture as a diagram, a slot for a video, a still of the Stepper, and
+links to the Stepper (`stepper/`) and the Lab (`lab/`). Plain HTML and CSS
+(`landing.css`), no build step and no JavaScript; its fonts (IBM Plex, SIL
+OFL) and its photograph are self-hosted, so it makes no third-party
+requests. `serve.mjs` serves it at `/`, and so does any plain static host of
+`columns/web/public`.
+
+The photograph is Andrew's, "Pylons looking towards Tarrès, above Sant
+Bonifaci". It is far taller than its column, so where the browser supports
+scroll-driven animation it moves against the page, from the pylons up the
+line to the sky; elsewhere, and with reduced motion, it rests on the pylons.
+Grain is drawn over it in CSS. No credit is set over the picture; it is in
+the page's credits and in `columns/web/public/CREDITS.md`. `check/landing.mjs`
+holds that every file the page names is there and that it names nothing off
+the site.
 
 ## What it shows, and how to check it
 

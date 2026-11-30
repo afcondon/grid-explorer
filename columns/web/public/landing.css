@@ -182,3 +182,8 @@ pre { margin: calc(var(--b) * 1) 0 calc(var(--b) * 3); padding: calc(var(--b) * 
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
   background-size: 240px 240px; }
 .photo figcaption { z-index: 1; }
+
+/* a still of a demo page, in the text column */
+.still { margin: calc(var(--b) * 1) 0 calc(var(--b) * 3); }
+.still img { width: 100%; height: auto; border: 1px solid var(--grey-2); }
+.still figcaption { margin-top: calc(var(--b) * 2); font-size: 15px; line-height: calc(var(--b) * 3); color: var(--grey-3); max-width: 38em; }
