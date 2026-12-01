@@ -187,4 +187,5 @@ pre { margin: calc(var(--b) * 1) 0 calc(var(--b) * 3); padding: calc(var(--b) * 
 /* a still of a demo page, in the text column */
 .still { margin: calc(var(--b) * 1) 0 calc(var(--b) * 3); }
 .still img { width: 100%; height: auto; border: 1px solid var(--grey-2); }
+.still video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: var(--paper); border: 1px solid var(--grey-2); }
 .still figcaption { margin-top: calc(var(--b) * 2); font-size: 15px; line-height: calc(var(--b) * 3); color: var(--grey-3); max-width: 38em; }

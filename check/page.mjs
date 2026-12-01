@@ -631,6 +631,25 @@ try {
     const photo = await fetch(`http://127.0.0.1:${lonePort}/images/line-760.jpg`);
     const font = await fetch(`http://127.0.0.1:${lonePort}/fonts/OFL.txt`);
     check('and its photograph and fonts, with their types', photo.status === 200 && photo.headers.get('content-type') === 'image/jpeg' && font.status === 200, `${photo.status} ${photo.headers.get('content-type')} ${font.status}`);
+    // The landing page's clip, as a browser asks for it: in byte ranges.
+    const clip = `http://127.0.0.1:${lonePort}/video/line-9.mp4`;
+    const whole = await fetch(clip, { method: 'HEAD' });
+    const size = Number(whole.headers.get('content-length'));
+    check('serve.mjs sends the clip as video/mp4 and says it takes byte ranges',
+      whole.status === 200 && whole.headers.get('content-type') === 'video/mp4' && whole.headers.get('accept-ranges') === 'bytes' && size > 0,
+      `${whole.status} ${whole.headers.get('content-type')} ${whole.headers.get('accept-ranges')} ${size}`);
+    const part = await fetch(clip, { headers: { range: 'bytes=0-99' } });
+    const partBody = Buffer.from(await part.arrayBuffer());
+    check('and answers a range with 206, its Content-Range and just those bytes',
+      part.status === 206 && part.headers.get('content-type') === 'video/mp4' && part.headers.get('content-range') === `bytes 0-99/${size}`
+        && partBody.length === 100 && partBody.subarray(4, 8).toString('latin1') === 'ftyp',
+      `${part.status} ${part.headers.get('content-range')} ${partBody.length}`);
+    const tail = await fetch(clip, { headers: { range: `bytes=${size - 10}-` } });
+    const past = await fetch(clip, { headers: { range: `bytes=${size}-` } });
+    check('an open range runs to the end, and one past the end is refused with 416',
+      tail.status === 206 && tail.headers.get('content-range') === `bytes ${size - 10}-${size - 1}/${size}` && (await tail.arrayBuffer()).byteLength === 10
+        && past.status === 416 && past.headers.get('content-range') === `bytes */${size}`,
+      `${tail.status} ${tail.headers.get('content-range')} ${past.status}`);
     const absent = await browser.newPage();
     await absent.goto(`http://127.0.0.1:${lonePort}/lab/`, { waitUntil: 'networkidle0' });
     await absent.waitForSelector('#no-api', { timeout: 10000 }).catch(() => null);

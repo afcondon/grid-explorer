@@ -97,7 +97,7 @@
 
           <rect class="box" x="236" y="240" width="168" height="60"/>
           <text class="t" x="320" y="265" text-anchor="middle">Conformance vectors</text>
-          <text class="s" x="320" y="285" text-anchor="middle">138, on Node and Python</text>
+          <text class="s" x="320" y="285" text-anchor="middle">138, Node + Python</text>
           <path class="check" d="M236,258 L200,218"/>
 
           <rect class="box" x="12" y="296" width="198" height="60"/>
@@ -210,7 +210,7 @@
           <img src="images/video-poster.jpg" width="1280" height="720" loading="lazy" alt="A still of the Stepper: line 9 out at load factor 0.70, stopped at 2.000 s, where the relay on line 39 trips.">
           <span class="tag">Video to come</span>
         </div>
-        <figcaption>There is no video yet. The still is the Lab as it opens: line 9 out at load factor 0.7, at the end of its run, with line 39 locked out and bus 7 dark.</figcaption>
+        <figcaption>There is no film of the whole yet; section 4 has a recording of the Stepper. The still is the Stepper with line 9 out at load factor 0.7, at 2.000 s, where line 39 trips.</figcaption>
       </figure>
     </section>
 
@@ -219,9 +219,13 @@
       <h2 id="step-h">Step through it</h2>
       <p>The Stepper is the demo to use. It runs the real relays and the real protection simulation in your browser, compiled to JavaScript from the same source as the API. Only pandapower is absent. Its answers were recorded beforehand for every run the Stepper offers, and your browser replays them.</p>
       <p>So the choices are fixed: any one of the 41 lines out, at eight load factors from 0.7 to 1.2, with shedding off or on, under four relay settings: the defaults, no reclose, three recloses, or a 4 s trip delay. Step from event to event and watch the network, the timers and each relay's state machine change.</p>
-      <figure class="still">
-        <a href="stepper/"><img src="images/stepper-still.jpg" width="1800" height="598" loading="lazy" alt="The Stepper at 2.000 s, event 7 of 18: a timeline with one lane per relay, the words 'Line 39 opens', and the overcurrent relay's state machine with Tripped filled in and its dead-time deadline due at 7.000 s."></a>
-        <figcaption>Line 9 out at load factor 0.70. At 2.000 s the relay on line 39 trips; its state machine, on the right, is drawn from the same file the relay runs from.</figcaption>
+      <!-- The clip is beat 03 of the capture, made small for the page:
+           `node video/slideshow.mjs --web` (video/STORYBOARD.md). -->
+      <figure class="still clip">
+        <video src="video/line-9.mp4" poster="images/line-9-poster.jpg" width="1280" height="720" controls muted playsinline preload="metadata" aria-describedby="clip-cap">
+          <a href="video/line-9.mp4">The recording of the Stepper, as an MP4 file</a>
+        </video>
+        <figcaption id="clip-cap">A recording of the Stepper stepping through line 9 out at load factor 0.70, event by event, without sound (53 s). At 2.000 s the relay on line 39 trips; its state machine, on the right, is drawn from the same file the relay runs from.</figcaption>
       </figure>
       <p class="lead-links"><a class="primary" href="stepper/">Open the Stepper</a></p>
     </section>

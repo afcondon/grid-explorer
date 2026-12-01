@@ -356,12 +356,19 @@ redirect of `/` to the Stepper, and the Lab's sentence with no API.
 ## The landing page
 
 `columns/web/public/index.html` is the exhibit's front page: what it is, the
-architecture as a diagram, a slot for a video, a still of the Stepper, and
-links to the Stepper (`stepper/`) and the Lab (`lab/`). Plain HTML and CSS
+architecture as a diagram, a slot for a video, a recording of the Stepper
+stepping through the opening run, and links to the Stepper (`stepper/`) and
+the Lab (`lab/`). Plain HTML and CSS
 (`landing.css`), no build step and no JavaScript; its fonts (IBM Plex, SIL
 OFL) and its photograph are self-hosted, so it makes no third-party
 requests. `serve.mjs` serves it at `/`, and so does any plain static host of
 `columns/web/public`.
+
+The recording is `columns/web/public/video/line-9.mp4` (1280x720, about
+2.9 MB, committed with its poster `images/line-9-poster.jpg`): beat 03 of the
+silent capture, made small by `node video/slideshow.mjs --web` (see
+`video/STORYBOARD.md`). A static host has to answer byte ranges for Safari to
+play it; `serve.mjs` does.
 
 The photograph is Andrew's, "Pylons looking towards Tarrès, above Sant
 Bonifaci". It is far taller than its column, so where the browser supports
