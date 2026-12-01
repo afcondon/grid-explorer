@@ -1,5 +1,73 @@
 # Grid Explorer: the video
 
+## Now: a slideshow, with two clips (2026-12-01)
+
+The narrated film planned below was captured in full and watched, and
+judged less successful as a story than hoped. It is replaced by a silent
+**slideshow**: held slides made from the site's own words and pictures,
+with the two sequences that do play well as video cut in, each with text
+before and after it. Beats **03** (the line 9 story in the Stepper) and
+**05** (line 27 at load factor 1.00, then shedding on) survive as those
+clips; the beat table below stays as the record of what they contain. The
+rest of this file is the film's plan, kept as history.
+
+    node video/slideshow.mjs            build/video/grid-explorer-slideshow.mp4
+    node video/slideshow.mjs --check    every slide is held long enough to read
+    node video/slideshow.mjs --stills   the slides as PNGs only, for looking at
+    node video/slideshow.mjs --web      the landing page's clip and its poster
+
+It needs `make` first (it serves the built pages itself, on port 3158, and
+stops the server when done; set `BASE` to use pages already served), Chrome,
+puppeteer-core (found as for the capture) and ffmpeg. About a minute. A
+missing clip is filmed first by `video/capture.mjs`.
+
+- **The slides are data**, in `video/slides.json`, drawn by one template,
+  `video/slide.html`: the landing page's Plex Sans and Mono, its red rule
+  and section numbers, a light ground, picture one side and text the other.
+  Body text is 38 to 42 px at 1920 wide, so it reads with the film shown
+  800 px wide. Every picture is a screenshot of the built pages taken on the
+  run (the Stepper's network, line 39's machine at 2.000 s, the landing
+  page's architecture drawing, the Stepper's choices, its "This state was
+  not recorded"), never a mock-up; the title uses the photograph.
+- **Hold times** are in the data, a slide's `seconds` at full strength, with
+  a 0.6 s cross-fade added between neighbours. `--check` holds every slide to
+  2.5 words a second of its body plus 2 s (headings and captions are glanced
+  at, not counted).
+- **The clips** are shown at 92.5 % of the frame with a white band under
+  them for a small label ("Line 9 out, load factor 0.70"; "Line 27 out, load
+  factor 1.00, shedding off", then "on" from 17.7 s, when 05c switches it).
+  Laid over the picture, a label hid the end of the run that 05 stops on.
+
+The order: title; what you are looking at; what a relay does; the run you
+are about to see; **clip 03**; how it is built; it is not one scripted
+story; **clip 05**; what was recorded; what the model is not; run it
+yourself. The whole is about 3:16, longer than the two minutes first hoped
+for: the clips alone are 82 s, and nine slides at a readable pace add the
+rest. Shorten a slide's words, not its hold, to bring it down.
+
+Output, gitignored: `build/video/grid-explorer-slideshow.mp4` (1920x1080,
+30 fps, H.264 yuv420p, faststart), and under `build/video/slideshow/` the
+pictures, the slides, a frame from the middle of every slide and from each
+clip's quarter points, and `timing.json`.
+
+### The landing page's clip
+
+Section 4 of the landing page ("Step through it") plays beat 03 as a
+`<video>` (no autoplay, muted, no script on the page):
+`columns/web/public/video/line-9.mp4`, 1280x720 H.264 yuv420p, CRF 24,
+faststart, about 2.9 MB, and its poster
+`columns/web/public/images/line-9-poster.jpg`, a screenshot of the Stepper
+framed as the clip frames it at 2.000 s, without the pointer. Both are
+committed, as the page's images are, and served straight from
+`columns/web/public/` (there is no copy step). Regenerate both with
+`node video/slideshow.mjs --web` after re-filming beat 03
+(`node video/capture.mjs 03-story`). `serve.mjs` answers byte ranges, which
+Safari needs to play the clip and every browser uses to seek;
+`check/landing.mjs` and `check/page.mjs` hold the file, its poster and the
+ranges.
+
+## The film (superseded)
+
 A short film for the landing page's "Watch" slot (section 3 of
 `columns/web/public/index.html`). The demo will not be hosted with its
 backend and few people will install it, so the film has to carry enough

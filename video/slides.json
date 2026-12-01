@@ -1,0 +1,153 @@
+{
+  "about": "The slideshow: held stills made from the site's own words and pictures, with two beats of the capture (video/beats.json) cut in. Built by `node video/slideshow.mjs`. A slide's `seconds` is how long it is held at full strength; a cross-fade of `fade` seconds is added between neighbours. The rule `--check` enforces: a slide is held at least its body's words / wordsPerSecond + readMargin seconds, and at least minSeconds (headings, captions and the masthead are glanced, not read, so they are not counted). Pictures are screenshots of the built pages, taken fresh on every run.",
+  "fps": 30,
+  "size": { "width": 1920, "height": 1080 },
+  "fade": 0.6,
+  "clipScale": 0.925,
+  "wordsPerSecond": 2.5,
+  "readMargin": 2,
+  "minSeconds": 6,
+  "checks": 324,
+  "web": { "clip": "03-story", "file": "columns/web/public/video/line-9.mp4", "poster": "columns/web/public/images/line-9-poster.jpg", "width": 1280, "height": 720, "crf": 24, "posterSteps": 5 },
+  "pictures": {
+    "network": {
+      "page": "/stepper/", "ready": "#lanes svg", "viewport": { "width": 1440, "height": 900 },
+      "from": "#diagram", "to": "#diagram", "pad": 0
+    },
+    "machine": {
+      "page": "/stepper/", "ready": "#lanes svg", "viewport": { "width": 1440, "height": 900 },
+      "click": "#step-forward", "times": 5,
+      "from": "#machine-title", "to": "#machine-now", "pad": 12
+    },
+    "architecture": {
+      "page": "/", "ready": ".arch svg.wide", "viewport": { "width": 1440, "height": 900 },
+      "from": ".arch svg.wide", "to": ".arch svg.wide", "pad": 6
+    },
+    "controls": {
+      "page": "/stepper/", "ready": "#lanes svg", "viewport": { "width": 1440, "height": 900 },
+      "from": ".st-controls", "to": ".st-controls", "right": "#preset-slow-trip", "pad": 14
+    },
+    "not-recorded": {
+      "page": "/stepper/#out=9,35&lf=070&shedding=off&preset=defaults", "ready": "#not-recorded", "viewport": { "width": 820, "height": 1000 },
+      "from": "#story-title", "to": "#not-recorded", "pad": 12
+    }
+  },
+  "slides": [
+    {
+      "id": "01-title",
+      "layout": "title",
+      "seconds": 10,
+      "photo": "columns/web/public/images/line-760.jpg",
+      "heading": "Grid<br>Explorer",
+      "body": "Each relay is defined once, as data, and runs unchanged in Python beside pandapower and in your browser."
+    },
+    {
+      "id": "02-what",
+      "layout": "picture",
+      "seconds": 9,
+      "number": "1",
+      "heading": "What you are looking at",
+      "body": "A power network is buses joined by lines. This one is case30: 30 buses and 41 lines.",
+      "picture": "network",
+      "caption": "The network, as the Stepper draws it"
+    },
+    {
+      "id": "03-relay",
+      "layout": "picture",
+      "seconds": 19,
+      "number": "2",
+      "heading": "What a relay does",
+      "body": "If a line is carried past its rating, its relay starts a timer. When the timer runs out the relay opens the line's breaker, waits, and closes it again. If the overload is still there, it opens the line for good.",
+      "picture": "machine",
+      "caption": "Line 39's relay, as the Stepper draws it"
+    },
+    {
+      "id": "04-run",
+      "layout": "run",
+      "seconds": 16,
+      "number": "3",
+      "heading": "The run you are about to see",
+      "subhead": "Line 9 out, load factor 0.7, no shedding",
+      "run": [
+        ["0.0 s", "Line 39 is pushed to 101.7 % of its rating."],
+        ["2.0 s", "Line 39 trips. Bus 7 loses its supply."],
+        ["7.0 s", "Line 39 recloses, onto the same overload."],
+        ["9.0 s", "It trips again and locks out."]
+      ]
+    },
+    {
+      "id": "05-story",
+      "clip": "03-story",
+      "label": "Line 9 out, load factor 0.70",
+      "why": "Beat 03 of the capture: the Stepper stepping through the run on the slide before. Its title shows the run only for its first seconds, so a small label stays under it. Each clip is shown at clipScale of the frame, with a white band below for its label."
+    },
+    {
+      "id": "06-built",
+      "layout": "picture",
+      "seconds": 10,
+      "number": "4",
+      "heading": "How it is built",
+      "notes": [
+        ["One source, two compilers", "Pythia compiles the PureScript to Python; purs compiles it to JavaScript."],
+        ["The relays are data", "Both builds read the same two files at start."]
+      ],
+      "picture": "architecture",
+      "pictureWidth": 900,
+      "caption": "From the landing page"
+    },
+    {
+      "id": "07-choices",
+      "layout": "picture-below",
+      "seconds": 12,
+      "number": "5",
+      "heading": "It is not one scripted story",
+      "body": "Any one of the 41 lines out, at eight load factors from 0.7 to 1.2, with shedding off or on, under four relay settings.",
+      "picture": "controls",
+      "caption": "The Stepper's choices. Next: line 27 out at 1.00, then shedding on"
+    },
+    {
+      "id": "08-busy",
+      "clip": "05-busy",
+      "labels": [
+        { "text": "Line 27 out, load factor 1.00, shedding off", "from": 4.4, "to": 17.7 },
+        { "text": "Line 27 out, load factor 1.00, shedding on", "from": 17.7 }
+      ],
+      "why": "Beat 05 of the capture. It opens on the line 9 run; line 27 and load factor 1.00 are clicked in its first 4.4 s, and shedding is switched on at 17.7 s (05c's click). The labels follow."
+    },
+    {
+      "id": "09-recorded",
+      "layout": "picture",
+      "seconds": 10,
+      "number": "6",
+      "heading": "What was recorded",
+      "body": "Only pandapower is absent. Its answers were recorded beforehand for every run the Stepper offers, and your browser replays them.",
+      "picture": "not-recorded",
+      "caption": "Ask the Stepper for anything else and it says so"
+    },
+    {
+      "id": "10-limits",
+      "layout": "list",
+      "seconds": 16,
+      "number": "7",
+      "heading": "What the model is not",
+      "list": [
+        "There are no faults.",
+        "This is not a transient or a stability simulation.",
+        "Python and JavaScript agreeing says the source means the same on both. It does not say the model is right."
+      ]
+    },
+    {
+      "id": "11-run",
+      "layout": "code",
+      "seconds": 13,
+      "number": "8",
+      "heading": "Run it yourself",
+      "code": [
+        ["make", "Python environment, API, pages"],
+        ["make check", "machines; JavaScript against Python; API; pages"],
+        ["make run", "then open http://localhost:3034/lab/"]
+      ],
+      "body": "make check passes {checks} checks."
+    }
+  ]
+}
