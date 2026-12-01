@@ -134,7 +134,13 @@ Total 3:00 (180.0 s), 404 words of narration (135 words a minute over the whole)
 - **324.** From pull request #4's description, not from a run of mine and
   not from a file in the repository. The owner's terminal recording is the
   source; change the words to match it.
-- **"The same conformance vectors hold both."** The vectors are generated
+- **"The same conformance vectors hold both." Superseded (2026-12-01).**
+  Narration line 04b overstates it, and so did the landing page's claim,
+  now corrected. The vectors hold the JavaScript (Node) and Python builds
+  of the machines, at default settings; the Stepper's bundle is not run
+  against them, it is held to Python's answers run for run by the replay
+  check. If 04b is ever narrated, say that instead. The note as first
+  written: the vectors are generated
   again on Node and on Python and compared with the committed copy byte for
   byte. "Both" here means the JavaScript and the Python builds of the
   device package; the Stepper's own bundle is held to Python by the replay

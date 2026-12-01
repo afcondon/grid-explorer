@@ -33,7 +33,8 @@
     <div class="head">
       <h1>Grid<br>Explorer</h1>
       <hr class="rule">
-      <p class="claim">Each relay is defined once, as data, and runs unchanged in Python beside pandapower and in your browser, held on both to the same conformance vectors.</p>
+      <p class="claim">Each relay is defined once, as data, and runs unchanged in Python beside pandapower and in your browser.</p>
+      <p class="held">The JavaScript and Python builds are held to the same conformance vectors, and the Stepper's answers to Python's, run for run.</p>
       <p class="lead-links"><a class="primary" href="stepper/">Step through a cascade</a><a class="secondary" href="#run">Run it yourself</a></p>
     </div>
 
@@ -96,9 +97,8 @@
 
           <rect class="box" x="236" y="240" width="168" height="60"/>
           <text class="t" x="320" y="265" text-anchor="middle">Conformance vectors</text>
-          <text class="s" x="320" y="285" text-anchor="middle">138, from Glassbox</text>
+          <text class="s" x="320" y="285" text-anchor="middle">138, on Node and Python</text>
           <path class="check" d="M236,258 L200,218"/>
-          <path class="check" d="M404,258 L440,218"/>
 
           <rect class="box" x="12" y="296" width="198" height="60"/>
           <text class="t" x="24" y="321">pandapower</text>
@@ -134,7 +134,7 @@
           <text class="s" x="300" y="536">held equal by a check</text>
         </svg>
 
-        <!-- Narrow: the same parts, stacked; the vectors fold into the machines' box. -->
+        <!-- Narrow: the same parts, stacked; the vectors are left out (the wide drawing and the notes say what they hold). -->
         <svg class="narrow" viewBox="0 0 340 462" role="img" aria-labelledby="arch-cap">
           <defs>
             <marker id="an" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path class="head-fill" d="M0,0 L10,5 L0,10 z"/></marker>
@@ -149,9 +149,8 @@
           <text class="l" x="290" y="100" text-anchor="end">purs</text>
 
           <rect class="box key" x="106" y="76" width="128" height="62"/>
-          <text class="t" x="170" y="97" text-anchor="middle">Relay machines</text>
-          <text class="s" x="170" y="115" text-anchor="middle">Glassbox JSON</text>
-          <text class="s" x="170" y="131" text-anchor="middle">+ 138 vectors</text>
+          <text class="t" x="170" y="103" text-anchor="middle">Relay machines</text>
+          <text class="s" x="170" y="122" text-anchor="middle">Glassbox JSON</text>
           <path class="line" d="M140,138 L118,152" marker-end="url(#an)"/>
           <path class="line" d="M200,138 L222,152" marker-end="url(#an)"/>
 
@@ -187,13 +186,13 @@
           <path class="check" d="M10,450 L46,450"/>
           <text class="s" x="54" y="454">held equal by a check</text>
         </svg>
-        <figcaption id="arch-cap" class="aside" hidden>The architecture: one PureScript source compiled to Python by Pythia, where it runs beside pandapower, and to JavaScript by purs for the Stepper. Both load the same two Glassbox relay machines, held by the same conformance vectors. The Stepper answers from a recording of pandapower. A native Python reference checks the API; a replay check holds the JavaScript to Python's answers.</figcaption>
+        <figcaption id="arch-cap" class="aside" hidden>The architecture: one PureScript source compiled to Python by Pythia, where it runs beside pandapower, and to JavaScript by purs for the Stepper. Both load the same two Glassbox relay machines. The conformance vectors hold the machines' JavaScript and Python builds, at default settings. The Stepper answers from a recording of pandapower. A native Python reference checks the API; a replay check holds the JavaScript to Python's answers.</figcaption>
       </figure>
 
       <ul class="notes">
         <li><b>One source, two compilers</b><p>Pythia (<code>purepy</code>) compiles the PureScript to Python for the API. <code>purs</code>, the standard compiler, compiles it to JavaScript for the pages.</p></li>
         <li><b>The relays are data</b><p>An overcurrent relay with trip, reclose and lockout, and an under-voltage relay that sheds load. Both builds read the same two files at start.</p></li>
-        <li><b>Conformance vectors</b><p>Glassbox generates a table of each machine's behaviour. Node and Python each generate it again, and both must match the committed copy byte for byte. The vectors cover the default settings only.</p></li>
+        <li><b>Conformance vectors</b><p>Glassbox generates a table of each machine's behaviour. Node and Python each generate it again, and both must match the committed copy byte for byte. The vectors cover the default settings only. The page's own bundle is not run against them; the replay check holds it.</p></li>
         <li><b>JavaScript against Python</b><p>The JavaScript build answers from the Python run's recorded power flows and must give Python's answers as text, for every run the Stepper offers.</p></li>
         <li><b>A native reference</b><p>The same analysis again in plain Python, diffed field for field. Its own small Glassbox interpreter replays the same vectors first. Its protection half is a port by the same hand, so it checks the translation, not the model.</p></li>
       </ul>
