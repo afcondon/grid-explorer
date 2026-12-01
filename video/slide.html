@@ -1,6 +1,7 @@
 <!doctype html>
 <!-- One slide of the slideshow, 1920 x 1080. video/slideshow.mjs loads this
-     page, adds the landing page's fonts as data URLs (/*FONTS*/), and calls
+     page, adds the landing page's fonts as data URLs (at the FONTS marker in the
+     style), and calls
      render(slide) with one entry of video/slides.json, its picture already a
      data URL. Type, colour and rules follow columns/web/public/landing.css,
      scaled for a 1920-wide frame that may be shown at 800 px: body text is
@@ -34,7 +35,7 @@ body.label { width: auto; height: auto; background: var(--paper); }
 .picture .text > :not(.head), .below .text > :not(.head), .alone .text > :not(.head) { margin-left: 96px; }
 .sub { font: 500 34px/46px var(--mono); color: var(--grey-3); margin: 28px 0 0; }
 
-p.body { margin: 36px 0 0; font-size: 40px; line-height: 58px; letter-spacing: -0.005em; }
+p.body { margin: 36px 0 0; font-size: 40px; line-height: 58px; letter-spacing: -0.005em; text-wrap: pretty; }
 .notes { list-style: none; margin: 36px 0 0; padding: 0; }
 .notes li { padding: 22px 0 26px; border-top: 1.5px solid var(--grey-2); }
 .notes b { display: block; font-size: 40px; line-height: 54px; font-weight: 600; }

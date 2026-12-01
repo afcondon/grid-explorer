@@ -176,10 +176,13 @@ try {
     ['Plex Mono', 400, 'IBMPlexMono-Regular'], ['Plex Mono', 500, 'IBMPlexMono-Medium']]
     .map(([family, weight, file]) => `@font-face { font-family: "${family}"; font-weight: ${weight}; font-style: normal; src: url("${dataUrl(path.join(fontDir, `${file}-Latin1.woff2`), 'font/woff2')}") format("woff2"); }`).join('\n');
   const template = fs.readFileSync(path.join(HERE, 'slide.html'), 'utf8').replace('/*FONTS*/', fonts);
+  if (!template.includes('font-family: "Plex Sans"; font-weight: 600')) throw new Error('slide.html has no /*FONTS*/ marker in its style');
 
   const page = await browser.newPage();
   await page.setViewport({ width: W, height: H, deviceScaleFactor: 1 });
   await page.setContent(template, { waitUntil: 'load' });
+  const plex = await page.evaluate(async () => { await document.fonts.load('600 40px "Plex Sans"'); await document.fonts.load('400 40px "Plex Mono"'); return document.fonts.check('600 40px "Plex Sans"') && document.fonts.check('400 40px "Plex Mono"'); });
+  if (!plex) throw new Error('the Plex fonts did not load into the slide template');
   const draw = async (slide, file, { label = false } = {}) => {
     await page.evaluate((s) => window.render(s), slide);
     await page.evaluate(async () => { await document.fonts.ready; await Promise.all([...document.images].map((i) => i.decode().catch(() => {}))); });

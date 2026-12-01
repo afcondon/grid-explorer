@@ -7,7 +7,7 @@
   "wordsPerSecond": 2.5,
   "readMargin": 2,
   "minSeconds": 6,
-  "checks": 324,
+  "checks": 333,
   "web": { "clip": "03-story", "file": "columns/web/public/video/line-9.mp4", "poster": "columns/web/public/images/line-9-poster.jpg", "width": 1280, "height": 720, "crf": 24, "posterSteps": 5 },
   "pictures": {
     "network": {
