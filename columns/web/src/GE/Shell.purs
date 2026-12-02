@@ -14,6 +14,7 @@ module GE.Shell
   ( Page(..)
   , masthead
   , labInstallUrl
+  , repositoryUrl
   , replayBadge
   ) where
 
@@ -29,9 +30,13 @@ data Page
 
 derive instance eqPage :: Eq Page
 
+-- | The repository, public.
+repositoryUrl :: String
+repositoryUrl = "https://github.com/afcondon/grid-explorer"
+
 -- | Where the instructions for running the Lab locally are.
 labInstallUrl :: String
-labInstallUrl = "https://github.com/afcondon/grid-explorer#build-check-run"
+labInstallUrl = repositoryUrl <> "#build-check-run"
 
 -- | The header every page carries: the exhibit's name and the three tabs,
 -- | the current one marked. The Stepper's carries the replay badge between

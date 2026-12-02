@@ -35,7 +35,7 @@ import Effect.Class (liftEffect)
 import GE.Data.Loader as Loader
 import GE.Diagram.Draw (LegendMode(..), diagramTree, legendTrees)
 import GE.Diagram.Scene (ColourBy(..), Focus(..), analysisScene, outagesAffectingBus, protectionScene)
-import GE.Shell (Page(..), labInstallUrl, masthead)
+import GE.Shell (Page(..), labInstallUrl, masthead, repositoryUrl)
 import GE.Protection.Timeline (Moment, Run, describeEntry, endingText, entryCount, formatTime, instants, momentAt, runOf)
 import GE.Types (AppPhase(..))
 import Glassbox.Spec (ConfigId(..), Spec, Value(..))
@@ -207,21 +207,12 @@ render state = case state.phase of
   NoApi ->
     HH.div [ cls "ge-app" ]
       [ masthead Lab
-      , HH.div [ cls "ge-absent", HP.id "no-api" ]
-          [ HH.h1 [ cls "ge-title" ] [ HH.text "The Lab needs its server" ]
-          , HH.p [ cls "ge-lede", HP.id "no-api-sentence" ]
-              [ HH.text "The Lab solves every question live with pandapower, and no Grid Explorer API is answering here; the "
-              , HH.a [ HP.href "../stepper/" ] [ HH.text "Stepper" ]
-              , HH.text " replays recorded runs in your browser with no server, and the Lab runs on your own machine once "
-              , HH.a [ HP.href labInstallUrl ] [ HH.text "Grid Explorer is installed" ]
-              , HH.text " (make, then make run)."
-              ]
-          ]
+      , renderAway
       ]
   Error msg ->
     HH.div [ cls "ge-app" ]
       [ masthead Lab
-      , HH.h2 [ cls "ge-error-title" ] [ HH.text "The API refused" ]
+      , HH.h2 [ cls "ge-error-title" ] [ HH.text "The API answered with an error" ]
       , HH.p [ HP.id "error-message" ] [ HH.text msg ]
       ]
   Ready ->
@@ -259,6 +250,92 @@ render state = case state.phase of
           ]
       , HH.p [ HP.id "status", cls "ge-status" ] [ HH.text state.status ]
       ]
+
+-- | The Lab with nothing answering at /api: the hosted copy of the site, or a
+-- | static server. Not an error page. It says what the Lab is and why it is
+-- | not here, shows a recording of it, says how to run it, and offers the
+-- | replay. The run lines are the landing page's "Run the demo" (`index.html`,
+-- | `#run`); `check/page.mjs` holds the two the same.
+renderAway :: forall w i. HH.HTML w i
+renderAway =
+  HH.div [ cls "ge-away", HP.id "no-api" ]
+    [ HH.header [ cls "ge-away-head" ]
+        [ HH.h1 [ cls "ge-away-title" ] [ HH.text "The Lab runs on your own machine" ]
+        , HH.hr [ cls "ge-away-rule" ]
+        , HH.p [ cls "ge-away-claim", HP.id "no-api-sentence" ]
+            [ HH.text "The Lab is the demo itself. It asks pandapower, a Python library, for every answer, so it runs where pandapower does: on your own machine. Nothing is wrong here; this copy of the site simply has no pandapower behind it." ]
+        , HH.p [ cls "ge-away-links" ]
+            [ HH.a [ cls "ge-away-primary", HP.href "#lab-run" ] [ HH.text "Run it yourself" ]
+            , HH.a [ cls "ge-away-quiet", HP.href "../stepper/" ] [ HH.text "or try the replay in your browser" ]
+            ]
+        ]
+    , HH.figure [ cls "ge-away-loop" ]
+        [ HH.video
+            [ HP.src "../video/lab-loop.mp4"
+            , HP.poster "../images/lab-loop.jpg"
+            , HP.width 1280
+            , HP.height 630
+            , HP.muted true
+            , HP.autoplay true
+            , HP.loop true
+            , HP.attr (HH.AttrName "playsinline") ""
+            , HP.attr (HH.AttrName "preload") "auto"
+            , HP.attr (HH.AttrName "aria-describedby") "lab-loop-caption"
+            ]
+            []
+        , HH.img
+            [ cls "ge-away-still"
+            , HP.src "../images/lab-loop.jpg"
+            , HP.width 1280
+            , HP.height 630
+            , HP.alt "The Lab's N-1 view: the 30-bus network drawn as buses and lines, line 9 and line 39 in red, and beside it the load factor at 0.70 and the count 2 critical, 5 warning, 34 safe."
+            ]
+        , HH.figcaption [ HP.id "lab-loop-caption" ]
+            [ HH.text "A recording of the Lab, running against pandapower. The load factor moves from 0.70 to 0.90 and back; each time pandapower solves the 41 outages again, PureScript judges them, and the network recolours." ]
+        ]
+    , HH.section [ cls "ge-away-section", HP.id "lab-run", HP.attr (HH.AttrName "aria-labelledby") "lab-run-title" ]
+        [ HH.div [ cls "ge-away-num" ] [ HH.text "1" ]
+        , HH.h2 [ HP.id "lab-run-title" ] [ HH.text "Run it yourself" ]
+        , HH.p_
+            [ HH.text "The code is public: "
+            , HH.a [ HP.href repositoryUrl, HP.id "lab-repository" ] [ HH.text "github.com/afcondon/grid-explorer" ]
+            , HH.text ". You need:"
+            ]
+        , HH.ul [ cls "ge-away-needs", HP.id "lab-needs" ]
+            [ HH.li_ [ HH.code_ [ HH.text "spago" ], HH.text ", ", HH.code_ [ HH.text "purs" ], HH.text ", ", HH.code_ [ HH.text "node" ], HH.text " and ", HH.code_ [ HH.text "uv" ] ]
+            , HH.li_ [ HH.text "a Pythia checkout with ", HH.code_ [ HH.text "purepy" ], HH.text " built (", HH.code_ [ HH.text "stack build" ], HH.text " there); give its path with ", HH.code_ [ HH.text "make PYTHIA=/path/to/Pythia" ] ]
+            ]
+        , HH.pre [ cls "ge-away-commands", HP.id "lab-commands" ]
+            [ HH.code_
+                [ HH.text
+                    ( joinWith "\n"
+                        [ "git clone " <> repositoryUrl
+                        , "cd grid-explorer"
+                        , "make          # Python environment, API, pages"
+                        , "make run      # API on 127.0.0.1:3033, pages on http://localhost:3034"
+                        ]
+                    )
+                ]
+            ]
+        , HH.p [ HP.id "lab-alive" ]
+            [ HH.text "Then open "
+            , HH.code_ [ HH.text "http://localhost:3034/lab/" ]
+            , HH.text " and this page comes alive: move the load factor, take out any line, change every relay setting, and read N-1 over all 41 lines, each answer solved by pandapower as you ask. The "
+            , HH.a [ HP.href labInstallUrl ] [ HH.text "README" ]
+            , HH.text " has the rest."
+            ]
+        ]
+    , HH.section [ cls "ge-away-section", HP.id "lab-onward", HP.attr (HH.AttrName "aria-labelledby") "lab-onward-title" ]
+        [ HH.div [ cls "ge-away-num" ] [ HH.text "2" ]
+        , HH.h2 [ HP.id "lab-onward-title" ] [ HH.text "Or, without installing anything" ]
+        , HH.p_
+            [ HH.text "The replay steps through runs of the demo in your browser, with pandapower’s answers recorded: the same PureScript, compiled to JavaScript." ]
+        , HH.p [ cls "ge-away-links" ]
+            [ HH.a [ cls "ge-away-primary", HP.href "../stepper/", HP.id "lab-to-replay" ] [ HH.text "Try the replay in your browser" ]
+            , HH.a [ cls "ge-away-quiet", HP.href "../", HP.id "lab-to-overview" ] [ HH.text "Back to the overview" ]
+            ]
+        ]
+    ]
 
 renderHeader :: forall m. H.ComponentHTML Action () m
 renderHeader =

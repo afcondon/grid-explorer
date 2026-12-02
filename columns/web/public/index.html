@@ -401,18 +401,21 @@ def _worse(a, b):
       <div class="num">6</div>
       <h2 id="run-h">Run the demo</h2>
       <p>The demo is the Python program and its page, the Lab: move the load factor, take out any line, change every relay setting, and read N-1 over all 41 lines, every answer solved by pandapower on your own machine.</p>
+      <p>The code is public, at <a href="https://github.com/afcondon/grid-explorer">github.com/afcondon/grid-explorer</a>.</p>
       <h3>What you need</h3>
       <ul class="needs">
         <li><code>spago</code>, <code>purs</code>, <code>node</code> and <code>uv</code></li>
         <li>a Pythia checkout with <code>purepy</code> built (<code>stack build</code> there); give its path with <code>make PYTHIA=/path/to/Pythia</code></li>
         <li>Chrome, for <code>make check</code> only</li>
       </ul>
-      <pre><code>make          # Python environment, API, JS test column, pages
+      <pre><code>git clone https://github.com/afcondon/grid-explorer
+cd grid-explorer
+make          # Python environment, API, JS test column, pages
 make check    # the machines; JavaScript against Python; the API
               # against its native reference; the pages
 make run      # API on 127.0.0.1:3033, pages on http://localhost:3034</code></pre>
       <p>Then open <code>http://localhost:3034/lab/</code>. Nothing built is committed: <code>make</code> produces the Python and the page bundles from the source every time.</p>
-      <p class="lead-links"><a class="secondary" href="lab/">Open the Lab</a> <span class="aside">It says so if the demo is not running.</span></p>
+      <p class="lead-links"><a class="secondary" href="lab/">Open the Lab</a> <span class="aside">Without the demo running, it shows a recording and how to run it.</span></p>
     </section>
 
     <section id="limits" aria-labelledby="limits-h">

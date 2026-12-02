@@ -90,6 +90,11 @@ check('the landing page\'s prose says neither "seam" nor "column"', jargon(html)
 check('nor does how/\'s', jargon(fs.readFileSync(path.join(root, 'how', 'index.html'), 'utf8')).length === 0, jargon(fs.readFileSync(path.join(root, 'how', 'index.html'), 'utf8')).join(' | '));
 check('the sections run in the order of the story',
   ['what', 'seam', 'python', 'why', 'others', 'run', 'limits', 'replay', 'credits'].map((id) => live.indexOf(`<section id="${id}"`)).every((at, i, all) => at > 0 && (i === 0 || at > all[i - 1])));
+check('"Run the demo" links the public repository and starts its commands with the clone',
+  section('run').includes('<a href="https://github.com/afcondon/grid-explorer">github.com/afcondon/grid-explorer</a>')
+  && /<pre><code>git clone https:\/\/github\.com\/afcondon\/grid-explorer\ncd grid-explorer\nmake /.test(section('run'))
+  && fs.readFileSync(path.join(repo, 'README.md'), 'utf8').includes('git clone https://github.com/afcondon/grid-explorer\ncd grid-explorer\nmake '));
+check('Pythia is credited with a link to its repository', /<dt>Pythia<\/dt><dd>[^<]*<code>purepy<\/code>[^<]*<a href="https:\/\/github\.com\/afcondon\/Pythia">/.test(section('credits')));
 check('it never calls the Stepper the demo', !/Stepper is the demo|the demo to use/i.test(html));
 check('"What is simplified": a friendly opening and at most four items, the last that agreement is not correctness',
   /<h2 id="limits-h">What is simplified<\/h2>/.test(section('limits')) && !/It is fair to call it/.test(section('limits'))
