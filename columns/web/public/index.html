@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Grid Explorer</title>
-<meta name="description" content="Protection relays on a 30-bus power network, defined once as data and run unchanged in Python beside pandapower and in the browser.">
+<meta name="description" content="A demo of Pythia, a Python backend for PureScript: protection relays on a 30-bus network, running in Python beside pandapower. This site is a replay of it in the browser.">
 <link rel="preload" href="fonts/IBMPlexSans-SemiBold-Latin1.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/IBMPlexSans-Regular-Latin1.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="icon" href="data:,">
@@ -27,15 +27,15 @@
   <main class="page">
     <header class="top">
       <span>case30, protection over time</span>
-      <nav aria-label="Demos"><a href="stepper/">Stepper</a><a href="lab/">Lab</a></nav>
+      <nav aria-label="Pages"><a href="stepper/">Stepper</a><a href="lab/">Lab</a><a href="how/">How the replay works</a></nav>
     </header>
 
     <div class="head">
       <h1>Grid<br>Explorer</h1>
       <hr class="rule">
-      <p class="claim">Each relay is defined once, as data, and runs unchanged in Python beside pandapower and in your browser.</p>
-      <p class="held">The JavaScript and Python builds are held to the same conformance vectors, and the Stepper's answers to Python's, run for run.</p>
-      <p class="lead-links"><a class="primary" href="stepper/">Step through a cascade</a><a class="secondary" href="#run">Run it yourself</a></p>
+      <p class="claim">A demo of Pythia, a Python backend for PureScript: protection relays written in PureScript, running in Python beside pandapower, a power-systems library with no equivalent in JavaScript.</p>
+      <p class="held">The demo runs on your own machine. This site is a replay of it: the same PureScript, compiled to JavaScript, stepping through pandapower's recorded answers.</p>
+      <p class="lead-links"><a class="primary" href="stepper/">Step through the replay</a><a class="secondary" href="#run">Run the demo yourself</a><a class="quiet" href="how/">How the replay works</a></p>
     </div>
 
     <section id="what" aria-labelledby="what-h">
@@ -54,148 +54,120 @@
       <p class="aside">With under-voltage shedding on, bus 7 sheds its 21.00 MW at 1.0 s, line 39 drops back under 95 %, and nothing trips.</p>
     </section>
 
-    <section id="architecture" aria-labelledby="arch-h">
+    <section id="demo" aria-labelledby="demo-h">
       <div class="num">2</div>
-      <h2 id="arch-h">How it is built</h2>
-      <p>The analysis and the protection simulation are written once, in PureScript, with no foreign imports. What a relay does is not in that source: it is two Glassbox state machines, JSON files that both builds load. pandapower solves the power flow between breaker operations. It is the one part the Stepper does not run; its answers were recorded.</p>
+      <h2 id="demo-h">The demo</h2>
+      <p>The demo is one Python program, run on your own machine. The analysis and the protection simulation are written once, in PureScript, and Pythia (<code>purepy</code>) compiles them to Python. That source has no foreign imports: it asks a solver, and a thin Python module hands the solver's questions to pandapower, which solves the power flow between breaker operations. What a relay does is not in the source either: it is two Glassbox state machines, JSON files the program loads at start. The Lab is the demo's page: your browser asks the program, and the program asks pandapower.</p>
 
-      <figure class="arch" aria-labelledby="arch-cap">
-        <!-- Wide: two runtimes side by side, the shared data between them. -->
-        <svg class="wide" viewBox="0 0 640 545" role="img" aria-labelledby="arch-cap">
+      <figure class="arch" aria-labelledby="demo-cap">
+        <!-- Wide: the one program, pandapower beside it, the Lab in front. -->
+        <svg class="wide" viewBox="0 0 640 452" role="img" aria-labelledby="demo-cap">
           <defs>
-            <marker id="aw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path class="head-fill" d="M0,0 L10,5 L0,10 z"/></marker>
+            <marker id="dw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path class="head-fill" d="M0,0 L10,5 L0,10 z"/></marker>
           </defs>
-          <rect class="zone" x="0" y="132" width="222" height="262"/>
-          <rect class="zone" x="418" y="132" width="222" height="262"/>
-          <text class="s" x="12" y="383">One Python process</text>
-          <text class="s" x="430" y="383">Your browser</text>
+          <rect class="zone" x="0" y="118" width="640" height="276"/>
+          <text class="s" x="12" y="383">Your own machine</text>
 
-          <rect class="box key" x="180" y="1" width="280" height="60"/>
+          <rect class="box key" x="190" y="1" width="260" height="60"/>
           <text class="t" x="320" y="26" text-anchor="middle">PureScript source</text>
           <text class="s" x="320" y="46" text-anchor="middle">analysis and relay simulation</text>
 
-          <path class="line" d="M230,61 L115,152" marker-end="url(#aw)"/>
-          <path class="line" d="M410,61 L525,152" marker-end="url(#aw)"/>
-          <text class="l" x="148" y="98" text-anchor="end">Pythia (purepy)</text>
-          <text class="s" x="148" y="116" text-anchor="end">to Python</text>
-          <text class="l" x="492" y="98">purs</text>
-          <text class="s" x="492" y="116">to JavaScript</text>
+          <path class="line" d="M320,61 L320,151" marker-end="url(#dw)"/>
+          <text class="l" x="332" y="100">Pythia (purepy)</text>
+          <text class="s" x="332" y="118">to Python</text>
 
-          <rect class="box" x="12" y="156" width="198" height="60"/>
-          <text class="t" x="24" y="181">API</text>
-          <text class="s" x="24" y="201">compiled to Python</text>
+          <rect class="box key" x="12" y="156" width="190" height="60"/>
+          <text class="t" x="107" y="181" text-anchor="middle">Relay machines</text>
+          <text class="s" x="107" y="201" text-anchor="middle">Glassbox, 2 × JSON</text>
+          <path class="line" d="M202,186 L226,186" marker-end="url(#dw)"/>
 
-          <rect class="box" x="430" y="156" width="198" height="60"/>
-          <text class="t" x="442" y="181">Stepper</text>
-          <text class="s" x="442" y="201">compiled to JavaScript</text>
+          <rect class="box" x="230" y="156" width="180" height="60"/>
+          <text class="t" x="242" y="181">API</text>
+          <text class="s" x="242" y="201">compiled to Python</text>
 
-          <rect class="box key" x="236" y="156" width="168" height="60"/>
-          <text class="t" x="320" y="181" text-anchor="middle">Relay machines</text>
-          <text class="s" x="320" y="201" text-anchor="middle">Glassbox, 2 × JSON</text>
-          <path class="line" d="M236,186 L214,186" marker-end="url(#aw)"/>
-          <path class="line" d="M404,186 L426,186" marker-end="url(#aw)"/>
+          <rect class="box" x="438" y="156" width="190" height="60"/>
+          <text class="t" x="450" y="181">pandapower</text>
+          <text class="s" x="450" y="201">power flow, N-1 sweep</text>
+          <path class="line" d="M414,186 L434,186" marker-start="url(#dw)" marker-end="url(#dw)"/>
 
-          <rect class="box" x="236" y="240" width="168" height="60"/>
-          <text class="t" x="320" y="265" text-anchor="middle">Conformance vectors</text>
-          <text class="s" x="320" y="285" text-anchor="middle">138, Node + Python</text>
-          <path class="check" d="M236,258 L200,218"/>
+          <rect class="box" x="230" y="296" width="180" height="60"/>
+          <text class="t" x="242" y="321">Lab</text>
+          <text class="s" x="242" y="341">in your browser</text>
+          <path class="line" d="M320,220 L320,292" marker-start="url(#dw)" marker-end="url(#dw)"/>
+          <text class="s" x="308" y="262" text-anchor="end">/api, on localhost</text>
 
-          <rect class="box" x="12" y="296" width="198" height="60"/>
-          <text class="t" x="24" y="321">pandapower</text>
-          <text class="s" x="24" y="341">power flow, N-1 sweep</text>
-          <path class="line" d="M60,221 L60,291" marker-start="url(#aw)" marker-end="url(#aw)"/>
-          <text class="s" x="72" y="252">describe, solve,</text>
-          <text class="s" x="72" y="270">flows, sweep</text>
+          <rect class="box" x="12" y="296" width="190" height="60"/>
+          <text class="t" x="24" y="321">Conformance vectors</text>
+          <text class="s" x="24" y="341">138, from Glassbox</text>
+          <path class="check" d="M107,296 L107,220"/>
 
-          <rect class="box" x="430" y="296" width="198" height="60"/>
-          <text class="t" x="442" y="321">Recorded answers</text>
-          <text class="s" x="442" y="341">pandapower's, as JSON</text>
-          <path class="line" d="M525,296 L525,221" marker-end="url(#aw)"/>
-          <text class="s" x="537" y="262">replayed</text>
+          <rect class="box" x="438" y="296" width="190" height="60"/>
+          <text class="t" x="450" y="321">Native reference</text>
+          <text class="s" x="450" y="341">Python, no PureScript</text>
+          <path class="check" d="M438,312 L392,220"/>
 
-          <path class="line" d="M210,326 L425,326" marker-end="url(#aw)"/>
-          <text class="s" x="320" y="318" text-anchor="middle">recorded offline</text>
-
-          <rect class="box" x="12" y="420" width="198" height="60"/>
-          <text class="t" x="24" y="445">Native reference</text>
-          <text class="s" x="24" y="465">Python, no PureScript</text>
-          <path class="check" d="M12,450 H4 V186 H12"/>
-          <text class="s" x="12" y="500">diffed with the API, to 1e-9</text>
-
-          <rect class="box" x="430" y="420" width="198" height="60"/>
-          <text class="t" x="442" y="445">Replay check</text>
-          <text class="s" x="442" y="465">JavaScript = Python</text>
-          <path class="check" d="M628,450 H636 V186 H628"/>
-          <text class="s" x="430" y="500">every recorded run, as text</text>
-
-          <path class="line" d="M12,532 L46,532" marker-end="url(#aw)"/>
-          <text class="s" x="58" y="536">builds, loads, calls</text>
-          <path class="check" d="M250,532 L290,532"/>
-          <text class="s" x="300" y="536">held equal by a check</text>
+          <path class="line" d="M12,428 L46,428" marker-end="url(#dw)"/>
+          <text class="s" x="58" y="432">builds, loads, calls</text>
+          <path class="check" d="M250,428 L290,428"/>
+          <text class="s" x="300" y="432">held equal by a check</text>
         </svg>
 
-        <!-- Narrow: the same parts, stacked; the vectors are left out (the wide drawing and the notes say what they hold). -->
-        <svg class="narrow" viewBox="0 0 340 462" role="img" aria-labelledby="arch-cap">
+        <!-- Narrow: the same parts, stacked. -->
+        <svg class="narrow" viewBox="0 0 340 452" role="img" aria-labelledby="demo-cap">
           <defs>
-            <marker id="an" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path class="head-fill" d="M0,0 L10,5 L0,10 z"/></marker>
+            <marker id="dn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path class="head-fill" d="M0,0 L10,5 L0,10 z"/></marker>
           </defs>
+          <rect class="zone" x="0" y="96" width="340" height="300"/>
+          <text class="s" x="10" y="386">Your own machine</text>
           <rect class="box key" x="10" y="1" width="320" height="56"/>
           <text class="t" x="170" y="25" text-anchor="middle">PureScript source</text>
           <text class="s" x="170" y="45" text-anchor="middle">analysis and relay simulation</text>
+          <path class="line" d="M90,57 L90,123" marker-end="url(#dn)"/>
+          <text class="l" x="100" y="92">Pythia</text>
 
-          <path class="line" d="M40,57 L40,151" marker-end="url(#an)"/>
-          <path class="line" d="M300,57 L300,151" marker-end="url(#an)"/>
-          <text class="l" x="50" y="100">Pythia</text>
-          <text class="l" x="290" y="100" text-anchor="end">purs</text>
+          <rect class="box key" x="180" y="106" width="150" height="56"/>
+          <text class="t" x="192" y="130">Relay machines</text>
+          <text class="s" x="192" y="149">Glassbox JSON</text>
+          <path class="line" d="M180,148 L164,148" marker-end="url(#dn)"/>
 
-          <rect class="box key" x="106" y="76" width="128" height="62"/>
-          <text class="t" x="170" y="103" text-anchor="middle">Relay machines</text>
-          <text class="s" x="170" y="122" text-anchor="middle">Glassbox JSON</text>
-          <path class="line" d="M140,138 L118,152" marker-end="url(#an)"/>
-          <path class="line" d="M200,138 L222,152" marker-end="url(#an)"/>
+          <rect class="box" x="10" y="128" width="150" height="56"/>
+          <text class="t" x="22" y="152">API</text>
+          <text class="s" x="22" y="171">Python</text>
 
-          <rect class="box" x="10" y="156" width="150" height="56"/>
-          <text class="t" x="22" y="180">API</text>
-          <text class="s" x="22" y="199">Python</text>
-          <rect class="box" x="180" y="156" width="150" height="56"/>
-          <text class="t" x="192" y="180">Stepper</text>
-          <text class="s" x="192" y="199">JavaScript</text>
+          <path class="line" d="M60,188 L60,222" marker-start="url(#dn)" marker-end="url(#dn)"/>
+          <rect class="box" x="10" y="226" width="150" height="56"/>
+          <text class="t" x="22" y="250">pandapower</text>
+          <text class="s" x="22" y="269">power flow</text>
 
-          <path class="line" d="M60,216 L60,242" marker-start="url(#an)" marker-end="url(#an)"/>
-          <rect class="box" x="10" y="246" width="150" height="56"/>
-          <text class="t" x="22" y="270">pandapower</text>
-          <text class="s" x="22" y="289">power flow</text>
+          <path class="line" d="M164,172 C225,176 255,190 255,222" marker-start="url(#dn)" marker-end="url(#dn)"/>
+          <rect class="box" x="180" y="226" width="150" height="56"/>
+          <text class="t" x="192" y="250">Lab</text>
+          <text class="s" x="192" y="269">your browser</text>
 
-          <path class="line" d="M160,274 L176,274" marker-end="url(#an)"/>
-          <rect class="box" x="180" y="246" width="150" height="56"/>
-          <text class="t" x="192" y="270">Recording</text>
-          <text class="s" x="192" y="289">of pandapower</text>
-          <path class="line" d="M255,246 L255,216" marker-end="url(#an)"/>
+          <rect class="box" x="10" y="310" width="150" height="56"/>
+          <text class="t" x="22" y="334">Reference</text>
+          <text class="s" x="22" y="353">plain Python</text>
+          <path class="check" d="M10,338 H4 V156 H10"/>
+          <rect class="box" x="180" y="310" width="150" height="56"/>
+          <text class="t" x="192" y="334">Vectors</text>
+          <text class="s" x="192" y="353">138, Glassbox</text>
+          <path class="check" d="M330,338 H336 V134 H330"/>
 
-          <rect class="box" x="10" y="336" width="150" height="56"/>
-          <text class="t" x="22" y="360">Reference</text>
-          <text class="s" x="22" y="379">plain Python</text>
-          <path class="check" d="M10,364 H4 V184 H10"/>
-          <rect class="box" x="180" y="336" width="150" height="56"/>
-          <text class="t" x="192" y="360">Replay check</text>
-          <text class="s" x="192" y="379">byte for byte</text>
-          <path class="check" d="M330,364 H336 V184 H330"/>
-
-          <path class="line" d="M10,424 L42,424" marker-end="url(#an)"/>
-          <text class="s" x="54" y="428">builds, loads, calls</text>
-          <path class="check" d="M10,450 L46,450"/>
-          <text class="s" x="54" y="454">held equal by a check</text>
+          <path class="line" d="M10,416 L42,416" marker-end="url(#dn)"/>
+          <text class="s" x="54" y="420">builds, loads, calls</text>
+          <path class="check" d="M10,442 L46,442"/>
+          <text class="s" x="54" y="446">held equal by a check</text>
         </svg>
-        <figcaption id="arch-cap" class="aside" hidden>The architecture: one PureScript source compiled to Python by Pythia, where it runs beside pandapower, and to JavaScript by purs for the Stepper. Both load the same two Glassbox relay machines. The conformance vectors hold the machines' JavaScript and Python builds, at default settings. The Stepper answers from a recording of pandapower. A native Python reference checks the API; a replay check holds the JavaScript to Python's answers.</figcaption>
+        <figcaption id="demo-cap" class="aside" hidden>The demo: one PureScript source compiled to Python by Pythia, run as an API on your own machine beside pandapower, which it asks for every power flow. It loads two Glassbox relay machines. The Lab, in your browser, asks the API. Glassbox's conformance vectors hold the machines on Python, and a native Python reference checks the API.</figcaption>
       </figure>
 
       <ul class="notes">
-        <li><b>One source, two compilers</b><p>Pythia (<code>purepy</code>) compiles the PureScript to Python for the API. <code>purs</code>, the standard compiler, compiles it to JavaScript for the pages.</p></li>
-        <li><b>The relays are data</b><p>An overcurrent relay with trip, reclose and lockout, and an under-voltage relay that sheds load. Both builds read the same two files at start.</p></li>
-        <li><b>Conformance vectors</b><p>Glassbox generates a table of each machine's behaviour. Node and Python each generate it again, and both must match the committed copy byte for byte. The vectors cover the default settings only. The page's own bundle is not run against them; the replay check holds it.</p></li>
-        <li><b>JavaScript against Python</b><p>The JavaScript build answers from the Python run's recorded power flows and must give Python's answers as text, for every run the Stepper offers.</p></li>
+        <li><b>One source, compiled by Pythia</b><p>Pythia (<code>purepy</code>) compiles the PureScript to Python. The program runs in the same process as pandapower and calls it directly.</p></li>
+        <li><b>The relays are data</b><p>An overcurrent relay with trip, reclose and lockout, and an under-voltage relay that sheds load: two files the program reads at start.</p></li>
+        <li><b>Conformance vectors</b><p>Glassbox generates a table of each machine's behaviour. The Python build generates it again and must match the committed copy byte for byte. The vectors cover the default settings only.</p></li>
         <li><b>A native reference</b><p>The same analysis again in plain Python, diffed field for field. Its own small Glassbox interpreter replays the same vectors first. Its protection half is a port by the same hand, so it checks the translation, not the model.</p></li>
       </ul>
+      <p>This website runs the same source a second way, compiled to JavaScript and stepping through pandapower's recorded answers: <a href="how/">how the replay works</a>.</p>
     </section>
 
     <section id="watch" aria-labelledby="watch-h">
@@ -210,30 +182,30 @@
           <img src="images/video-poster.jpg" width="1280" height="720" loading="lazy" alt="A still of the Stepper: line 9 out at load factor 0.70, stopped at 2.000 s, where the relay on line 39 trips.">
           <span class="tag">Video to come</span>
         </div>
-        <figcaption>There is no film of the whole yet; section 4 has a recording of the Stepper. The still is the Stepper with line 9 out at load factor 0.7, at 2.000 s, where line 39 trips.</figcaption>
+        <figcaption>There is no film of the whole yet; section 4 has a recording of the replay. The still is the replay with line 9 out at load factor 0.7, at 2.000 s, where line 39 trips.</figcaption>
       </figure>
     </section>
 
     <section id="step" aria-labelledby="step-h">
       <div class="num">4</div>
-      <h2 id="step-h">Step through it</h2>
-      <p>The Stepper is the demo to use. It runs the real relays and the real protection simulation in your browser, compiled to JavaScript from the same source as the API. Only pandapower is absent. Its answers were recorded beforehand for every run the Stepper offers, and your browser replays them.</p>
+      <h2 id="step-h">Step through the replay</h2>
+      <p>The Stepper is the replay: a stand-in for the demo that needs nothing installed. It runs the real relays and the real protection simulation in your browser, compiled to JavaScript from the same source as the demo. Only pandapower is absent. Its answers were recorded beforehand for every run the Stepper offers, and your browser replays them. <a href="how/">How the replay works</a>.</p>
       <p>So the choices are fixed: any one of the 41 lines out, at eight load factors from 0.7 to 1.2, with shedding off or on, under four relay settings: the defaults, no reclose, three recloses, or a 4 s trip delay. Step from event to event and watch the network, the timers and each relay's state machine change.</p>
       <!-- The clip is beat 03 of the capture, made small for the page:
            `node video/slideshow.mjs --web` (video/STORYBOARD.md). -->
       <figure class="still clip">
         <video src="video/line-9.mp4" poster="images/line-9-poster.jpg" width="1280" height="720" controls muted playsinline preload="metadata" aria-describedby="clip-cap">
-          <a href="video/line-9.mp4">The recording of the Stepper, as an MP4 file</a>
+          <a href="video/line-9.mp4">The recording of the replay, as an MP4 file</a>
         </video>
-        <figcaption id="clip-cap">A recording of the Stepper stepping through line 9 out at load factor 0.70, event by event, without sound (53 s). At 2.000 s the relay on line 39 trips; its state machine, on the right, is drawn from the same file the relay runs from.</figcaption>
+        <figcaption id="clip-cap">A recording of the replay stepping through line 9 out at load factor 0.70, event by event, without sound (53 s). At 2.000 s the relay on line 39 trips; its state machine, on the right, is drawn from the same file the relay runs from.</figcaption>
       </figure>
-      <p class="lead-links"><a class="primary" href="stepper/">Open the Stepper</a></p>
+      <p class="lead-links"><a class="primary" href="stepper/">Open the replay</a></p>
     </section>
 
     <section id="run" aria-labelledby="run-h">
       <div class="num">5</div>
-      <h2 id="run-h">Run it yourself</h2>
-      <p>The Lab is the whole page: move the load factor, take out any line, change every relay setting, and read N-1 over all 41 lines. It needs the Python API running on your own machine, with pandapower behind it.</p>
+      <h2 id="run-h">Run the demo</h2>
+      <p>The demo is the Python program and its page, the Lab: move the load factor, take out any line, change every relay setting, and read N-1 over all 41 lines, every answer solved by pandapower on your own machine.</p>
       <h3>What you need</h3>
       <ul class="needs">
         <li><code>spago</code>, <code>purs</code>, <code>node</code> and <code>uv</code></li>
@@ -245,7 +217,7 @@ make check    # the machines; JavaScript against Python; the API
               # against its native reference; the pages
 make run      # API on 127.0.0.1:3033, pages on http://localhost:3034</code></pre>
       <p>Then open <code>http://localhost:3034/lab/</code>. Nothing built is committed: <code>make</code> produces the Python and the page bundles from the source every time.</p>
-      <p class="lead-links"><a class="secondary" href="lab/">Open the Lab</a> <span class="aside">It says so if the API is not running.</span></p>
+      <p class="lead-links"><a class="secondary" href="lab/">Open the Lab</a> <span class="aside">It says so if the demo is not running.</span></p>
     </section>
 
     <section id="limits" aria-labelledby="limits-h">

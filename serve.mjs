@@ -5,6 +5,7 @@
 //   /           the landing page (static; its clip is served with byte ranges)
 //   /stepper/   the Stepper: static, it never calls /api
 //   /lab/       the Lab: needs the API
+//   /how/       how the replay works: static
 //   /api/...    forwarded to the API
 //
 //   GE_WEB_PORT=3034 GE_API_PORT=3033 node serve.mjs
@@ -49,6 +50,8 @@ const TYPES = {
 // A directory's page is its index.html; a directory asked for without its
 // trailing slash is sent to it, so the page's relative links resolve.
 const PAGES = ['stepper', 'lab'];
+// Directories that are a page without a bundle of their own.
+const STATIC_PAGES = ['how'];
 
 function forward(req, res) {
   const upstream = http.request(
@@ -72,7 +75,7 @@ function redirect(res, location) {
 
 function serveStatic(req, res) {
   const pathname = decodeURIComponent(new URL(req.url, 'http://x').pathname);
-  if (PAGES.some((page) => pathname === `/${page}`)) return redirect(res, `${pathname}/`);
+  if ([...PAGES, ...STATIC_PAGES].some((page) => pathname === `/${page}`)) return redirect(res, `${pathname}/`);
   const file = path.normalize(path.join(ROOT, pathname.endsWith('/') ? `${pathname}index.html` : pathname));
   if (!file.startsWith(ROOT + path.sep)) {
     res.writeHead(403).end();

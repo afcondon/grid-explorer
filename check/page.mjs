@@ -628,6 +628,12 @@ try {
     const root = await fetch(`http://127.0.0.1:${lonePort}/`, { redirect: 'manual' });
     const rootText = root.status === 200 ? await root.text() : '';
     check('serve.mjs serves the landing page at /', root.status === 200 && rootText.includes('href="stepper/"') && rootText.includes('href="lab/"'), `${root.status}`);
+    const how = await fetch(`http://127.0.0.1:${lonePort}/how/`);
+    const howText = how.status === 200 ? await how.text() : '';
+    const howBare = await fetch(`http://127.0.0.1:${lonePort}/how`, { redirect: 'manual' });
+    check('serve.mjs serves how the replay works at /how/, as HTML, and sends /how there',
+      how.status === 200 && how.headers.get('content-type').startsWith('text/html') && howText.includes('How the replay works')
+        && howBare.status === 302 && howBare.headers.get('location') === '/how/', `${how.status} ${howBare.status} ${howBare.headers.get('location')}`);
     const photo = await fetch(`http://127.0.0.1:${lonePort}/images/line-760.jpg`);
     const font = await fetch(`http://127.0.0.1:${lonePort}/fonts/OFL.txt`);
     check('and its photograph and fonts, with their types', photo.status === 200 && photo.headers.get('content-type') === 'image/jpeg' && font.status === 200, `${photo.status} ${photo.headers.get('content-type')} ${font.status}`);

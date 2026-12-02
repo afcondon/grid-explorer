@@ -26,6 +26,9 @@
 //      run Python gave for them;
 //   5. a state that was not recorded (two lines out; an unrecorded load
 //      factor) says so, and points at the Lab;
+//   5b. the replay badge is there, says it is a replay of the demo, links to
+//      pages that exist, fades in without moving anything, and covers no
+//      control at 1440 or 390 px;
 //   6. nothing is clipped sideways at 390 px; no browser errors; the
 //      stepper's directory works served on its own;
 //   7. the machine drawing reads: at every event of the opening story and
@@ -295,6 +298,46 @@ try {
   const r3 = pythonAnswer('out=27&lf=100&shedding=on&preset=three-recloses');
   check('shedding on and three recloses: Python\'s run', (await text('#event-count')) === `event 1 of ${r3.timeline.entries.length}`, await text('#event-count'));
   await shot('stepper-line27-1.00-1440.png');
+
+  // The replay badge: present from the first render, transparent, then
+  // shown about a second later without moving anything; it links to pages
+  // that exist; at 1440 and 390 it covers no control, tab or heading.
+  for (const width of [1440, 390]) {
+    const fresh = await browser.newPage();
+    fresh.on('pageerror', (e) => errors.push(e.message));
+    await fresh.setViewport({ width, height: 900 });
+    await fresh.goto(`${site.url}/stepper/`);
+    await fresh.waitForSelector('#replay-badge');
+    const look = () => fresh.evaluate(() => {
+      const b = document.querySelector('#replay-badge');
+      const r = b.getBoundingClientRect();
+      const t = document.querySelector('#story-title')?.getBoundingClientRect();
+      return { opacity: +getComputedStyle(b).opacity, box: [r.left, r.top, r.width, r.height].map(Math.round), title: t ? Math.round(t.top) : null };
+    });
+    const early = await look();
+    await new Promise((r) => setTimeout(r, 2500));
+    const late = await look();
+    const words = await fresh.$eval('#replay-badge', (el) => el.textContent.trim());
+    const links = await fresh.$$eval('#replay-badge a', (as) => as.map((a) => a.href));
+    const answers = await Promise.all(links.map(async (href) => (await fetch(href.split('#')[0])).status));
+    const clashes = await fresh.evaluate(() => {
+      const meet = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+      const badge = document.querySelector('#replay-badge').getBoundingClientRect();
+      return [...document.querySelectorAll('.ge-page-tab, .ge-masthead-name, #story-title, .st-controls button, .st-controls select, #step-forward, #play')]
+        .filter((el) => meet(badge, el.getBoundingClientRect())).map((el) => el.id || el.className);
+    });
+    if (width === 1440) {
+      check('the replay badge says the Stepper is a replay of the demo, and that the demo runs on your own machine',
+        words === 'A replay of the demo. The demo itself runs on your own machine.', words);
+      check('... it links to how the replay works and to running the demo, both there',
+        links.length === 2 && links[0].endsWith('/how/') && links[1].endsWith('/#run') && answers.every((st) => st === 200), `${links.join(' ')} ${answers.join(' ')}`);
+      check('... it is transparent at first and shown a moment later, in the same place, with nothing under it moved',
+        early.opacity < 0.05 && late.opacity > 0.95 && same(early.box, late.box) && early.title === late.title, `${JSON.stringify(early)} then ${JSON.stringify(late)}`);
+    }
+    check(`... at ${width} px it covers no tab, heading or control`, clashes.length === 0 && late.box[2] > 0 && late.box[0] + late.box[2] <= width, clashes.join(' '));
+    await fresh.screenshot({ path: path.join(SHOTS, `stepper-badge-${width}.png`) });
+    await fresh.close();
+  }
 
   // 5. not recorded
   // A fragment alone does not reload a page: leave it first.

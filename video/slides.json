@@ -8,7 +8,7 @@
   "readMargin": 2,
   "minSeconds": 6,
   "checks": 333,
-  "web": { "clip": "03-story", "file": "columns/web/public/video/line-9.mp4", "poster": "columns/web/public/images/line-9-poster.jpg", "width": 1280, "height": 720, "crf": 24, "posterSteps": 5 },
+  "web": { "clip": "03-story", "file": "columns/web/public/video/line-9.mp4", "poster": "columns/web/public/images/line-9-poster.jpg", "width": 1280, "height": 720, "crf": 24, "posterSteps": 5, "notRecorded": "columns/web/public/images/replay-not-recorded.jpg" },
   "pictures": {
     "network": {
       "page": "/stepper/", "ready": "#lanes svg", "viewport": { "width": 1440, "height": 900 },

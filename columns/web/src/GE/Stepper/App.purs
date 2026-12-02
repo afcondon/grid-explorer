@@ -194,7 +194,7 @@ render state =
                     <> joinWith ", " (map (String.toLower <<< presetTitle) presets)
                     <> "): "
                     <> show (41 * length stepperLoadFactors * 2 * length presets)
-                    <> " runs. Anything else needs the real solver: the "
+                    <> " runs. Anything else needs the real solver: the demo's "
                 )
             , HH.a [ HP.href "../lab/" ] [ HH.text "Lab" ]
             , HH.text ", on your own machine."
@@ -272,7 +272,7 @@ renderNotRecorded why =
     [ HH.h2 [ cls "st-absent-title" ] [ HH.text "This state was not recorded" ]
     , HH.p [ HP.id "not-recorded-why" ] [ HH.text why ]
     , HH.p_
-        [ HH.text "The stepper answers only from pandapower's recorded power flows; this one needs the real solver. Run it in the "
+        [ HH.text "The replay answers only from pandapower's recorded power flows; this one needs the real solver, which is the demo. Run it in the demo's "
         , HH.a [ HP.href "../lab/" ] [ HH.text "Lab" ]
         , HH.text ", on your own machine once "
         , HH.a [ HP.href labInstallUrl ] [ HH.text "Grid Explorer is installed" ]

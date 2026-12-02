@@ -81,6 +81,7 @@ code, .mono { font-family: var(--mono); font-size: 0.88em; }
 .primary { color: var(--signal); font-weight: 600; text-decoration: none; border-bottom: 2px solid var(--signal); padding-bottom: 2px; }
 .primary:hover { border-bottom-width: 4px; }
 .secondary { font-weight: 500; }
+.quiet { font-weight: 400; color: var(--grey-3); }
 
 /* ---------- Sections ---------- */
 
@@ -189,3 +190,11 @@ pre { margin: calc(var(--b) * 1) 0 calc(var(--b) * 3); padding: calc(var(--b) * 
 .still img { width: 100%; height: auto; border: 1px solid var(--grey-2); }
 .still video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: var(--paper); border: 1px solid var(--grey-2); }
 .still figcaption { margin-top: calc(var(--b) * 2); font-size: 15px; line-height: calc(var(--b) * 3); color: var(--grey-3); max-width: 38em; }
+
+/* ---------- A page without the photograph (how/) ---------- */
+.plain .sheet { grid-template-columns: minmax(0, 1fr); }
+.plain .page { max-width: 1040px; }
+.plain .head { padding-top: calc(var(--b) * 6); }
+.plain .head h1 { font-size: clamp(44px, 9vw, 88px); line-height: 0.95; }
+.plain .still figcaption, .plain .arch figcaption { margin-top: calc(var(--b) * 2); font-size: 15px; line-height: calc(var(--b) * 3); color: var(--grey-3); max-width: 38em; }
+.top a { text-decoration: none; }

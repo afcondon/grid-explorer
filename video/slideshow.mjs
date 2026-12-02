@@ -98,6 +98,31 @@ if (!process.env.BASE) {
 const stop = () => { if (server) { server.kill('SIGTERM'); server = null; } };
 process.on('exit', stop);
 
+// A screenshot of a built page, cropped to the elements a picture names.
+const photograph = async (browser, name, p, file) => {
+  const page = await browser.newPage();
+  page.on('pageerror', (e) => errors.push(`${name}: ${e.message}`));
+  await page.setViewport({ ...p.viewport, deviceScaleFactor: 2 });
+  await page.goto(`${BASE}${p.page}`, { waitUntil: 'networkidle0' });
+  await page.waitForSelector(p.ready, { timeout: 20000 });
+  await page.evaluate(() => document.fonts.ready);
+  for (let i = 0; i < (p.times ?? 0); i++) { await page.click(p.click); await new Promise((r) => setTimeout(r, 150)); }
+  // The replay badge fades in a second after load; wait it out.
+  await new Promise((r) => setTimeout(r, 2200));
+  const clip = await page.evaluate((p) => {
+    const box = (sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return { left: r.left + scrollX, top: r.top + scrollY, right: r.right + scrollX, bottom: r.bottom + scrollY }; };
+    const a = box(p.from); const b = box(p.to);
+    const right = p.right ? box(p.right).right : Math.max(a.right, b.right);
+    const bottom = a.top + (b.bottom - a.top) * (p.heightFraction ?? 1);
+    const pad = p.pad ?? 0;
+    return { x: Math.max(0, Math.min(a.left, b.left) - pad), y: Math.max(0, a.top - pad), width: right - Math.min(a.left, b.left) + 2 * pad, height: bottom - a.top + 2 * pad };
+  }, p);
+  await page.screenshot({ path: file, clip, captureBeyondViewport: true });
+  await page.close();
+  return clip;
+};
+const errors = [];
+
 try {
   for (const dir of ['pictures', 'slides', 'labels', 'frames', 'segments']) fs.mkdirSync(path.join(WORK, dir), { recursive: true });
 
@@ -136,37 +161,26 @@ try {
     await new Promise((r) => setTimeout(r, 400));
     const png = path.join(WORK, 'poster.png');
     await page.screenshot({ path: png });
-    await browser.close();
+    await page.close();
     ffmpeg(['-i', png, '-q:v', '3', path.join(ROOT, web.poster)]);
-    for (const f of [web.file, web.poster]) console.log(`${f}: ${(fs.statSync(path.join(ROOT, f)).size / 1e6).toFixed(2)} MB`);
+    // The replay page's picture of a state that was not recorded: the
+    // slideshow's own picture of it, as a JPEG.
+    const nr = path.join(WORK, 'pictures', 'not-recorded.png');
+    await photograph(browser, 'not-recorded', SHOW.pictures['not-recorded'], nr);
+    await browser.close();
+    ffmpeg(['-i', nr, '-vf', 'scale=1200:-2:flags=lanczos', '-q:v', '3', path.join(ROOT, web.notRecorded)]);
+    for (const f of [web.file, web.poster, web.notRecorded]) console.log(`${f}: ${(fs.statSync(path.join(ROOT, f)).size / 1e6).toFixed(2)} MB`);
     stop();
     process.exit(0);
   }
 
   // ---------------------------------------------------------------- the pictures
 
-  const errors = [];
   for (const [name, p] of Object.entries(SHOW.pictures)) {
-    const page = await browser.newPage();
-    page.on('pageerror', (e) => errors.push(`${name}: ${e.message}`));
-    await page.setViewport({ ...p.viewport, deviceScaleFactor: 2 });
-    await page.goto(`${BASE}${p.page}`, { waitUntil: 'networkidle0' });
-    await page.waitForSelector(p.ready, { timeout: 20000 });
-    await page.evaluate(() => document.fonts.ready);
-    for (let i = 0; i < (p.times ?? 0); i++) { await page.click(p.click); await new Promise((r) => setTimeout(r, 150)); }
-    await new Promise((r) => setTimeout(r, 300));
-    const clip = await page.evaluate((p) => {
-      const box = (sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return { left: r.left + scrollX, top: r.top + scrollY, right: r.right + scrollX, bottom: r.bottom + scrollY }; };
-      const a = box(p.from); const b = box(p.to);
-      const right = p.right ? box(p.right).right : Math.max(a.right, b.right);
-      const bottom = a.top + (b.bottom - a.top) * (p.heightFraction ?? 1);
-      const pad = p.pad ?? 0;
-      return { x: Math.max(0, Math.min(a.left, b.left) - pad), y: Math.max(0, a.top - pad), width: right - Math.min(a.left, b.left) + 2 * pad, height: bottom - a.top + 2 * pad };
-    }, p);
-    await page.screenshot({ path: path.join(WORK, 'pictures', `${name}.png`), clip, captureBeyondViewport: true });
-    await page.close();
+    const clip = await photograph(browser, name, p, path.join(WORK, 'pictures', `${name}.png`));
     console.log(`picture ${name}: ${Math.round(clip.width)}x${Math.round(clip.height)} CSS px`);
   }
+
 
   // ---------------------------------------------------------------- the slides
 

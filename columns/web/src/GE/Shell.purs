@@ -1,4 +1,11 @@
--- | What the exhibit's pages share: the header with its three tabs.
+-- | What the exhibit's pages share: the header with its three tabs, and on
+-- | the Stepper the badge that says it is a replay of the demo.
+-- |
+-- | Two words, used the same way on every page: **the demo** is the Python
+-- | program (PureScript compiled by Pythia, beside pandapower), run on your
+-- | own machine, whose page is the Lab; **the replay** is the website's
+-- | stand-in for it, the Stepper: the same PureScript compiled to JavaScript,
+-- | stepping through pandapower's recorded answers.
 -- |
 -- | Each page is its own directory with its own bundle (`/stepper/`,
 -- | `/lab/`); the overview is the site's root. The links are relative, so the
@@ -7,6 +14,7 @@ module GE.Shell
   ( Page(..)
   , masthead
   , labInstallUrl
+  , replayBadge
   ) where
 
 import Prelude
@@ -26,18 +34,23 @@ labInstallUrl :: String
 labInstallUrl = "https://github.com/afcondon/grid-explorer#build-check-run"
 
 -- | The header every page carries: the exhibit's name and the three tabs,
--- | the current one marked.
+-- | the current one marked. The Stepper's carries the replay badge between
+-- | them, so the badge takes no line of its own.
 masthead :: forall w i. Page -> HH.HTML w i
 masthead current =
   HH.header [ HP.class_ (HH.ClassName "ge-masthead") ]
-    [ HH.a [ HP.class_ (HH.ClassName "ge-masthead-name"), HP.href "../" ] [ HH.text "Grid Explorer" ]
-    , HH.nav [ HP.class_ (HH.ClassName "ge-pages"), HP.attr (HH.AttrName "aria-label") "Pages" ]
-        [ tab Overview "../" "Overview"
-        , tab Stepper "../stepper/" "Stepper"
-        , tab Lab "../lab/" "Lab"
-        ]
-    ]
+    ( [ HH.a [ HP.class_ (HH.ClassName "ge-masthead-name"), HP.href "../" ] [ HH.text "Grid Explorer" ] ]
+        <> (if current == Stepper then [ replayBadge ] else [])
+        <> [ pages ]
+    )
   where
+  pages =
+    HH.nav [ HP.class_ (HH.ClassName "ge-pages"), HP.attr (HH.AttrName "aria-label") "Pages" ]
+      [ tab Overview "../" "Overview"
+      , tab Stepper "../stepper/" "Stepper"
+      , tab Lab "../lab/" "Lab"
+      ]
+
   tab page href label =
     HH.a
       ( [ HP.href href
@@ -47,6 +60,18 @@ masthead current =
           <> (if page == current then [ HP.attr (HH.AttrName "aria-current") "page" ] else [])
       )
       [ HH.text label ]
+
+-- | The Stepper is not the demo, and says so: a small badge, in the landing
+-- | page's accent, that fades in a moment after the page opens (at once with
+-- | reduced motion) and stays. It is in the page from the first render, only
+-- | transparent, so its arrival moves nothing (`ge.css`, `.ge-badge`).
+replayBadge :: forall w i. HH.HTML w i
+replayBadge =
+  HH.p [ HP.class_ (HH.ClassName "ge-badge"), HP.id "replay-badge" ]
+    [ HH.a [ HP.href "../how/" ] [ HH.text "A replay of the demo." ]
+    , HH.text " "
+    , HH.a [ HP.href "../#run" ] [ HH.text "The demo itself runs on your own machine." ]
+    ]
 
 pageName :: Page -> String
 pageName = case _ of
