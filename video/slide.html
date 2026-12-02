@@ -65,6 +65,19 @@ figcaption { margin-top: 18px; font: 400 26px/34px var(--mono); color: var(--gre
 pre { margin: 40px 0 0; padding: 36px 48px; background: var(--grey-1); font: 400 36px/58px var(--mono); white-space: pre; }
 pre .c { color: var(--grey-3); }
 
+/* source code, quoted from the files (the Pythia film): the landing page's
+   code blocks, scaled up. Never under 30 px; blank lines are half height so a
+   whole binding fits; the accent marks the lines that matter. */
+.source .text { position: absolute; top: 196px; left: var(--left); right: var(--right); }
+.source .text > :not(.head) { margin-left: 96px; }
+.src { margin: 30px 0 0; }
+.src figcaption { margin: 0; padding: 0 0 10px; font: 400 26px/34px var(--mono); color: var(--grey-3); border-bottom: 2px solid var(--ink); }
+.src pre { margin: 0; padding: 24px 40px; font: 400 var(--code-size, 34px)/var(--code-line, 47px) var(--mono); }
+.src pre span { display: block; white-space: pre; min-height: 1em; }
+.src pre span.blank { min-height: 0; height: calc(var(--code-line, 47px) * 0.4); }
+.src pre span.hot { color: var(--signal); font-weight: 500; }
+.source p.body { margin-top: 30px; font-size: 38px; line-height: 54px; max-width: 34em; }
+
 /* the title: the photograph large, the landing page's head beside it */
 .title .photo { position: absolute; left: 0; top: 0; bottom: 0; width: 760px; margin: 0; background: #9a9a98; overflow: hidden; }
 .title .photo img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 100%; display: block; }
@@ -82,7 +95,9 @@ pre .c { color: var(--grey-3); }
 <body>
 <script>
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-const mast = (slide) => `<header class="mast"><span>Grid Explorer</span><span class="where">case30, protection over time</span></header>`;
+const mast = (slide) => `<header class="mast"><span>Grid Explorer</span><span class="where">${esc(slide.where ?? 'case30, protection over time')}</span></header>`;
+const source = (slide) => (slide.source ?? []).map((b) => `<figure class="src"><figcaption>${esc(b.file)}</figcaption><pre>${b.lines.map((l, i) =>
+  `<span class="${l.trim() === '' ? 'blank' : (b.hot ?? []).includes(i) ? 'hot' : ''}">${esc(l)}</span>`).join('')}</pre></figure>`).join('');
 const head = (slide) => `<div class="head"><div class="num">${esc(slide.number ?? '')}</div><h2>${esc(slide.heading)}</h2></div>`;
 const figure = (slide) => `<figure><img src="${slide.pictureSrc}" alt="">${slide.caption ? `<figcaption>${esc(slide.caption)}</figcaption>` : ''}</figure>`;
 const words = (slide) => {
@@ -113,6 +128,13 @@ window.render = (slide) => {
   if (slide.layout === 'label') {
     document.body.className = 'label';
     document.body.innerHTML = `<span class="tag" id="tag"><i></i>${esc(slide.text)}</span>`;
+    return;
+  }
+  document.documentElement.style.setProperty('--code-size', `${slide.codeSize ?? 34}px`);
+  document.documentElement.style.setProperty('--code-line', `${Math.round((slide.codeSize ?? 34) * 1.38)}px`);
+  if (slide.layout === 'source') {
+    document.body.className = 'source';
+    document.body.innerHTML = `${mast(slide)}<div class="text">${head(slide)}${slide.subhead ? `<p class="sub">${esc(slide.subhead)}</p>` : ''}${source(slide)}${slide.body ? `<p class="body">${esc(slide.body)}</p>` : ''}</div>`;
     return;
   }
   if (slide.layout === 'title') {

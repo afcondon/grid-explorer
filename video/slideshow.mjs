@@ -8,6 +8,14 @@
 //   node video/slideshow.mjs --web      only the landing page's clip and its poster
 //                                        (columns/web/public/video/, images/), committed
 //
+//   node video/slideshow.mjs video/pythia.json [--check|--stills|--web]
+//                                        another slideshow, from its own slides file:
+//                                        the Pythia film. Its clips come from the beats
+//                                        file it names (`beats`), its film and working
+//                                        directory are named in it (`film`, `work`), and
+//                                        its --web is the whole film made small for the
+//                                        landing page, with a poster from one slide
+//
 //   BASE=http://127.0.0.1:3158   the built pages to photograph; by default this
 //                                script serves them itself (serve.mjs, port
 //                                3158) and stops the server when it is done
@@ -35,12 +43,13 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.dirname(HERE);
 const OUT = path.join(ROOT, 'build', 'video');
-const WORK = path.join(OUT, 'slideshow');
-const SHOW = JSON.parse(fs.readFileSync(path.join(HERE, 'slides.json'), 'utf8'));
+const SHOW_FILE = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? path.join(HERE, 'slides.json');
+const SHOW = JSON.parse(fs.readFileSync(path.resolve(SHOW_FILE), 'utf8'));
 const FPS = SHOW.fps;
 const { width: W, height: H } = SHOW.size;
 const FADE = SHOW.fade;
-const FILM = path.join(OUT, 'grid-explorer-slideshow.mp4');
+const FILM = path.join(OUT, SHOW.film ?? 'grid-explorer-slideshow.mp4');
+const WORK = path.join(OUT, SHOW.work ?? 'slideshow');
 
 // ---------------------------------------------------------------- the plan
 
@@ -48,7 +57,9 @@ const fill = (s) => String(s).replaceAll('{checks}', String(SHOW.checks));
 const slides = SHOW.slides.map((s) => JSON.parse(fill(JSON.stringify(s))));
 
 // What a viewer has to read: the body, the notes' text, the run, the list,
-// the code. Headings, captions and the masthead are glanced at.
+// the code. Headings, captions and the masthead are glanced at. In quoted
+// source a word is a token with a letter or digit in it: `::`, `->` and `|`
+// are seen, not read.
 const countWords = (text) => text.split(/\s+/).filter(Boolean).length;
 const reading = (s) => countWords([
   s.body ?? '',
@@ -56,7 +67,7 @@ const reading = (s) => countWords([
   ...(s.run ?? []).map(([t, x]) => `${t.replace(/\s+/g, '')} ${x}`),
   ...(s.list ?? []),
   ...(s.code ?? []).map(([c, n]) => `${c} ${n}`),
-].join(' '));
+].join(' ')) + (s.source ?? []).flatMap((b) => b.lines).join(' ').split(/\s+/).filter((t) => /[A-Za-z0-9]/.test(t)).length;
 const needs = (s) => Math.max(SHOW.minSeconds, reading(s) / SHOW.wordsPerSecond + SHOW.readMargin);
 
 const problems = slides.filter((s) => !s.clip && s.seconds + 1e-9 < needs(s))
@@ -127,7 +138,8 @@ const errors = [];
 
 try {
   // Start each run clean, so no slide of an older order is left behind.
-  for (const dir of ['slides', 'labels', 'frames', 'segments']) fs.rmSync(path.join(WORK, dir), { recursive: true, force: true });
+  // (Not for --web of a film, which reads what the film's run left.)
+  if (!(process.argv.includes('--web') && SHOW.web?.whole)) for (const dir of ['slides', 'labels', 'frames', 'segments']) fs.rmSync(path.join(WORK, dir), { recursive: true, force: true });
   for (const dir of ['pictures', 'slides', 'labels', 'frames', 'segments']) fs.mkdirSync(path.join(WORK, dir), { recursive: true });
 
   // ---------------------------------------------------------------- the clips
@@ -136,7 +148,7 @@ try {
   const missing = clips.filter((c) => !fs.existsSync(path.join(OUT, 'beats', `${c}.mp4`)));
   if (missing.length) {
     console.log(`filming ${missing.join(', ')} (video/capture.mjs)`);
-    const r = spawnSync('node', [path.join(HERE, 'capture.mjs'), ...missing], { cwd: ROOT, env: { ...process.env, BASE }, stdio: 'inherit' });
+    const r = spawnSync('node', [path.join(HERE, 'capture.mjs'), ...(SHOW.beats ? ['--beats', path.join(ROOT, SHOW.beats)] : []), ...missing], { cwd: ROOT, env: { ...process.env, BASE }, stdio: 'inherit' });
     if (missing.some((c) => !fs.existsSync(path.join(OUT, 'beats', `${c}.mp4`)))) throw new Error(`capture.mjs did not film ${missing.join(', ')} (exit ${r.status})`);
   }
 
@@ -147,6 +159,29 @@ try {
   // --web: beat 03 for the landing page's "Step through it" section, small
   // enough to commit, and its poster: the Stepper as the clip frames it, at
   // 2.000 s (event 6, line 39 trips), screenshotted without the pointer.
+  // --web for a film (the Pythia one): the whole film, made small for the
+  // landing page, and its poster, a slide, made small too. The film must be
+  // built first.
+  if (process.argv.includes('--web') && SHOW.web?.whole) {
+    const web = SHOW.web;
+    if (!fs.existsSync(FILM)) throw new Error(`no ${path.relative(ROOT, FILM)}: build the film first`);
+    const file = path.join(ROOT, web.file);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    ffmpeg(['-i', FILM, '-vf', `scale=${web.width}:${web.height}:flags=lanczos,format=yuv420p`,
+      '-c:v', 'libx264', '-preset', 'veryslow', '-tune', 'stillimage', '-crf', String(web.crf), '-r', String(FPS), '-g', String(4 * FPS),
+      '-an', '-movflags', '+faststart', '-map_metadata', '-1', '-metadata', `title=${SHOW.title ?? 'Grid Explorer'}`, file]);
+    // The poster is the film's own frame from the middle of one slide.
+    const timing = JSON.parse(fs.readFileSync(path.join(WORK, 'timing.json'), 'utf8'));
+    const at = timing.slides.find((t) => t.id === web.posterSlide);
+    if (!at) throw new Error(`no slide ${web.posterSlide} in ${path.relative(ROOT, path.join(WORK, 'timing.json'))}`);
+    ffmpeg(['-ss', (at.start + at.seconds / 2).toFixed(3), '-i', FILM, '-frames:v', '1', '-vf', `scale=${web.width}:${web.height}:flags=lanczos`, '-q:v', '3', path.join(ROOT, web.poster)]);
+    await browser.close();
+    for (const f of [web.file, web.poster]) console.log(`${f}: ${(fs.statSync(path.join(ROOT, f)).size / 1e6).toFixed(2)} MB`);
+    console.log(`${web.file}: ${duration(file).toFixed(1)} s`);
+    stop();
+    process.exit(0);
+  }
+
   if (process.argv.includes('--web')) {
     const web = SHOW.web;
     const file = path.join(ROOT, web.file);
@@ -274,11 +309,11 @@ try {
   chain = chain.replace(/;$/, '');
   ffmpeg([...segments.flatMap((s) => ['-i', s.file]), '-filter_complex', chain, '-map', `[x${segments.length - 1}]`, '-an',
     '-c:v', 'libx264', '-preset', 'slow', '-crf', '18', '-pix_fmt', 'yuv420p', '-r', String(FPS), '-g', String(FPS), '-movflags', '+faststart',
-    '-metadata', 'title=Grid Explorer', FILM]);
+    '-metadata', `title=${SHOW.title ?? 'Grid Explorer'}`, FILM]);
 
   // Look at it: a frame from the middle of every slide and clip, and the clips' quarter points.
   for (const t of timing) {
-    const marks = t.id.match(/story|busy/) ? [0.25, 0.5, 0.75] : [0.5];
+    const marks = segments.find((s) => s.id === t.id).clip ? [0.25, 0.5, 0.75] : [0.5];
     for (const m of marks) ffmpeg(['-ss', (t.start + t.seconds * m).toFixed(3), '-i', FILM, '-frames:v', '1', path.join(WORK, 'frames', `${t.id}${marks.length > 1 ? `-${Math.round(m * 100)}` : ''}.png`)]);
   }
   fs.writeFileSync(path.join(WORK, 'timing.json'), JSON.stringify({ file: path.relative(ROOT, FILM), fade: FADE, slides: timing.map((t) => ({ ...t, hold: segments.find((s) => s.id === t.id).hold })) }, null, 2) + '\n');

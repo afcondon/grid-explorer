@@ -95,10 +95,22 @@ for (const { file, text } of excerpts) {
     if (!found) drift.push(`${file}: "${want[0].trim().slice(0, 60)}"`);
   }
 }
+// The Pythia film's code slides quote the same files, under the same rule.
+const film = JSON.parse(fs.readFileSync(path.join(repo, 'video', 'pythia.json'), 'utf8'));
+const filmQuotes = film.slides.flatMap((s) => (s.source ?? []).map((b) => ({ file: b.file, text: b.lines.join('\n'), slide: s.id })));
+for (const { file, text, slide } of filmQuotes) {
+  const at = path.join(repo, file);
+  const lines = fs.existsSync(at) ? fs.readFileSync(at, 'utf8').split('\n') : [];
+  for (const chunk of chunksOf(text)) {
+    const want = chunk.split('\n');
+    if (!lines.some((_, i) => want.every((w, k) => lines[i + k] === w))) drift.push(`film ${slide}, ${file}: "${want[0].trim().slice(0, 60)}"`);
+  }
+}
+check('the Pythia film quotes code on at least four slides', filmQuotes.length >= 4, `${filmQuotes.length}`);
 check('it quotes code from at least eight places, in the four files the story turns on',
   excerpts.length >= 8 && ['core/src/Grid/Solver.purs', 'columns/python/src/Grid/Pandapower.purs', 'columns/python/ffi-py/Grid_Pandapower_foreign.py', 'native/grid_native.py'].every((f) => excerpts.some((e) => e.file === f)),
   `${excerpts.length} blocks`);
-check('every line of code on the page is in the file it names, as it stands', drift.length === 0, drift.join('; '));
+check('every line of code on the page and in the Pythia film is in the file it names, as it stands', drift.length === 0, drift.join('; '));
 const binding = excerpts.find((e) => e.file === 'columns/python/src/Grid/Pandapower.purs')?.text ?? '';
 const bindingFile = fs.readFileSync(path.join(repo, 'columns/python/src/Grid/Pandapower.purs'), 'utf8');
 const bindingLines = bindingFile.split('\n').length - (bindingFile.endsWith('\n') ? 1 : 0);

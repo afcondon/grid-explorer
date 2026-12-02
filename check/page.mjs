@@ -637,11 +637,13 @@ try {
     const photo = await fetch(`http://127.0.0.1:${lonePort}/images/line-760.jpg`);
     const font = await fetch(`http://127.0.0.1:${lonePort}/fonts/OFL.txt`);
     check('and its photograph and fonts, with their types', photo.status === 200 && photo.headers.get('content-type') === 'image/jpeg' && font.status === 200, `${photo.status} ${photo.headers.get('content-type')} ${font.status}`);
-    // The landing page's clip, as a browser asks for it: in byte ranges.
-    const clip = `http://127.0.0.1:${lonePort}/video/line-9.mp4`;
+    // The landing page's film, as a browser asks for it: in byte ranges. The
+    // file is whatever the page's <video> plays.
+    const filmSrc = (/<video\b[^>]*\bsrc="([^"]+)"/.exec(rootText) ?? [])[1] ?? 'video/line-9.mp4';
+    const clip = `http://127.0.0.1:${lonePort}/${filmSrc}`;
     const whole = await fetch(clip, { method: 'HEAD' });
     const size = Number(whole.headers.get('content-length'));
-    check('serve.mjs sends the clip as video/mp4 and says it takes byte ranges',
+    check(`serve.mjs sends the landing page's film (${filmSrc}) as video/mp4 and says it takes byte ranges`,
       whole.status === 200 && whole.headers.get('content-type') === 'video/mp4' && whole.headers.get('accept-ranges') === 'bytes' && size > 0,
       `${whole.status} ${whole.headers.get('content-type')} ${whole.headers.get('accept-ranges')} ${size}`);
     const part = await fetch(clip, { headers: { range: 'bytes=0-99' } });

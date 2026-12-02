@@ -7,14 +7,19 @@
 //                                           table is current; renders nothing
 //   node video/capture.mjs --storyboard    rewrite the table in video/STORYBOARD.md
 //                                           from video/beats.json
+//   node video/capture.mjs --beats video/pythia-beats.json [beat ...]
+//                                           another film's beats (the Pythia film's
+//                                           clips); its whole is named by the file's
+//                                           `whole`, and STORYBOARD.md's table, which
+//                                           is beats.json's, is neither read nor written
 //
 //   BASE=http://127.0.0.1:3154   the pages to film (default); the Lab needs its API
 //   CHROME=...                   a Chrome or Chromium binary
 //   PUPPETEER_DIR=...            a directory whose node_modules has puppeteer-core
 //
 // The beats are data, in video/beats.json: shots with a length in seconds, the
-// narration, and actions (goto, scrollTo, point, click, drag, wait, cursor,
-// slate) that run from the shot's start; the rest of the shot holds. Change a
+// narration, and actions (goto, scrollTo, point, click, select, drag, wait,
+// cursor, slate) that run from the shot's start; the rest of the shot holds. Change a
 // shot's seconds to retime it.
 //
 // Rendering is frame by frame, not in real time: for frame n the script sets
@@ -41,7 +46,12 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.dirname(HERE);
 const OUT = path.join(ROOT, 'build', 'video');
-const BEATS = JSON.parse(fs.readFileSync(path.join(HERE, 'beats.json'), 'utf8'));
+const argv = process.argv.slice(2);
+const beatsAt = argv.indexOf('--beats');
+const BEATS_FILE = beatsAt >= 0 ? path.resolve(argv[beatsAt + 1]) : path.join(HERE, 'beats.json');
+const DEFAULT_BEATS = BEATS_FILE === path.join(HERE, 'beats.json');
+const BEATS = JSON.parse(fs.readFileSync(BEATS_FILE, 'utf8'));
+const WHOLE = BEATS.whole ?? 'grid-explorer';
 const STORYBOARD = path.join(HERE, 'STORYBOARD.md');
 const BASE = (process.env.BASE ?? 'http://127.0.0.1:3154').replace(/\/$/, '');
 const FPS = BEATS.fps;
@@ -113,8 +123,9 @@ const withTable = (md) => {
   return `${md.slice(0, a)}${BEGIN}\n${table()}\n${md.slice(b)}`;
 };
 
-const args = process.argv.slice(2);
+const args = argv.filter((a, i) => !(beatsAt >= 0 && (i === beatsAt || i === beatsAt + 1)));
 if (args.includes('--storyboard')) {
+  if (!DEFAULT_BEATS) { console.error('--storyboard writes the table of video/beats.json only'); process.exit(2); }
   fs.writeFileSync(STORYBOARD, withTable(fs.readFileSync(STORYBOARD, 'utf8')));
   console.log(`wrote the table in ${path.relative(ROOT, STORYBOARD)}`);
   process.exit(0);
@@ -122,10 +133,10 @@ if (args.includes('--storyboard')) {
 {
   const found = problems();
   const md = fs.readFileSync(STORYBOARD, 'utf8');
-  if (withTable(md) !== md) found.push('STORYBOARD.md\'s table is not beats.json: run node video/capture.mjs --storyboard');
+  if (DEFAULT_BEATS && withTable(md) !== md) found.push('STORYBOARD.md\'s table is not beats.json: run node video/capture.mjs --storyboard');
   for (const p of found) console.log(`FAIL  ${p}`);
   if (found.length) process.exit(1);
-  if (args.includes('--check')) { console.log('beats.json and the storyboard agree; every shot fits its narration and its actions'); process.exit(0); }
+  if (args.includes('--check')) { console.log(DEFAULT_BEATS ? 'beats.json and the storyboard agree; every shot fits its narration and its actions' : `${path.basename(BEATS_FILE)}: every shot fits its narration and its actions`); process.exit(0); }
 }
 
 // ---------------------------------------------------------------- the tools
@@ -157,6 +168,18 @@ const OVERLAY = () => {
   ring.id = '__video-ring';
   ring.style.cssText = 'position:fixed;left:0;top:0;width:34px;height:34px;margin:-17px 0 0 -17px;border:2.5px solid #c8102e;border-radius:50%;z-index:2147483646;pointer-events:none;opacity:0;';
   document.documentElement.append(ring, pointer);
+};
+
+// Number inputs are drawn in the operating system's number format, whatever
+// the browser's language: on a machine set to a Spanish region "2.0" shows as
+// "2,0", and neither --lang nor a locale override changes it. For a film that
+// sets `numbersAsText`, every number input is shown as a text input, which
+// draws its value as the page wrote it ("2.0"). Only the film's copy of the
+// page changes; the inputs still send the same events.
+const NUMBERS_AS_TEXT = () => {
+  const swap = () => document.querySelectorAll('input[type=number]').forEach((el) => { el.type = 'text'; });
+  swap();
+  new MutationObserver(swap).observe(document.body, { childList: true, subtree: true });
 };
 
 const run = async (only) => {
@@ -256,6 +279,7 @@ const run = async (only) => {
       await page.goto(`${BASE}${a.goto}`, { waitUntil: 'networkidle0' });
       if (a.ready) await page.waitForSelector(a.ready, { timeout: 20000 });
       await page.evaluate(() => document.fonts.ready);
+      if (BEATS.numbersAsText) await page.evaluate(NUMBERS_AS_TEXT);
       await new Promise((r) => setTimeout(r, (a.settle ?? 0.3) * 1000));
       await overlay();
       state.settle = frames(0.5);
@@ -283,6 +307,15 @@ const run = async (only) => {
       const { x, y } = await locate(a.click);
       await moveTo(x, y, a.seconds ?? 0.6);
       await page.mouse.click(x, y);
+      state.ring = 0;
+      state.settle = frames(0.6);
+      await frame();
+    } else if (a.select) {
+      // A <select>: the pointer goes to it and the option is chosen, as a
+      // keyboard would; headless Chrome draws no open drop-down to film.
+      const { x, y } = await locate(a.select);
+      await moveTo(x, y, a.seconds ?? 0.8);
+      await page.select(a.select, String(a.value));
       state.ring = 0;
       state.settle = frames(0.6);
       await frame();
@@ -360,17 +393,17 @@ const assemble = () => {
   const beats = plan();
   const missing = beats.filter((b) => !fs.existsSync(path.join(OUT, 'beats', `${b.id}.mp4`)));
   if (missing.length) { console.log(`not assembled: no file yet for ${missing.map((b) => b.id).join(', ')}`); return; }
-  const list = path.join(OUT, 'concat.txt');
+  const list = path.join(OUT, `${WHOLE}-concat.txt`);
   fs.writeFileSync(list, beats.map((b) => `file 'beats/${b.id}.mp4'`).join('\n') + '\n');
   // Chapters: one a beat, at its start in the whole.
-  const meta = path.join(OUT, 'chapters.txt');
-  fs.writeFileSync(meta, ';FFMETADATA1\ntitle=Grid Explorer, silent capture\n' + beats.map((b) =>
+  const meta = path.join(OUT, `${WHOLE}-chapters.txt`);
+  fs.writeFileSync(meta, `;FFMETADATA1\ntitle=${BEATS.title ?? 'Grid Explorer, silent capture'}\n` + beats.map((b) =>
     `\n[CHAPTER]\nTIMEBASE=1/${FPS}\nSTART=${b.start}\nEND=${b.start + b.frames}\ntitle=${b.id} ${b.title}`).join('\n') + '\n');
-  const whole = path.join(OUT, 'grid-explorer.mp4');
+  const whole = path.join(OUT, `${WHOLE}.mp4`);
   const r = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', list, '-i', meta, '-map_metadata', '1', '-map_chapters', '1', '-c', 'copy', '-movflags', '+faststart', whole], { stdio: 'inherit' });
   if (r.status !== 0) throw new Error('ffmpeg could not join the beats');
-  fs.writeFileSync(path.join(OUT, 'beats.json'), JSON.stringify({
-    file: 'grid-explorer.mp4',
+  fs.writeFileSync(path.join(OUT, DEFAULT_BEATS ? 'beats.json' : `${WHOLE}.json`), JSON.stringify({
+    file: `${WHOLE}.mp4`,
     fps: FPS,
     beats: beats.map((b) => ({ id: b.id, title: b.title, start: +(b.start / FPS).toFixed(3), seconds: +(b.frames / FPS).toFixed(3), file: `beats/${b.id}.mp4`,
       shots: b.shots.map((s) => ({ id: s.id, start: +(s.start / FPS).toFixed(3), seconds: s.seconds, narration: s.narration })) })),

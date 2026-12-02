@@ -10,7 +10,7 @@
   "wordsPerSecond": 2.5,
   "readMargin": 2,
   "minSeconds": 6,
-  "checks": 348,
+  "checks": 361,
   "web": {
     "clip": "03-story",
     "file": "columns/web/public/video/line-9.mp4",

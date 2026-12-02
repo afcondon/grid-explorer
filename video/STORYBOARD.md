@@ -1,6 +1,79 @@
 # Grid Explorer: the video
 
-## Now: a slideshow, with two clips (2026-12-01)
+## Two films, one for each front door (2026-12-02)
+
+The repository has two front doors, and a film for each.
+
+| Film | Door | Story | Built by | Output |
+|---|---|---|---|---|
+| **The Pythia film** | Pythia: the landing page (`columns/web/public/index.html`) | Write PureScript, use pandapower: the Lab live, the four-call seam in code, why not just Python | `node video/slideshow.mjs video/pythia.json`, then `--web` for the page's copy | `build/video/grid-explorer-pythia.mp4`; `columns/web/public/video/grid-explorer-pythia.mp4` (committed) |
+| **The Glassbox draft** | Glassbox: relays as data, the Stepper, the replay (its own page is to come) | The relays' story, then the replay, in an appendix | `node video/slideshow.mjs` (`video/slides.json`, unchanged) | `build/video/grid-explorer-slideshow.mp4` |
+
+Both are built by the same machinery: `video/slideshow.mjs` takes a slides
+file (default `video/slides.json`), each names its film, its working
+directory under `build/video/`, and where its clips come from;
+`video/capture.mjs` films the clips from a beats file (default
+`video/beats.json`; `--beats video/pythia-beats.json` for the Pythia film's).
+
+### The Pythia film
+
+About 2:15 (135.9 s), silent, 1920x1080. Ten parts, from `video/pythia.json`:
+
+1. **Title and claim**: the photograph; "A demo of Pythia, a Python backend
+   for PureScript. Write PureScript; use pandapower."
+2. **Why Python**: pandapower, nothing like it in JavaScript; the Lab's N-1
+   picture (`images/lab-n1.jpg`, the landing page's).
+3. **Clip `p1-lab`**: the Lab against the real API. N-1 analysis, the counts,
+   the load factor dragged from 0.70 to 0.90 (every outage solved and judged
+   again, 20 critical), the outages worst first.
+4. **Where is the Python?** The four operations, `Grid.Solver`, as code.
+5. **The binding**: `Grid.Pandapower`'s four foreign imports and the start of
+   the solver record, the imports in red.
+6. **The Python side**: `_runpp` and the `run_contingency` call from the
+   foreign file, the pandapower calls in red.
+7. **Everything else is PureScript**: `Grid.Severity.loadingLevel`, the
+   PureScript half of the landing page's side-by-side.
+8. **Clip `p2-cascade`**: "a larger program on the same four calls": the
+   Lab's protection run, line 27 out at load factor 1.00, the scrubber
+   dragged to the end, how the run ends.
+9. **Why not just write it in Python?**: cost (lines, 1.07x for N-1) and
+   what it buys, in three lines.
+10. **Run it yourself**: the make lines and the check count.
+
+**Code slides** quote the files verbatim (whole lines left out are an
+ellipsis), at 32 to 34 px on the 1920 frame, with the landing page's code
+treatment (`.src` in `video/slide.html`, layout `source`).
+`check/landing.mjs` holds every quoted line to its file, so the film, like
+the page, cannot drift from the code. Holds follow the reading rule below,
+with code counted by its words (a token with a letter or digit; `::` and
+`->` are seen, not read).
+
+**The clips** need the demo running: start the API and `serve.mjs` on spare
+ports and point `BASE` at the pages, for example
+
+    GE_API_PORT=3160 .venv/bin/python columns/python/output-py &
+    GE_WEB_PORT=3161 GE_WEB_HOST=127.0.0.1 GE_API_PORT=3160 node serve.mjs &
+    BASE=http://127.0.0.1:3161 node video/slideshow.mjs video/pythia.json
+    BASE=http://127.0.0.1:3161 node video/slideshow.mjs video/pythia.json --web
+
+and stop both afterwards. A missing clip is filmed first
+(`node video/capture.mjs --beats video/pythia-beats.json`). Number inputs
+are drawn in the operating system's number format, whatever the browser's
+language (on the Mini, region Spain, "2.0" shows as "2,0"; `--lang`, a CDP
+locale override and an `AppleLocale` argument all failed to change it), so
+`pythia-beats.json` sets `numbersAsText`, which shows them as text inputs in
+the film's copy of the page.
+
+**The landing page's copy** (`--web`) is the whole film at 1280x720, CRF 30,
+faststart, committed with its poster (`images/pythia-poster.jpg`, the
+film's own frame from the title slide). `check/landing.mjs` holds it under
+8 MB.
+
+## The Glassbox draft: a slideshow, with two clips (2026-12-01)
+
+This is the Glassbox door's draft. It stays as it was built; its clip of
+line 9 (`video/line-9.mp4`) is no longer on the landing page, which now
+plays the Pythia film, and is kept for the Glassbox page to come.
 
 The narrated film planned below was captured in full and watched, and
 judged less successful as a story than hoped. It is replaced by a silent
@@ -75,10 +148,12 @@ Output, gitignored: `build/video/grid-explorer-slideshow.mp4` (1920x1080,
 pictures, the slides, a frame from the middle of every slide and from each
 clip's quarter points, and `timing.json`.
 
-### The landing page's clip
+### The line 9 clip (was the landing page's)
 
-Section 4 of the landing page ("Step through the replay") plays beat 03 as a
-`<video>` (no autoplay, muted, no script on the page):
+Until 2 December 2026 section 4 of the landing page ("Step through the
+replay") played beat 03 as a `<video>`; the page now shows its poster as a
+link to the Stepper, in "The relays, and the replay". What follows is how the
+clip was made, kept for the Glassbox page. It was a `<video>` (no autoplay, muted, no script on the page):
 `columns/web/public/video/line-9.mp4`, 1280x720 H.264 yuv420p, CRF 24,
 faststart, about 2.9 MB, and its poster
 `columns/web/public/images/line-9-poster.jpg`, a screenshot of the replay
@@ -88,8 +163,8 @@ committed, as the page's images are, and served straight from
 `node video/slideshow.mjs --web` after re-filming beat 03
 (`node video/capture.mjs 03-story`). `serve.mjs` answers byte ranges, which
 Safari needs to play the clip and every browser uses to seek;
-`check/landing.mjs` and `check/page.mjs` hold the file, its poster and the
-ranges.
+`check/landing.mjs` and `check/page.mjs` now hold the Pythia film, the
+landing page's video, to the same rules (file, poster, ranges).
 
 ## The film (superseded)
 
