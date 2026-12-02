@@ -75,9 +75,12 @@ workspace:
       subdir: draw
     # TEMPORARY, until hylograph-selection and hylograph-components release
     # 0.8.0: the unreleased fixes for the gaps in upstream/HYLOGRAPH-GAPS.md,
-    # from the local checkouts on their fix branches
-    # (fix/hats-rerender-and-friends, fix/legend-exports-and-ramps).
+    # pinned to the head of each library's fix branch
+    # (fix/hats-rerender-and-friends, fix/legend-exports-and-ramps), so a
+    # fresh clone builds without local checkouts of either.
     hylograph-selection:
-      path: ../../../../purescript-hylograph-libs/purescript-hylograph-selection
+      git: https://github.com/afcondon/purescript-hylograph-selection.git
+      ref: a3ec8bcb8dc8d42cc8983071fea69d12be5877b4
     hylograph-components:
-      path: ../../../../purescript-hylograph-libs/purescript-hylograph-components
+      git: https://github.com/afcondon/purescript-hylograph-components.git
+      ref: db83407be7ae225b6b12f740f0d71dde956605c7

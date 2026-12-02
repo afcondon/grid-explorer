@@ -47,12 +47,11 @@ Nothing built is committed: `make` produces the Python from the PureScript,
 the page bundles from their source, and the Stepper's recording from
 pandapower every time. The Python packages are pinned by `uv.lock`.
 
-**Temporary path dependency.** `columns/web` takes `hylograph-selection` and
-`hylograph-components` by relative path from local checkouts of their fix
-branches (`../../../../purescript-hylograph-libs/…`, branches
-`fix/hats-rerender-and-friends` and `fix/legend-exports-and-ramps`), so a
-clone builds only beside them. This is until both libraries release 0.8.0;
-then it goes back to the registry (`upstream/HYLOGRAPH-GAPS.md`).
+**Temporary pins.** `columns/web` takes `hylograph-selection` and
+`hylograph-components` from GitHub at the head of their fix branches
+(`fix/hats-rerender-and-friends` and `fix/legend-exports-and-ramps`), pinned
+by commit in `columns/web/spago.yaml`. This is until both libraries release
+0.8.0; then it goes back to the registry (`upstream/HYLOGRAPH-GAPS.md`).
 
 ## Layout
 
