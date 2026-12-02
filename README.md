@@ -22,6 +22,8 @@ pandapower's.
 ## Build, check, run
 
 ```bash
+git clone https://github.com/afcondon/grid-explorer
+cd grid-explorer
 make          # Python environment, API (PureScript -> Python), JS test column, the two
               # pages, and the Stepper's recorded power flows (about 80 s, needs pandapower)
 make check    # the device machines; the analysis on JS against Python; the API against
@@ -45,12 +47,11 @@ Nothing built is committed: `make` produces the Python from the PureScript,
 the page bundles from their source, and the Stepper's recording from
 pandapower every time. The Python packages are pinned by `uv.lock`.
 
-**Temporary path dependency.** `columns/web` takes `hylograph-selection` and
-`hylograph-components` by relative path from local checkouts of their fix
-branches (`../../../../purescript-hylograph-libs/…`, branches
-`fix/hats-rerender-and-friends` and `fix/legend-exports-and-ramps`), so a
-clone builds only beside them. This is until both libraries release 0.8.0;
-then it goes back to the registry (`upstream/HYLOGRAPH-GAPS.md`).
+**Temporary pins.** `columns/web` takes `hylograph-selection` and
+`hylograph-components` from GitHub at the head of their fix branches
+(`fix/hats-rerender-and-friends` and `fix/legend-exports-and-ramps`), pinned
+by commit in `columns/web/spago.yaml`. This is until both libraries release
+0.8.0; then it goes back to the registry (`upstream/HYLOGRAPH-GAPS.md`).
 
 ## Layout
 
@@ -309,9 +310,18 @@ only letting go of the socket.
 HATS, with no D3 and no foreign drawing code (`columns/web/README.md`). It
 reads every answer with the API's own codecs.
 
-- **Without its API** (a static host, or the API down) it says so in one
-  sentence and points at the Stepper and at these instructions; no decode
-  error is shown.
+- **With nothing answering at `/api`** (the hosted site, a static server,
+  or the API not started) it is a page of its own in the landing page's
+  type and red: the Lab is the demo itself and runs on your own machine
+  because it asks pandapower for every answer; the looping recording of the
+  Lab; the landing page's run lines (`git clone`, `make`, `make run`) and the
+  repository; and the replay and the overview as the ways on. "Nothing
+  answering" is `GE.Data.Loader`'s `Unreachable`: no response, a 502/503/504
+  from the page's server, or a page rather than JSON under status 500 (a
+  static host's 404, or its index page sent for an unknown path). Anything
+  else that answered (the API's refusal, an answer that does not decode, a
+  500 with no JSON) is shown as an error, never as this page; and once the
+  Lab is open, a failure later on is reported in place.
 - **It opens on a protection run**: the headline below, line 9 out at 0.70
   with shedding off, at its end, and a sentence on where the busy operating
   points are.
@@ -353,7 +363,11 @@ of line 39 (red at 101.7 %, grey at 18.9 %, the open colour when tripped);
 bus 7 at 0.912 pu marked and darker than the lowest bus within the limits;
 "Taken out" on line 9; the drop-out field, the refusal of a pick-up under
 it with both values, and the run once both are moved; serve.mjs's 502, its
-redirect of `/` to the Stepper, and the Lab's sentence with no API.
+redirect of `/` to the Stepper, and the Lab's page with no API: behind
+serve.mjs with the API down and behind a static host that sends its index
+page for every unknown path, at 1440 and 390 wide, its recording (and the
+still under reduced motion), its run lines against the landing page's, and
+its links answering; and that a 500 with no JSON is an error, not that page.
 
 ## The landing page
 

@@ -36,9 +36,15 @@
 //   8. a new operating point redraws and drops answers for the old one:
 //      1.0 gives 189.20 MW and N-1 12 / 8 / 21; a run at 1.0 (line 27 out,
 //      shedding on) scrubs as in 6 and ends as check/api.py says;
-//   9. with no API behind it the Lab says so in one plain sentence, pointing
-//      at the Stepper and the install instructions, with no decode error;
-//      serve.mjs sends / to the Stepper;
+//   9. with nothing answering at /api (serve.mjs with the API down, and a
+//      static host that sends its index page for every unknown path, as
+//      Cloudflare Pages does) the Lab is its own page: the heading, the
+//      sentence, the looping recording (a still under reduced motion), the
+//      run lines the landing page gives and the repository, the replay and
+//      the overview as links that answer 200, no "seam" or "column" in its
+//      prose, no decode error, nothing wider than the window at 1440 and 390;
+//      a server that answers /api with a 500 and no JSON is an error, not
+//      that page; serve.mjs serves the landing page at /;
 //  10. the browser logged no error; and the page's source has no foreign
 //      JavaScript and no D3 package.
 //
@@ -47,6 +53,7 @@
 
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
+import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -658,16 +665,124 @@ try {
       tail.status === 206 && tail.headers.get('content-range') === `bytes ${size - 10}-${size - 1}/${size}` && (await tail.arrayBuffer()).byteLength === 10
         && past.status === 416 && past.headers.get('content-range') === `bytes */${size}`,
       `${tail.status} ${tail.headers.get('content-range')} ${past.status}`);
-    const absent = await browser.newPage();
-    await absent.goto(`http://127.0.0.1:${lonePort}/lab/`, { waitUntil: 'networkidle0' });
-    await absent.waitForSelector('#no-api', { timeout: 10000 }).catch(() => null);
-    const said = await absent.$eval('#no-api-sentence', (el) => el.textContent).catch(() => '');
-    const links = await absent.$$eval('#no-api-sentence a', (as) => as.map((a) => a.getAttribute('href'))).catch(() => []);
-    const decodeWords = await absent.evaluate(() => /decode|JSON|TypeMismatch|Request failed/i.test(document.body.textContent));
-    check('with the API down the Lab says so in one sentence, pointing at the Stepper and the install instructions, and shows no decode error',
-      said.includes('no Grid Explorer API is answering here') && links.includes('../stepper/') && links.some((h) => h.includes('#build-check-run')) && !decodeWords, said);
-    await absent.screenshot({ path: path.join(SHOTS, 'lab-no-api-1440.png') });
-    await absent.close();
+    // The Lab with nothing answering, as a visitor to the hosted site meets it.
+    const landingHtml = fs.readFileSync(path.join(ROOT, 'columns/web/public/index.html'), 'utf8');
+    const landingRun = (/<section id="run"[\s\S]*?<\/section>/.exec(landingHtml) ?? [''])[0];
+    const plain = (h) => h.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+    const landingNeeds = [...((/<ul class="needs">([\s\S]*?)<\/ul>/.exec(landingRun) ?? ['', ''])[1]).matchAll(/<li>([\s\S]*?)<\/li>/g)].map((m) => plain(m[1]));
+    const landingLines = plain((/<pre><code>([\s\S]*?)<\/code><\/pre>/.exec(landingRun) ?? ['', ''])[1].replace(/\n/g, '\u0000')).split('\u0000').map((l) => l.trim());
+    const commandOf = (line) => line.split('#')[0].trim();
+    const awayPage = async (origin, label, width) => {
+      const p = await browser.newPage();
+      await p.setViewport({ width, height: 900 });
+      await p.goto(`${origin}/lab/`, { waitUntil: 'networkidle0' });
+      await p.waitForSelector('#no-api, #error-message, #diagram', { timeout: 15000 }).catch(() => null);
+      await new Promise((r) => setTimeout(r, 800));
+      const seen = await p.evaluate(() => {
+        const q = (s) => document.querySelector(s);
+        const v = q('#no-api video');
+        // Prose only: code and the command block left out.
+        const prose = (() => {
+          const copy = q('#no-api')?.cloneNode(true);
+          copy?.querySelectorAll('pre, code').forEach((n) => n.remove());
+          return copy?.textContent ?? '';
+        })();
+        return {
+          away: !!q('#no-api'), error: q('#error-message')?.textContent ?? null,
+          heading: q('#no-api h1')?.textContent.trim() ?? '',
+          sentence: q('#no-api-sentence')?.textContent.trim() ?? '',
+          video: v ? { src: v.getAttribute('src'), poster: v.getAttribute('poster'), autoplay: v.autoplay, loop: v.loop, muted: v.muted, inline: v.hasAttribute('playsinline'), shown: getComputedStyle(v).display !== 'none', paused: v.paused, time: v.currentTime } : null,
+          still: q('#no-api .ge-away-still') ? getComputedStyle(q('#no-api .ge-away-still')).display !== 'none' : false,
+          caption: q('#no-api figcaption')?.textContent.trim() ?? '',
+          needs: [...document.querySelectorAll('#lab-needs li')].map((li) => li.textContent.replace(/\s+/g, ' ').trim()),
+          lines: (q('#lab-commands')?.textContent ?? '').split('\n').map((l) => l.replace(/\s+/g, ' ').trim()),
+          alive: q('#lab-alive')?.textContent ?? '',
+          repository: q('#lab-repository')?.href ?? '',
+          replay: q('#lab-to-replay')?.href ?? '', overview: q('#lab-to-overview')?.href ?? '',
+          font: getComputedStyle(q('#no-api') ?? document.body).fontFamily,
+          wide: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          prose,
+          decodeWords: /decode|JSON|TypeMismatch|Request failed/i.test(document.body.textContent),
+        };
+      });
+      await p.screenshot({ path: path.join(SHOTS, `lab-no-api-${label.replace(/\W+/g, '-')}-${width}.png`), fullPage: true });
+      await p.close();
+      return seen;
+    };
+    const awayChecks = async (origin, label) => {
+      const wide = await awayPage(origin, label, 1440);
+      check(`${label}: the Lab is its own page, "The Lab runs on your own machine", not an error`,
+        wide.away && wide.error === null && wide.heading === 'The Lab runs on your own machine' && !wide.decodeWords, `${wide.heading} ${wide.error ?? ''}`);
+      check(`${label}: it says the Lab is the demo itself, asks pandapower, a Python library, for every answer, and that nothing is wrong`,
+        ['The Lab is the demo itself', 'pandapower, a Python library, for every answer', 'on your own machine', 'Nothing is wrong here'].every((w) => wide.sentence.includes(w)), wide.sentence);
+      check(`${label}: the landing page's recording of the Lab plays, looping, muted and inline, captioned as a recording`,
+        wide.video?.src === '../video/lab-loop.mp4' && wide.video.poster === '../images/lab-loop.jpg' && wide.video.autoplay && wide.video.loop
+          && wide.video.muted && wide.video.inline && wide.video.shown && !wide.video.paused && wide.video.time > 0 && !wide.still
+          && wide.caption.startsWith('A recording of the Lab') && landingHtml.includes('src="video/lab-loop.mp4" poster="images/lab-loop.jpg"'),
+        JSON.stringify(wide.video));
+      check(`${label}: its run lines are the landing page's (what you need to build it), git clone, make, make run, then /lab/ on localhost:3034`,
+        wide.needs.length >= 2 && wide.needs.every((n) => landingNeeds.includes(n))
+          && wide.lines.map(commandOf).every((c) => landingLines.map(commandOf).includes(c))
+          && ['git clone https://github.com/afcondon/grid-explorer', 'cd grid-explorer', 'make', 'make run'].every((c) => wide.lines.map(commandOf).includes(c))
+          && wide.lines.includes(landingLines.find((l) => l.startsWith('make run')))
+          && wide.alive.includes('http://localhost:3034/lab/'),
+        `${JSON.stringify(wide.needs)} / ${JSON.stringify(landingNeeds)}; ${JSON.stringify(wide.lines)}`);
+      check(`${label}: it links the repository`, wide.repository === 'https://github.com/afcondon/grid-explorer', wide.repository);
+      const answers = await Promise.all([wide.replay, wide.overview, new URL('../video/lab-loop.mp4', `${origin}/lab/`).href, new URL('../images/lab-loop.jpg', `${origin}/lab/`).href]
+        .map(async (u) => [u, u ? (await fetch(u, { method: 'HEAD' }).catch(() => ({ status: 0 }))).status : 0]));
+      check(`${label}: the replay and the overview are its ways on, and they, the recording and its still answer 200`,
+        wide.replay === `${origin}/stepper/` && wide.overview === `${origin}/` && answers.every(([, st]) => st === 200), answers.map(([u, st]) => `${u} ${st}`).join(', '));
+      check(`${label}: it is set in the landing page's type`, /Plex Sans/.test(wide.font), wide.font);
+      const jargon = [...wide.prose.matchAll(/[^.]{0,40}\b(seams?|columns?)\b[^.]{0,30}/gi)].map((m) => m[0].trim());
+      check(`${label}: its prose says neither "seam" nor "column"`, jargon.length === 0, jargon.join(' | '));
+      const narrow = await awayPage(origin, label, 390);
+      check(`${label}: at 390 wide it is the same page, nothing wider than the window`, narrow.away && narrow.heading === wide.heading && narrow.wide <= 0 && wide.wide <= 0, `${narrow.wide} ${wide.wide}`);
+    };
+    await awayChecks(`http://127.0.0.1:${lonePort}`, 'API down behind serve.mjs');
+
+    // Reduced motion: the still, not the film.
+    const calm = await browser.newPage();
+    await calm.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+    await calm.goto(`http://127.0.0.1:${lonePort}/lab/`, { waitUntil: 'networkidle0' });
+    await calm.waitForSelector('#no-api', { timeout: 15000 }).catch(() => null);
+    const calmSeen = await calm.evaluate(() => ({
+      video: getComputedStyle(document.querySelector('#no-api video')).display,
+      still: getComputedStyle(document.querySelector('#no-api .ge-away-still')).display,
+    })).catch((e) => ({ error: String(e) }));
+    check('with reduced motion the Lab with no API shows the still, not the recording', calmSeen.video === 'none' && calmSeen.still === 'block', JSON.stringify(calmSeen));
+    await calm.close();
+
+    // A static host: every file as it is, and its index page with 200 for any
+    // path it does not know (Cloudflare Pages with no 404.html); or a server
+    // that is there and failing, a 500 with a page, not JSON.
+    const PUBLIC = path.join(ROOT, 'columns/web/public');
+    const fileServer = (mode) => http.createServer((req, res) => {
+      const pathname = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+      if (mode === 'broken' && pathname.startsWith('/api/')) { res.writeHead(500, { 'content-type': 'text/html' }).end('<h1>Internal Server Error</h1>'); return; }
+      let file = path.join(PUBLIC, pathname.endsWith('/') ? `${pathname}index.html` : pathname);
+      if (!file.startsWith(PUBLIC) || !fs.existsSync(file) || !fs.statSync(file).isFile()) file = path.join(PUBLIC, 'index.html');
+      const type = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.mp4': 'video/mp4', '.jpg': 'image/jpeg', '.woff2': 'font/woff2' }[path.extname(file)] ?? 'application/octet-stream';
+      res.writeHead(200, { 'content-type': type });
+      if (req.method === 'HEAD') res.end(); else fs.createReadStream(file).pipe(res);
+    });
+    const listen = (server) => new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server.address().port)));
+    const hosted = fileServer('fallback');
+    const broken = fileServer('broken');
+    const hostedPort = await listen(hosted);
+    const brokenPort = await listen(broken);
+    try {
+      await awayChecks(`http://127.0.0.1:${hostedPort}`, 'a static host');
+      const failing = await browser.newPage();
+      await failing.goto(`http://127.0.0.1:${brokenPort}/lab/`, { waitUntil: 'networkidle0' });
+      await failing.waitForSelector('#no-api, #error-message', { timeout: 15000 }).catch(() => null);
+      const failed = await failing.evaluate(() => ({ away: !!document.querySelector('#no-api'), error: document.querySelector('#error-message')?.textContent ?? null }));
+      check('a server that answers /api with a 500 and no JSON is an error, said with its status, not the page for no API',
+        !failed.away && (failed.error ?? '').includes('status 500'), JSON.stringify(failed));
+      await failing.close();
+    } finally {
+      hosted.close();
+      broken.close();
+    }
   }
 
   // 9. nothing went wrong quietly

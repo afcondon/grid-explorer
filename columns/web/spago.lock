@@ -764,10 +764,12 @@
         "path": "../../devices"
       },
       "hylograph-components": {
-        "path": "../../../../purescript-hylograph-libs/purescript-hylograph-components"
+        "git": "https://github.com/afcondon/purescript-hylograph-components.git",
+        "ref": "db83407be7ae225b6b12f740f0d71dde956605c7"
       },
       "hylograph-selection": {
-        "path": "../../../../purescript-hylograph-libs/purescript-hylograph-selection"
+        "git": "https://github.com/afcondon/purescript-hylograph-selection.git",
+        "ref": "a3ec8bcb8dc8d42cc8983071fea69d12be5877b4"
       }
     }
   },
@@ -1495,8 +1497,9 @@
       ]
     },
     "hylograph-components": {
-      "type": "local",
-      "path": "../../../../purescript-hylograph-libs/purescript-hylograph-components",
+      "type": "git",
+      "url": "https://github.com/afcondon/purescript-hylograph-components.git",
+      "rev": "db83407be7ae225b6b12f740f0d71dde956605c7",
       "dependencies": [
         "aff",
         "arrays",
@@ -1558,8 +1561,9 @@
       ]
     },
     "hylograph-selection": {
-      "type": "local",
-      "path": "../../../../purescript-hylograph-libs/purescript-hylograph-selection",
+      "type": "git",
+      "url": "https://github.com/afcondon/purescript-hylograph-selection.git",
+      "rev": "a3ec8bcb8dc8d42cc8983071fea69d12be5877b4",
       "dependencies": [
         "arrays",
         "colors",

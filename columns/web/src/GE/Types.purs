@@ -2,8 +2,9 @@
 -- | `Grid.Api` and `Grid.Types`, the package the API is compiled from.
 module GE.Types where
 
--- | Application phase. `NoApi`: the page is served without the API it
--- | needs (a static copy, or the API is down).
+-- | Application phase. `NoApi`: nothing answers at /api (the hosted copy of
+-- | the site, a static server, or the API not started); `GE.Data.Loader`'s
+-- | `Unreachable` says exactly when. `Error`: something answered, badly.
 data AppPhase
   = Loading
   | NoApi

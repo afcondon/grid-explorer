@@ -20,7 +20,7 @@ Both carry `GE.Shell.masthead` (Overview, Stepper, Lab) and one stylesheet,
 Glassbox and Hylograph only (`upstream/glassbox-machine-drawing.md`).
 
 The libraries: `hylograph-selection` and `hylograph-components` are taken
-by path from the local checkouts of their fix branches
+from GitHub, pinned by commit at the head of their fix branches
 (`spago.yaml`), **temporarily, until both release 0.8.0**.
 
 ## The Stepper
