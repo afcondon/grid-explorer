@@ -1,0 +1,883 @@
+{
+  "about": "The video's beats: the one source for video/STORYBOARD.md's table (node video/capture.mjs --storyboard) and for the capture (node video/capture.mjs). Retime a shot by changing its seconds; its actions run from the shot's start and the rest of the shot holds. Narration is about 150 words a minute (2.5 a second); --check fails a shot whose words need longer than its seconds.",
+  "fps": 30,
+  "viewport": {
+    "width": 1440,
+    "height": 810,
+    "deviceScaleFactor": 1.3333333333333333
+  },
+  "wordsPerSecond": 2.5,
+  "beats": [
+    {
+      "id": "01-claim",
+      "title": "The claim",
+      "why": "Says in two sentences what the exhibit is and what is unusual about it, over the page a visitor lands on. The photograph moving against the page is used once, here, and says this is about real lines.",
+      "shots": [
+        {
+          "id": "01a",
+          "seconds": 6,
+          "screen": "Landing page, top: the headline 'Grid Explorer', the red rule, the claim. Pointer rests below the claim. Eye: the headline.",
+          "narration": "This is Grid Explorer: protection relays on a small power network.",
+          "actions": [
+            {
+              "goto": "/",
+              "ready": "h1"
+            },
+            {
+              "cursor": [
+                900,
+                720
+              ]
+            },
+            {
+              "wait": 1.5
+            },
+            {
+              "point": {
+                "sel": ".claim",
+                "at": "left",
+                "dx": -18,
+                "dy": 6
+              },
+              "seconds": 1.2
+            }
+          ]
+        },
+        {
+          "id": "01b",
+          "seconds": 10,
+          "screen": "Smooth scroll from the top down to section 1. The photograph slides against the page, from the pylons up the line to the sky. Eye: the photograph, then the claim leaving.",
+          "narration": "Each relay is defined once, as data, and runs unchanged in Python beside pandapower and in your browser.",
+          "actions": [
+            {
+              "wait": 1
+            },
+            {
+              "scrollTo": {
+                "sel": "#what",
+                "dy": -48
+              },
+              "seconds": 8.5
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "02-what",
+      "title": "What you are looking at",
+      "why": "For the engineer who knows nothing of power systems: the four words the rest depends on (bus, line, relay, overload) and the relay's whole life in one breath, so the Stepper needs no further explaining.",
+      "shots": [
+        {
+          "id": "02a",
+          "seconds": 15,
+          "screen": "Landing section 1, 'What you are looking at'. The pointer moves down the two paragraphs as they are spoken, then to the four-line run list (0.0 s, 2.0 s, 7.0 s, 9.0 s). Eye: the paragraph being read, then the list.",
+          "narration": "A power network is buses joined by lines. Take one out and its power moves onto the others. Each line has a relay: if its line stays overloaded long enough, it opens it, waits, and tries again.",
+          "actions": [
+            {
+              "point": {
+                "sel": "#what p",
+                "nth": 0,
+                "at": "left",
+                "dx": -16,
+                "dy": -10
+              },
+              "seconds": 1
+            },
+            {
+              "wait": 4.5
+            },
+            {
+              "point": {
+                "sel": "#what p",
+                "nth": 1,
+                "at": "left",
+                "dx": -16,
+                "dy": -10
+              },
+              "seconds": 1
+            },
+            {
+              "wait": 3.5
+            },
+            {
+              "point": {
+                "sel": "#what ol.run",
+                "at": "left",
+                "dx": -16,
+                "dy": -20
+              },
+              "seconds": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "03-story",
+      "title": "The opening story, event by event",
+      "why": "The most impressive thing in the exhibit, shown at the pace of a person reading it. Each event lands where the words name it; the eye is led from the timeline to the event in words to the state machine to the network.",
+      "shots": [
+        {
+          "id": "03a",
+          "seconds": 6,
+          "screen": "Cut to the Stepper as it opens: 'Line 9 out at load factor 0.70, shedding off', event 1 of 18. Pointer at the title, then the page scrolls so the clock, the timeline, the event's words, the machine and the network are all in view. Eye: the title.",
+          "narration": "This is the Stepper. Line 9 is out, at load factor nought point seven.",
+          "actions": [
+            {
+              "goto": "/stepper/",
+              "ready": "#lanes svg"
+            },
+            {
+              "cursor": [
+                700,
+                300
+              ]
+            },
+            {
+              "point": {
+                "sel": "#story-title",
+                "at": "left",
+                "dx": 380,
+                "dy": 34
+              },
+              "seconds": 1
+            },
+            {
+              "wait": 2.5
+            },
+            {
+              "scrollTo": {
+                "sel": "#clock",
+                "dy": -14
+              },
+              "seconds": 1.4
+            }
+          ]
+        },
+        {
+          "id": "03b",
+          "seconds": 14,
+          "screen": "Four clicks on the forward button: events 2 to 5, all at 0.000 s. 'Line 9 opens'; the power flow solved again, 'Heaviest line: 39 at 101.7 %'; then 'oc-39: Closed to Picked up', with the guard 'loading-percent 101.7 >= pickup-percent 100'. The machine lights Picked up. Eye: the words on the right, then the machine.",
+          "narration": "Line 9 opens. The power flow is solved again: line 39 is now at a hundred and one point seven per cent of its rating. Its relay picks up and starts a two-second timer.",
+          "actions": [
+            {
+              "click": "#step-forward",
+              "seconds": 0.8
+            },
+            {
+              "wait": 1.2
+            },
+            {
+              "click": "#step-forward",
+              "seconds": 0.3
+            },
+            {
+              "wait": 0.6
+            },
+            {
+              "click": "#step-forward",
+              "seconds": 0.3
+            },
+            {
+              "point": {
+                "sel": "#now-reasons li",
+                "nth": 1,
+                "at": "left",
+                "dx": -14,
+                "dy": 0
+              },
+              "seconds": 0.8
+            },
+            {
+              "wait": 3.8
+            },
+            {
+              "click": "#step-forward",
+              "seconds": 0.8
+            },
+            {
+              "point": {
+                "sel": "#machine [data-state=\"picked-up\"]",
+                "dx": 46,
+                "dy": 14
+              },
+              "seconds": 1
+            }
+          ]
+        },
+        {
+          "id": "03c",
+          "seconds": 11,
+          "screen": "One click: 2.000 s, event 6 of 18, 'oc-39, on line 39: Picked up to Tripped'. The ring on the timeline moves to 2 s. The machine fills Tripped, the move heavy, 'dead-time-elapsed, due 7.000 s' on the pending deadline. Pointer: the lane, then Tripped, then the due time. Eye: the machine.",
+          "narration": "At two seconds the timer runs out, and the relay trips. On the right is its state machine: Tripped, with the next deadline due at seven seconds.",
+          "actions": [
+            {
+              "click": "#step-forward",
+              "seconds": 0.8
+            },
+            {
+              "point": {
+                "sel": "#lanes [data-device=\"oc-39\"]",
+                "at": "left",
+                "dx": 330,
+                "dy": 0
+              },
+              "seconds": 0.9
+            },
+            {
+              "wait": 2.4
+            },
+            {
+              "point": {
+                "sel": "#machine [data-state=\"tripped\"]",
+                "dy": 14,
+                "dx": 46
+              },
+              "seconds": 1
+            },
+            {
+              "wait": 1.6
+            },
+            {
+              "point": {
+                "sel": "#machine .gbm-label[data-pending]",
+                "dy": 24,
+                "dx": 0
+              },
+              "seconds": 0.9
+            }
+          ]
+        },
+        {
+          "id": "03d",
+          "seconds": 6,
+          "screen": "Three clicks: events 7 to 9. 'Line 39 opens', the solve, then 'Bus 7 loses supply: 21.00 MW of load lost'. Pointer goes to bus 7 on the network diagram, drawn dark. Eye: bus 7.",
+          "narration": "Bus 7 is cut off, and twenty-one megawatts of load are lost.",
+          "actions": [
+            {
+              "click": "#step-forward",
+              "seconds": 0.7
+            },
+            {
+              "click": "#step-forward",
+              "seconds": 0.3
+            },
+            {
+              "click": "#step-forward",
+              "seconds": 0.3
+            },
+            {
+              "point": {
+                "sel": "#diagram [data-bus=\"7\"]",
+                "dx": 26,
+                "dy": -12
+              },
+              "seconds": 1
+            }
+          ]
+        },
+        {
+          "id": "03e",
+          "seconds": 7,
+          "screen": "Five clicks: events 10 to 14, all at 7.000 s. Tripped to Reclosed, line 39 closes, the solve (101.7 % again), bus 7 supplied again, Reclosed to Picked up. Eye: the machine stepping round its loop.",
+          "narration": "At seven seconds it recloses, onto the same overload, and picks up again.",
+          "actions": [
+            {
+              "click": "#step-forward",
+              "seconds": 0.8
+            },
+            {
+              "wait": 0.7
+            },
+            {
+              "click": "#step-forward",
+              "seconds": 0.3
+            },
+            {
+              "wait": 0.5
+            },
+            {
+              "click": "#step-forward",
+              "seconds": 0.3
+            },
+            {
+              "wait": 0.5
+            },
+            {
+              "click": "#step-forward",
+              "seconds": 0.3
+            },
+            {
+              "wait": 0.5
+            },
+            {
+              "click": "#step-forward",
+              "seconds": 0.3
+            }
+          ]
+        },
+        {
+          "id": "03f",
+          "seconds": 9,
+          "screen": "One click: 9.000 s, event 15, 'Picked up to Locked out', with 'Did not hold: reclose-attempts-used 1 < reclose-attempts 1'. Pointer on that line. Three more clicks to event 18; 'How the run ends: at 9.000 s every device is at rest'. Eye: the guard that failed, then Locked out.",
+          "narration": "At nine seconds it trips again. Its one reclose is used, so it locks out, and the run is at rest.",
+          "actions": [
+            {
+              "click": "#step-forward",
+              "seconds": 0.8
+            },
+            {
+              "point": {
+                "sel": "#now-reasons li",
+                "nth": 1,
+                "at": "left",
+                "dx": -14,
+                "dy": 0
+              },
+              "seconds": 0.8
+            },
+            {
+              "wait": 2.6
+            },
+            {
+              "click": "#step-forward",
+              "seconds": 0.8
+            },
+            {
+              "click": "#step-forward",
+              "seconds": 0.3
+            },
+            {
+              "click": "#step-forward",
+              "seconds": 0.3
+            },
+            {
+              "point": {
+                "sel": "#machine [data-state=\"locked-out\"]",
+                "dy": 14,
+                "dx": 46
+              },
+              "seconds": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "04-point",
+      "title": "The point: the drawing is the file",
+      "why": "The claim for the programmers. The machine on screen is not a picture of the relay; it is the relay's definition, and the same definition runs under pandapower. The architecture diagram shows the one source, the two compilers and what holds them equal.",
+      "shots": [
+        {
+          "id": "04a",
+          "seconds": 5,
+          "screen": "Stepper, still at the end of the run (Locked out filled). The pointer goes round the machine drawing: Closed, Picked up, Tripped, Reclosed. Eye: the machine.",
+          "narration": "That drawing is made from the file the relay runs from.",
+          "actions": [
+            {
+              "point": {
+                "sel": "#machine [data-state=\"closed\"]",
+                "dy": 14,
+                "dx": 46
+              },
+              "seconds": 1
+            },
+            {
+              "point": {
+                "sel": "#machine [data-state=\"picked-up\"]",
+                "dy": 14,
+                "dx": 46
+              },
+              "seconds": 0.8
+            },
+            {
+              "point": {
+                "sel": "#machine [data-state=\"tripped\"]",
+                "dy": 14,
+                "dx": 46
+              },
+              "seconds": 0.8
+            },
+            {
+              "point": {
+                "sel": "#machine [data-state=\"reclosing\"]",
+                "dy": 14,
+                "dx": 46
+              },
+              "seconds": 0.8
+            }
+          ]
+        },
+        {
+          "id": "04b",
+          "seconds": 14,
+          "screen": "Cut to the landing page's architecture drawing. The pointer follows the sentence: PureScript source, purs, Stepper, Pythia, API, pandapower, Relay machines, Conformance vectors. Eye: the box under the pointer.",
+          "narration": "It is written once, in PureScript. purs compiles it to JavaScript for this page; Pythia, to Python beside pandapower. Both load the same two Glassbox machine files, and the same conformance vectors hold both.",
+          "actions": [
+            {
+              "goto": "/",
+              "ready": "h1"
+            },
+            {
+              "scrollTo": {
+                "sel": "#architecture figure.arch",
+                "dy": -26
+              },
+              "seconds": 0
+            },
+            {
+              "cursor": [
+                1000,
+                60
+              ]
+            },
+            {
+              "point": {
+                "text": "PureScript source",
+                "within": "#architecture svg.wide",
+                "at": "right",
+                "dx": 8,
+                "dy": 4
+              },
+              "seconds": 0.8
+            },
+            {
+              "wait": 1.2
+            },
+            {
+              "point": {
+                "text": "purs",
+                "within": "#architecture svg.wide",
+                "at": "right",
+                "dx": 8,
+                "dy": 4
+              },
+              "seconds": 0.7
+            },
+            {
+              "point": {
+                "text": "Stepper",
+                "within": "#architecture svg.wide",
+                "at": "right",
+                "dx": 8,
+                "dy": 4
+              },
+              "seconds": 0.7
+            },
+            {
+              "wait": 0.8
+            },
+            {
+              "point": {
+                "text": "Pythia (purepy)",
+                "within": "#architecture svg.wide",
+                "at": "right",
+                "dx": 8,
+                "dy": 4
+              },
+              "seconds": 0.9
+            },
+            {
+              "point": {
+                "text": "API",
+                "within": "#architecture svg.wide",
+                "at": "right",
+                "dx": 8,
+                "dy": 4
+              },
+              "seconds": 0.7
+            },
+            {
+              "point": {
+                "text": "pandapower",
+                "within": "#architecture svg.wide",
+                "at": "right",
+                "dx": 8,
+                "dy": 4
+              },
+              "seconds": 0.7
+            },
+            {
+              "wait": 0.8
+            },
+            {
+              "point": {
+                "text": "Relay machines",
+                "within": "#architecture svg.wide",
+                "at": "right",
+                "dx": 8,
+                "dy": 4
+              },
+              "seconds": 0.9
+            },
+            {
+              "wait": 1.4
+            },
+            {
+              "point": {
+                "text": "Conformance vectors",
+                "within": "#architecture svg.wide",
+                "at": "right",
+                "dx": 8,
+                "dy": 4
+              },
+              "seconds": 0.9
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "05-busy",
+      "title": "A busier run, and shedding",
+      "why": "Shows it is not one scripted story: a line chosen by clicking the diagram, another load factor, twelve relays, and a switch that changes the outcome. Each run is a different recording replayed by the same code.",
+      "shots": [
+        {
+          "id": "05a",
+          "seconds": 7,
+          "screen": "Cut back to the Stepper (opening run, scrolled to the work view). The pointer clicks line 27 on the network diagram, scrolls up, clicks load factor 1.00, scrolls back. Twelve lanes appear. Eye: the click on the line, then the lanes.",
+          "narration": "A busier run: I click line 27 on the diagram, and set the load factor to one.",
+          "actions": [
+            {
+              "goto": "/stepper/",
+              "ready": "#lanes svg"
+            },
+            {
+              "scrollTo": {
+                "sel": "#clock",
+                "dy": -14
+              },
+              "seconds": 0
+            },
+            {
+              "cursor": [
+                700,
+                420
+              ]
+            },
+            {
+              "click": "#diagram [data-branch=\"27\"] .ge-hit",
+              "seconds": 1
+            },
+            {
+              "wait": 0.4
+            },
+            {
+              "scrollTo": 0,
+              "seconds": 0.8
+            },
+            {
+              "click": "#lf-100",
+              "seconds": 0.9
+            },
+            {
+              "wait": 0.5
+            },
+            {
+              "scrollTo": {
+                "sel": "#clock",
+                "dy": -14
+              },
+              "seconds": 0.8
+            }
+          ]
+        },
+        {
+          "id": "05b",
+          "seconds": 9,
+          "screen": "The pointer drags the scrubber from the start to the end: the cursor sweeps across twelve lanes, the machine view follows each device, the diagram dims line after line. At the end, 'At 42.000 s every device is at rest', '45.40 MW lost'. Eye: the lanes. The page scrolls down so the end of the run is in view.",
+          "narration": "Twelve relays move. It takes forty-two seconds to come to rest, and forty-five megawatts are lost.",
+          "actions": [
+            {
+              "drag": "#scrubber",
+              "to": 1,
+              "seconds": 6.5
+            },
+            {
+              "scrollTo": {
+                "sel": "#termination",
+                "dy": -640
+              },
+              "seconds": 0.8
+            },
+            {
+              "point": {
+                "sel": "#termination",
+                "at": "left",
+                "dx": -14,
+                "dy": 0
+              },
+              "seconds": 1
+            }
+          ]
+        },
+        {
+          "id": "05c",
+          "seconds": 13,
+          "screen": "Scroll up; click shedding 'on'; scroll back; drag the scrubber to the end. Two under-voltage lanes (uv-7, uv-20) appear; the run ends at 33.000 s with 47.50 MW shed and 3.20 MW lost. Eye: the switch, then the uv lanes, then the end.",
+          "narration": "A second kind of relay drops a bus's load when its voltage stays low. Turn it on: two buses shed, the run settles sooner, and three point two megawatts are lost.",
+          "actions": [
+            {
+              "scrollTo": 0,
+              "seconds": 0.8
+            },
+            {
+              "click": "#shedding-on",
+              "seconds": 0.9
+            },
+            {
+              "wait": 0.4
+            },
+            {
+              "scrollTo": {
+                "sel": "#clock",
+                "dy": -14
+              },
+              "seconds": 0.8
+            },
+            {
+              "wait": 1.2
+            },
+            {
+              "drag": "#scrubber",
+              "to": 1,
+              "seconds": 5
+            },
+            {
+              "scrollTo": {
+                "sel": "#termination",
+                "dy": -640
+              },
+              "seconds": 0.8
+            },
+            {
+              "point": {
+                "sel": "#termination",
+                "at": "left",
+                "dx": -14,
+                "dy": 0
+              },
+              "seconds": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "06-honest",
+      "title": "What was recorded, and what the model is not",
+      "why": "The exhibit's credibility rests on saying what it is not. The hosted page replays recorded solver answers and says so when asked for anything else; the model is a toy; agreement between backends shows the translation, not the physics.",
+      "shots": [
+        {
+          "id": "06a",
+          "seconds": 10,
+          "screen": "Cut to the Stepper asked for two lines out (9 and 35): 'This state was not recorded', the power flow it needed, the pointer on 'Run it in the Lab'. Eye: the heading, then the Lab link.",
+          "narration": "Only pandapower's answers were recorded. Ask for a run that was not, two lines out say, and the page says so.",
+          "actions": [
+            {
+              "goto": "/stepper/#out=9,35&lf=070&shedding=off&preset=defaults",
+              "ready": "#not-recorded"
+            },
+            {
+              "cursor": [
+                700,
+                420
+              ]
+            },
+            {
+              "wait": 0.5
+            },
+            {
+              "point": {
+                "sel": "#claim",
+                "at": "left",
+                "dx": 820,
+                "dy": 18
+              },
+              "seconds": 1
+            },
+            {
+              "wait": 2.2
+            },
+            {
+              "point": {
+                "sel": "#not-recorded h2, #not-recorded h3, #not-recorded",
+                "at": "left",
+                "dx": -14,
+                "dy": 0
+              },
+              "seconds": 1
+            },
+            {
+              "wait": 2
+            },
+            {
+              "point": {
+                "text": "Lab",
+                "within": "#not-recorded",
+                "dy": 12
+              },
+              "seconds": 1
+            }
+          ]
+        },
+        {
+          "id": "06b",
+          "seconds": 13,
+          "screen": "Cut to the landing page's 'What the model is, and is not'. The pointer moves down the list: no faults, steady state, then the last item, Python and JavaScript agreeing. Eye: the item being read.",
+          "narration": "The model is a toy: no faults, only overloads, between steady states. Python and JavaScript agreeing says the source means the same on both. It does not say the model is right.",
+          "actions": [
+            {
+              "goto": "/#limits",
+              "ready": "#limits"
+            },
+            {
+              "scrollTo": {
+                "sel": "#limits",
+                "dy": 70
+              },
+              "seconds": 0
+            },
+            {
+              "cursor": [
+                1300,
+                500
+              ]
+            },
+            {
+              "point": {
+                "sel": "#limits li",
+                "nth": 1,
+                "at": "left",
+                "dx": -16,
+                "dy": -10
+              },
+              "seconds": 1
+            },
+            {
+              "wait": 1.2
+            },
+            {
+              "point": {
+                "sel": "#limits li",
+                "nth": 0,
+                "at": "left",
+                "dx": -16,
+                "dy": -10
+              },
+              "seconds": 0.8
+            },
+            {
+              "wait": 1.4
+            },
+            {
+              "point": {
+                "sel": "#limits li",
+                "nth": 7,
+                "at": "left",
+                "dx": -16,
+                "dy": -10
+              },
+              "seconds": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "07-lab",
+      "title": "The Lab, and the checks",
+      "why": "Says what installing buys: the live solver behind every choice. Then the checks, which are what make the claim more than a claim.",
+      "shots": [
+        {
+          "id": "07a",
+          "seconds": 8,
+          "screen": "Cut to the Lab, with the API running. Click 'N-1 analysis'; drag the load factor from 0.70 to 0.90; the network recolours from pandapower's answers. Eye: the diagram.",
+          "narration": "The Lab asks pandapower live, on your own machine: any load factor, any line, any setting.",
+          "actions": [
+            {
+              "goto": "/lab/",
+              "ready": "#load-factor",
+              "settle": 1.5
+            },
+            {
+              "cursor": [
+                700,
+                420
+              ]
+            },
+            {
+              "click": "#view-analysis",
+              "seconds": 0.9
+            },
+            {
+              "wait": 1.2
+            },
+            {
+              "drag": "#load-factor",
+              "value": 0.9,
+              "seconds": 2.5
+            }
+          ]
+        },
+        {
+          "id": "07b",
+          "seconds": 11,
+          "screen": "OWNER RECORDS: a terminal in the repository, `make check` (or its last screen), ending in its PASS count. The capture holds a slate here of the same length.",
+          "narration": "make check holds all of it: the machines, JavaScript against Python, the API against a plain Python reference, and the pages. Three hundred and twenty-four checks pass.",
+          "actions": [
+            {
+              "slate": [
+                "Owner records here",
+                "a terminal: make check, ending in its PASS count",
+                "(324 PASS, 0 FAIL on main at pull request #4)"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "08-close",
+      "title": "Where to find it",
+      "why": "Ends on the page the video sits in, at the commands that install it: the action the video exists to prompt.",
+      "shots": [
+        {
+          "id": "08a",
+          "seconds": 6,
+          "screen": "Cut to the landing page's 'Run it yourself': the three make commands. Pointer on make run. Eye: the commands.",
+          "narration": "The Stepper, and how to run the Lab, are on this page.",
+          "actions": [
+            {
+              "goto": "/#run",
+              "ready": "#run"
+            },
+            {
+              "scrollTo": {
+                "sel": "#run",
+                "dy": -40
+              },
+              "seconds": 0
+            },
+            {
+              "cursor": [
+                1300,
+                300
+              ]
+            },
+            {
+              "point": {
+                "sel": "#run pre",
+                "at": "left",
+                "dx": -16,
+                "dy": 30
+              },
+              "seconds": 1.2
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

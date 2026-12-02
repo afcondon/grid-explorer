@@ -1,0 +1,237 @@
+{
+  "about": "The Pythia film: the front door for Pythia (video/STORYBOARD.md, 'Two films'). Built by `node video/slideshow.mjs video/pythia.json`, the same machinery as video/slides.json. Its clips are filmed from video/pythia-beats.json against the Lab with its API running, so BASE must point at pages served with the API behind them. A `source` slide quotes code from the files it names, verbatim, with whole lines left out marked by an ellipsis; check/landing.mjs holds those quotations to the files as it does the landing page's. Holds follow the same reading rule as slides.json, with code counted as words.",
+  "title": "Grid Explorer: Write PureScript, use pandapower",
+  "film": "grid-explorer-pythia.mp4",
+  "work": "pythia",
+  "beats": "video/pythia-beats.json",
+  "fps": 30,
+  "size": {
+    "width": 1920,
+    "height": 1080
+  },
+  "fade": 0.6,
+  "clipScale": 0.925,
+  "wordsPerSecond": 2.5,
+  "readMargin": 2,
+  "minSeconds": 6,
+  "checks": 374,
+  "web": {
+    "whole": true,
+    "file": "build/video/grid-explorer-pythia-1280.mp4",
+    "poster": "build/video/grid-explorer-pythia-poster.jpg",
+    "posterSlide": "p01-title",
+    "width": 1280,
+    "height": 720,
+    "crf": 26
+  },
+  "pictures": {},
+  "slides": [
+    {
+      "id": "p01-title",
+      "layout": "title",
+      "seconds": 8,
+      "photo": "columns/web/public/images/line-760.jpg",
+      "heading": "Grid<br>Explorer",
+      "body": "A demo of Pythia, a Python backend for PureScript. Write PureScript; use pandapower.",
+      "where": "case30, pandapower from PureScript"
+    },
+    {
+      "id": "p02-why",
+      "layout": "picture",
+      "seconds": 9,
+      "where": "case30, pandapower from PureScript",
+      "number": "1",
+      "heading": "Why Python",
+      "body": "pandapower solves power flows and runs N-1 over a network. Nothing like it exists in JavaScript.",
+      "photo": "columns/web/public/images/lab-n1.jpg",
+      "caption": "N-1 on case30, every answer from pandapower"
+    },
+    {
+      "id": "p03-lab",
+      "clip": "p1-lab",
+      "labels": [
+        {
+          "text": "The Lab, live: N-1 over 41 lines, solved by pandapower",
+          "from": 0,
+          "to": 5.2
+        },
+        {
+          "text": "Load factor to 0.90: every outage solved and judged again",
+          "from": 5.2
+        }
+      ],
+      "why": "Beat p1-lab of video/pythia-beats.json."
+    },
+    {
+      "id": "p04-solver",
+      "layout": "source",
+      "seconds": 10,
+      "where": "case30, pandapower from PureScript",
+      "number": "2",
+      "heading": "Where is the Python?",
+      "subhead": "The analysis asks for four things, and never imports pandapower",
+      "source": [
+        {
+          "file": "core/src/Grid/Solver.purs",
+          "lines": [
+            "type Solver m =",
+            "  { describe :: CaseName -> m CaseData",
+            "  , solve :: SolveSpec -> m SolveResult",
+            "  , flows :: SolveSpec -> m Flows",
+            "  , sweep :: SweepSpec -> m SweepResult",
+            "  }"
+          ],
+          "hot": []
+        }
+      ]
+    },
+    {
+      "id": "p05-binding",
+      "layout": "source",
+      "seconds": 16,
+      "where": "case30, pandapower from PureScript",
+      "number": "3",
+      "heading": "The binding",
+      "codeSize": 32,
+      "source": [
+        {
+          "file": "columns/python/src/Grid/Pandapower.purs",
+          "lines": [
+            "foreign import describeImpl :: EffectFn1 Json Json",
+            "",
+            "foreign import solveImpl :: EffectFn1 Json Json",
+            "",
+            "foreign import flowsImpl :: EffectFn1 Json Json",
+            "",
+            "foreign import sweepImpl :: EffectFn1 Json Json",
+            "",
+            "solver :: Solver Effect",
+            "solver =",
+            "  { describe: call \"describe\" describeImpl caseNameCodec caseDataCodec",
+            "  …"
+          ],
+          "hot": [
+            0,
+            2,
+            4,
+            6
+          ]
+        }
+      ]
+    },
+    {
+      "id": "p06-python",
+      "layout": "source",
+      "seconds": 13,
+      "where": "case30, pandapower from PureScript",
+      "number": "4",
+      "heading": "The Python side",
+      "body": "Calls into pandapower, and its tables copied out as JSON.",
+      "source": [
+        {
+          "file": "columns/python/ffi-py/Grid_Pandapower_foreign.py",
+          "lines": [
+            "def _runpp(net, **options):",
+            "    …",
+            "    try:",
+            "        pp.runpp(net, **options)",
+            "        return True",
+            "    except pp.LoadflowNotConverged:",
+            "        return False",
+            "…",
+            "    run_contingency(net, cases, write_to_net=False,",
+            "                    contingency_evaluation_function=evaluate)"
+          ],
+          "hot": [
+            3,
+            8,
+            9
+          ]
+        }
+      ]
+    },
+    {
+      "id": "p07-purescript",
+      "layout": "source",
+      "seconds": 14,
+      "where": "case30, pandapower from PureScript",
+      "number": "5",
+      "heading": "Everything else is PureScript",
+      "body": "What a load factor means, the limits and the verdict.",
+      "source": [
+        {
+          "file": "core/src/Grid/Severity.purs",
+          "lines": [
+            "loadingLevel :: Limits -> Number -> Maybe Severity",
+            "loadingLevel limits loading",
+            "  | loading > limits.criticalLoadingPercent = Just Critical",
+            "  | loading > limits.warningLoadingPercent = Just Warning",
+            "  | otherwise = Nothing"
+          ],
+          "hot": []
+        }
+      ]
+    },
+    {
+      "id": "p08-cascade",
+      "clip": "p2-cascade",
+      "labels": [
+        {
+          "text": "A larger program on the same four calls: protection relays over time",
+          "from": 0,
+          "to": 7.5
+        },
+        {
+          "text": "Line 27 out at load factor 1.00: one solve per wave of breaker operations",
+          "from": 7.5
+        }
+      ],
+      "why": "Beat p2-cascade of video/pythia-beats.json."
+    },
+    {
+      "id": "p09-why-not",
+      "layout": "list",
+      "seconds": 21,
+      "where": "case30, pandapower from PureScript",
+      "number": "6",
+      "heading": "Why not just write it in Python?",
+      "list": [
+        "It costs code: about 4,750 lines of PureScript and 434 of Python, against 1,040 of plain Python that does less.",
+        "Little time: N-1 at 1.07x the plain Python.",
+        "It buys the same analysis in a browser, one contract for server and page, no NaN across the bridge."
+      ]
+    },
+    {
+      "id": "p10-run",
+      "layout": "code",
+      "seconds": 8,
+      "where": "case30, pandapower from PureScript",
+      "number": "7",
+      "heading": "Run it yourself",
+      "code": [
+        [
+          "make",
+          ""
+        ],
+        [
+          "make check",
+          ""
+        ],
+        [
+          "make run",
+          ""
+        ]
+      ],
+      "body": "Then open localhost:3034/lab/. make check passes {checks} checks."
+    }
+  ],
+  "loop": {
+    "clip": "p0-loop",
+    "from": 3,
+    "crop": "1920:944:0:0",
+    "width": 1280,
+    "crf": 23,
+    "file": "columns/web/public/video/lab-loop.mp4",
+    "poster": "columns/web/public/images/lab-loop.jpg"
+  }
+}

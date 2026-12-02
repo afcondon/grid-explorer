@@ -6,10 +6,12 @@ N-1 contingency analysis, a simulation of protection relays acting over time,
 and topology metrics, over pandapower's `case30` (the MATPOWER case, a
 modified IEEE 30-bus system), with a page to drive them: move the load
 factor, take out a line, change a relay's settings, scrub through what the
-relays do. The hosted demo is the **Stepper**: a protection run stepped
-event by event in your browser, with no server, against power flows
-recorded from pandapower. The **Lab** is the interactive page that needs
-the API running. The operating point, the
+relays do. **The demo** is that program, run on your own machine; its page
+is the **Lab**, which needs the API running. **The replay** is the website's
+stand-in for it, the **Stepper**: a protection run stepped event by event in
+your browser, with no server, the same PureScript compiled to JavaScript
+against power flows recorded from pandapower (`columns/web/public/how/`
+says how). The operating point, the
 verdicts, the relays' runtime, the graph search and the arithmetic are
 PureScript, compiled to Python by [Pythia](https://github.com/afcondon/Pythia)
 (`purepy`). The relays' behaviour is data: two
@@ -96,7 +98,7 @@ serve.mjs                serves the pages (/ redirects to /stepper/) and forward
 check/                   the HTTP check, the page checks, the transcript and Stepper recorders
 bin/purepy-revision.sh   records which purepy built the API
 upstream/                gaps in pandapower, Pythia, Glassbox and Hylograph, one file
-                           each, with a reproduction; none filed (upstream/README.md)
+                           each, with a reproduction; the pandapower one filed (upstream/README.md)
 ```
 
 **One codec per wire type.** `api/` declares each answer's type and one
@@ -355,13 +357,45 @@ redirect of `/` to the Stepper, and the Lab's sentence with no API.
 
 ## The landing page
 
-`columns/web/public/index.html` is the exhibit's front page: what it is, the
-architecture as a diagram, a slot for a video, a still of the Stepper, and
-links to the Stepper (`stepper/`) and the Lab (`lab/`). Plain HTML and CSS
-(`landing.css`), no build step and no JavaScript; its fonts (IBM Plex, SIL
-OFL) and its photograph are self-hosted, so it makes no third-party
-requests. `serve.mjs` serves it at `/`, and so does any plain static host of
-`columns/web/public`.
+`columns/web/public/index.html` is the exhibit's front page, and it is the
+**Pythia** door: "A demo of Pythia, a Python backend for PureScript. Write
+PureScript; use pandapower." It says what the program does (N-1 on case30,
+with a looping recording of the Lab running against pandapower), then shows the seam in real code (the `Solver`
+record, the whole `Grid.Pandapower` binding, the calls into pandapower from
+the foreign file), what stays in Python and what does not (the foreign
+file's header, the NaN-as-`null` rule and the `Maybe` in the type, JSON as
+a choice for this boundary, Flask driven the other way), and why not just
+write it in Python: four costs (more code, some time, a younger toolchain,
+a boundary to design and keep; the counted lines and the timings, from the
+table below, "What the architecture costs", folded under each), four
+benefits, a worked example in both languages, and a table of the other ways
+to reach a Python library. Then how to run the demo, what is simplified
+(including that it uses two of pandapower's tools and the rest would be
+reached the same way), and, at the end, "Try it in your browser": a short
+pointer to the replay (the Stepper) and to `how/`, a second static page on
+how the replay works. The
+**Glassbox** door (relays as data, the Stepper, the replay) will get a page
+of its own.
+
+Plain HTML and CSS (`landing.css`), no build step and no JavaScript; its
+fonts (IBM Plex, SIL OFL), its photograph and its loop are self-hosted, so it
+makes no third-party requests (it links out, in the credits and the table of
+other routes). `serve.mjs` serves it at `/`, and so does any plain static
+host of `columns/web/public`.
+
+`check/landing.mjs` holds the page to the repository: every code block is
+verbatim from the file it names (an ellipsis marks lines left out), and so
+is every code slide of the Pythia film; the line counts are counted again
+from the files, as are the totals the costs quote; the timings are this
+README's table, and the range the costs quote is its range; and the loop is
+a local, faststart MP4 under 2 MB with a poster, which is also the still
+shown with reduced motion. The loop is `columns/web/public/video/lab-loop.mp4`
+(1280x630, 12 s, committed with `images/lab-loop.jpg`), made by
+`node video/slideshow.mjs video/pythia.json --loop` from the beat `p0-loop`
+of `video/pythia-beats.json` (see `video/STORYBOARD.md`). A static host has
+to answer byte ranges for Safari to play it; `serve.mjs` does, and
+`check/page.mjs` asks it for them. The Pythia film itself is not on the
+page; it builds for use elsewhere.
 
 The photograph is Andrew's, "Pylons looking towards Tarrès, above Sant
 Bonifaci". It is far taller than its column, so where the browser supports
@@ -545,7 +579,7 @@ gives 121.25 % with line 1 out. The stored maximum for the branch taken out
 first is NaN until the second outage is folded in, so `val > NaN` never
 updates the cause, and the cause stays uninitialised memory
 (`upstream/pandapower-run-contingency-cause.md`, with a twenty-line plain
-pandapower reproduction; not filed). Until 30 November the API served that
+pandapower reproduction; filed as e2nIEE/pandapower#3388). Until 30 November the API served that
 cause; the page's slider stops at 1.2, so the page never showed it.
 
 **What was chosen.** `run_contingency` takes a

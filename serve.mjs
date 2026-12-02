@@ -2,9 +2,10 @@
 // process on loopback. One origin, so the Lab calls /api/... and the API
 // itself never has to listen on the network.
 //
-//   /           redirects to /stepper/ until the overview page exists
+//   /           the landing page (static; its clip is served with byte ranges)
 //   /stepper/   the Stepper: static, it never calls /api
 //   /lab/       the Lab: needs the API
+//   /how/       how the replay works: static
 //   /api/...    forwarded to the API
 //
 //   GE_WEB_PORT=3034 GE_API_PORT=3033 node serve.mjs
@@ -41,6 +42,7 @@ const TYPES = {
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
   '.woff2': 'font/woff2',
+  '.mp4': 'video/mp4',
   '.md': 'text/markdown; charset=utf-8',
   '.txt': 'text/plain; charset=utf-8',
 };
@@ -48,6 +50,8 @@ const TYPES = {
 // A directory's page is its index.html; a directory asked for without its
 // trailing slash is sent to it, so the page's relative links resolve.
 const PAGES = ['stepper', 'lab'];
+// Directories that are a page without a bundle of their own.
+const STATIC_PAGES = ['how'];
 
 function forward(req, res) {
   const upstream = http.request(
@@ -71,22 +75,43 @@ function redirect(res, location) {
 
 function serveStatic(req, res) {
   const pathname = decodeURIComponent(new URL(req.url, 'http://x').pathname);
-  if (PAGES.some((page) => pathname === `/${page}`)) return redirect(res, `${pathname}/`);
+  if ([...PAGES, ...STATIC_PAGES].some((page) => pathname === `/${page}`)) return redirect(res, `${pathname}/`);
   const file = path.normalize(path.join(ROOT, pathname.endsWith('/') ? `${pathname}index.html` : pathname));
   if (!file.startsWith(ROOT + path.sep)) {
     res.writeHead(403).end();
     return;
   }
-  fs.readFile(file, (err, body) => {
-    if (err) {
+  fs.stat(file, (err, stat) => {
+    if (err || !stat.isFile()) {
       res.writeHead(404, { 'content-type': 'text/plain' }).end('not found');
       return;
     }
-    res.writeHead(200, {
+    const headers = {
       'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream',
       'cache-control': 'no-cache',
-    });
-    res.end(body);
+      'accept-ranges': 'bytes',
+    };
+    // A video needs byte ranges: Safari will not play one without them, and
+    // every browser seeks with them. One range only (bytes=a-b, a-, -n); a
+    // range past the end is refused with 416, anything else gets the whole.
+    const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '');
+    if (range && (range[1] !== '' || range[2] !== '')) {
+      const size = stat.size;
+      let start = range[1] === '' ? size - Number(range[2]) : Number(range[1]);
+      let end = range[1] === '' || range[2] === '' ? size - 1 : Math.min(Number(range[2]), size - 1);
+      if (start < 0) start = 0;
+      if (start >= size || start > end) {
+        res.writeHead(416, { ...headers, 'content-range': `bytes */${size}` }).end();
+        return;
+      }
+      res.writeHead(206, { ...headers, 'content-range': `bytes ${start}-${end}/${size}`, 'content-length': end - start + 1 });
+      if (req.method === 'HEAD') { res.end(); return; }
+      fs.createReadStream(file, { start, end }).on('error', () => res.destroy()).pipe(res);
+      return;
+    }
+    res.writeHead(200, { ...headers, 'content-length': stat.size });
+    if (req.method === 'HEAD') { res.end(); return; }
+    fs.createReadStream(file).on('error', () => res.destroy()).pipe(res);
   });
 }
 

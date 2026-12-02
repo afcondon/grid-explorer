@@ -76,10 +76,12 @@ code, .mono { font-family: var(--mono); font-size: 0.88em; }
 @media (min-width: 900px) { .head h1 { font-size: min(11vw, 168px); } }
 .rule { width: calc(var(--b) * 14); height: var(--b); background: var(--signal); margin: calc(var(--b) * 5) 0 calc(var(--b) * 4); border: 0; }
 .claim { font-size: clamp(22px, 2.1vw, 30px); line-height: 1.33; font-weight: 500; letter-spacing: -0.012em; max-width: 24em; margin: 0 0 calc(var(--b) * 4); }
+.held { font-size: clamp(17px, 1.35vw, 19px); line-height: 1.45; color: var(--grey-3); max-width: 34em; margin: calc(var(--b) * -2) 0 calc(var(--b) * 4); }
 .lead-links { display: flex; flex-wrap: wrap; gap: calc(var(--b) * 2) calc(var(--b) * 4); align-items: baseline; margin: 0; font-size: 17px; }
 .primary { color: var(--signal); font-weight: 600; text-decoration: none; border-bottom: 2px solid var(--signal); padding-bottom: 2px; }
 .primary:hover { border-bottom-width: 4px; }
 .secondary { font-weight: 500; }
+.quiet { font-weight: 400; color: var(--grey-3); }
 
 /* ---------- Sections ---------- */
 
@@ -139,9 +141,9 @@ section h3 { margin: calc(var(--b) * 4) 0 var(--b); font-size: 17px; line-height
 
 /* commands */
 pre { margin: calc(var(--b) * 1) 0 calc(var(--b) * 3); padding: calc(var(--b) * 2) calc(var(--b) * 3); background: var(--grey-1); font: 400 14px/calc(var(--b) * 3) var(--mono); overflow-x: auto; max-width: 100%; }
-@media (max-width: 639px) { pre { font-size: 13px; padding: var(--b) calc(var(--b) * 2); margin-inline: calc(-1 * max(5vw, 16px)); } }
-.needs { margin: 0 0 calc(var(--b) * 3); padding: 0 0 0 1.1em; max-width: 38em; }
-.needs li { margin: 0; }
+@media (max-width: 639px) { pre { font-size: 13px; padding: var(--b) calc(var(--b) * 2); margin-inline: calc(-1 * max(5vw, 16px)); max-width: none; } }
+.needs, .ops { margin: 0 0 calc(var(--b) * 3); padding: 0 0 0 1.1em; max-width: 38em; }
+.needs li, .ops li { margin: 0; }
 
 /* the limits */
 .limits { margin: calc(var(--b) * 1) 0 calc(var(--b) * 3); padding: 0; list-style: none; max-width: 40em; }
@@ -186,4 +188,94 @@ pre { margin: calc(var(--b) * 1) 0 calc(var(--b) * 3); padding: calc(var(--b) * 
 /* a still of a demo page, in the text column */
 .still { margin: calc(var(--b) * 1) 0 calc(var(--b) * 3); }
 .still img { width: 100%; height: auto; border: 1px solid var(--grey-2); }
+.still video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: var(--paper); border: 1px solid var(--grey-2); }
 .still figcaption { margin-top: calc(var(--b) * 2); font-size: 15px; line-height: calc(var(--b) * 3); color: var(--grey-3); max-width: 38em; }
+
+/* ---------- Source code, quoted from the files ----------
+   Each block is verbatim from the file its data-source names, with whole
+   lines left out marked by an ellipsis (check/landing.mjs holds this). The
+   accent is kept for the few lines that matter: the foreign imports and the
+   calls into pandapower. Long lines scroll inside the block, never the page. */
+figure.code { margin: calc(var(--b) * 1) 0 calc(var(--b) * 3); }
+figure.code figcaption { font: 400 13px/calc(var(--b) * 3) var(--mono); color: var(--grey-3); padding: 0 0 var(--b); border-bottom: 1.5px solid var(--ink); }
+pre.src { margin: 0; padding: calc(var(--b) * 2) calc(var(--b) * 3) calc(var(--b) * 2); font: 400 13px/calc(var(--b) * 3) var(--mono); tab-size: 4; color: var(--ink); background: var(--grey-1); }
+pre.src code { font-size: inherit; }
+pre.src b { font-weight: 500; color: var(--signal); }
+@media (max-width: 639px) {
+  pre.src { font-size: 12px; line-height: 19px; padding: var(--b) 16px; margin-inline: calc(-1 * max(5vw, 16px)); max-width: none; }
+  figure.code figcaption { font-size: 12px; }
+}
+
+/* one function in both languages: side by side where both fit, else stacked */
+.pair { container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 calc(var(--b) * 2); margin: calc(var(--b) * 1) 0 calc(var(--b) * 2); }
+.pair figure.code { margin: 0 0 calc(var(--b) * 2); }
+@media (min-width: 900px) {
+  section > .pair { grid-column: 1 / -1; grid-template-columns: minmax(0, 60fr) minmax(0, 47fr); }
+  .pair pre.src { font-size: 12px; padding-inline: calc(var(--b) * 2); min-height: calc(100% - 28px); }
+}
+
+/* tables of figures */
+.table-wrap { overflow-x: auto; margin: calc(var(--b) * 1) 0 calc(var(--b) * 2); max-width: 44em; }
+.figures { border-collapse: collapse; width: 100%; font-size: 15px; line-height: calc(var(--b) * 3); }
+.figures th, .figures td { padding: var(--b) calc(var(--b) * 2) var(--b) 0; border-bottom: 1px solid var(--grey-2); text-align: left; vertical-align: top; }
+.figures thead th { font: 500 12px/calc(var(--b) * 3) var(--mono); color: var(--grey-3); border-bottom: 1.5px solid var(--ink); }
+.figures td { font-family: var(--mono); font-size: 14px; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.figures thead th:not(:first-child) { text-align: right; }
+.figures tbody th { font-weight: 500; }
+.figures tbody th span { display: block; font: 400 12px/calc(var(--b) * 3) var(--mono); color: var(--grey-3); }
+.figures td:last-child, .figures th:last-child { padding-right: 0; }
+p.aside { font-size: 15px; line-height: calc(var(--b) * 3); }
+
+/* the other routes: a table that becomes blocks on a phone */
+.ways { border-collapse: collapse; width: 100%; margin: calc(var(--b) * 1) 0 calc(var(--b) * 3); font-size: 15px; line-height: calc(var(--b) * 3); }
+.ways th, .ways td { text-align: left; vertical-align: top; padding: calc(var(--b) * 1.5) calc(var(--b) * 2) calc(var(--b) * 1.5) 0; border-bottom: 1px solid var(--grey-2); }
+.ways thead th { font: 500 12px/calc(var(--b) * 3) var(--mono); color: var(--grey-3); border-bottom: 1.5px solid var(--ink); }
+.ways tbody th { font-weight: 600; width: 22%; }
+.ways td:last-child { color: var(--grey-3); width: 30%; padding-right: 0; }
+@media (max-width: 759px) {
+  .ways thead { display: none; }
+  .ways, .ways tbody, .ways tr, .ways th, .ways td { display: block; width: auto !important; }
+  .ways tr { padding: calc(var(--b) * 1.5) 0; border-bottom: 1px solid var(--grey-2); }
+  .ways th, .ways td { border: 0; padding: 0; }
+  .ways tbody th { margin-bottom: calc(var(--b) * 0.5); }
+  .ways td:last-child { margin-top: var(--b); }
+  .ways td:last-child::before { content: "Cost: "; font-weight: 500; color: var(--ink); }
+}
+
+.buys, .costs { margin-top: calc(var(--b) * 1); }
+
+/* a cost's figures, folded: <details> with a quiet summary, no script. Open,
+   the item takes the whole width so its table has room. */
+.costs details { margin: var(--b) 0 calc(var(--b) * 1); }
+.costs summary { display: inline-flex; align-items: baseline; gap: 8px; cursor: pointer; list-style: none; font: 500 13px/calc(var(--b) * 3) var(--mono); color: var(--grey-3); }
+.costs summary::-webkit-details-marker { display: none; }
+.costs summary::before { content: "+"; display: inline-block; width: 1ch; color: var(--signal); }
+.costs details[open] > summary::before { content: "\2212"; }
+.costs summary:hover { color: var(--ink); }
+.costs summary:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+.costs details[open] > summary { margin-bottom: var(--b); }
+.costs details .table-wrap { margin-top: 0; }
+.costs li:has(details[open]) { grid-column: 1 / -1; }
+
+/* the Lab, looping: a still in its place with reduced motion, and in print */
+.loop video { display: block; width: 100%; height: auto; aspect-ratio: 1280 / 630; background: var(--paper); border: 1px solid var(--grey-2); }
+.loop .still-frame { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .loop video { display: none; }
+  .loop .still-frame { display: block; }
+}
+@media print {
+  .loop video { display: none; }
+  .loop .still-frame { display: block; }
+  .costs summary { display: none; }
+}
+.still.small { max-width: 30em; }
+.still a { display: block; }
+
+/* ---------- A page without the photograph (how/) ---------- */
+.plain .sheet { grid-template-columns: minmax(0, 1fr); }
+.plain .page { max-width: 1040px; }
+.plain .head { padding-top: calc(var(--b) * 6); }
+.plain .head h1 { font-size: clamp(44px, 9vw, 88px); line-height: 0.95; }
+.plain .still figcaption, .plain .arch figcaption { margin-top: calc(var(--b) * 2); font-size: 15px; line-height: calc(var(--b) * 3); color: var(--grey-3); max-width: 38em; }
+.top a { text-decoration: none; }

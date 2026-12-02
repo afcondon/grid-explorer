@@ -1,8 +1,9 @@
 # Gaps found here, for upstream
 
 One file per gap in a library or tool this exhibit depends on: what was
-needed, a minimal reproduction, and what was done here instead. None of them
-has been filed anywhere. They are for Andrew to act on.
+needed, a minimal reproduction, and what was done here instead. One has been
+filed: the pandapower bug, as e2nIEE/pandapower#3388. The rest are for Andrew
+to act on.
 
 | File | Upstream | Kind |
 |---|---|---|

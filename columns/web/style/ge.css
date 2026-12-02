@@ -21,6 +21,8 @@
   --warning: #b97800;
   --safe: #4a4f57;
   --focus: #1d1f23;
+  /* The landing page's one accent: the Stepper's replay badge, and nothing else here. */
+  --accent: #c8102e;
   /* A device's state on the stepper's lanes: waiting on a deadline, any
  other state, final. Grey steps: state, not quantity. */
   --tone-waiting: #d3d7dd;
@@ -254,6 +256,15 @@ body {
   .ge-pages { gap: var(--space-4); }
   .ge-masthead-name { font-size: var(--type-s); }
 }
+/* The Stepper's badge: it is a replay of the demo. Present from the first
+   render and only transparent, so it moves nothing when it shows. */
+.ge-badge { margin: 0; font-size: var(--type-s); line-height: 1.4; color: var(--accent); animation: ge-badge-in 0.8s ease-out 1s both; }
+.ge-badge a { color: var(--accent); text-decoration: none; }
+.ge-badge a:first-child { font-weight: 700; }
+.ge-badge a:hover { text-decoration: underline; text-underline-offset: 2px; }
+@keyframes ge-badge-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .ge-badge { animation: none; } }
+@media (max-width: 640px) { .ge-badge { order: 3; flex-basis: 100%; } }
 .ge-absent { max-width: 60em; padding: var(--space-6) 0; border-top: 4px solid var(--ink); padding-top: var(--space-3); }
 .ge-absent a, .st-absent a, .ge-model a { color: var(--ink); }
 

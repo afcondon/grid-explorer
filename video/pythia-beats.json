@@ -1,0 +1,285 @@
+{
+  "about": "The Pythia film's two clips, filmed by `node video/capture.mjs --beats video/pythia-beats.json` against the Lab with its API running (BASE). Same format as video/beats.json; the film is silent, so there is no narration. `numbersAsText` shows the Lab's number inputs as text, so they read 2.0 on a machine whose region writes 2,0 (video/capture.mjs says why).",
+  "title": "Grid Explorer, the Pythia film's clips",
+  "whole": "pythia-clips",
+  "fps": 30,
+  "viewport": {
+    "width": 1440,
+    "height": 810,
+    "deviceScaleFactor": 1.3333333333333333
+  },
+  "wordsPerSecond": 2.5,
+  "numbersAsText": true,
+  "beats": [
+    {
+      "id": "p1-lab",
+      "title": "The Lab, live against pandapower",
+      "why": "The demo itself: every colour on the diagram is an answer pandapower gave a moment ago. Move the load factor and N-1 over all 41 lines is asked again.",
+      "shots": [
+        {
+          "id": "p1a",
+          "seconds": 5,
+          "screen": "The Lab, scrolled to its tabs. Click 'N-1 analysis': the diagram coloured by each line's worst loading under N-1, the counts 2 critical, 5 warning, 34 safe.",
+          "narration": "",
+          "actions": [
+            {
+              "goto": "/lab/",
+              "ready": "#diagram svg",
+              "settle": 1.5
+            },
+            {
+              "scrollTo": {
+                "sel": "#view-analysis",
+                "dy": -24
+              },
+              "seconds": 0
+            },
+            {
+              "cursor": [
+                700,
+                420
+              ]
+            },
+            {
+              "click": "#view-analysis",
+              "seconds": 0.9
+            },
+            {
+              "wait": 1.2
+            },
+            {
+              "point": {
+                "sel": "#contingency-summary",
+                "at": "left",
+                "dx": -12
+              },
+              "seconds": 0.9
+            }
+          ]
+        },
+        {
+          "id": "p1b",
+          "seconds": 8,
+          "screen": "Drag the load factor from 0.70 to 0.90. Each step asks the API; pandapower solves N-1 again and the diagram recolours. At 0.90, 20 critical.",
+          "narration": "",
+          "actions": [
+            {
+              "drag": "#load-factor",
+              "value": 0.9,
+              "seconds": 3.5
+            },
+            {
+              "wait": 1.2
+            },
+            {
+              "point": {
+                "sel": "#contingency-summary",
+                "at": "left",
+                "dx": -12
+              },
+              "seconds": 0.9
+            }
+          ]
+        },
+        {
+          "id": "p1c",
+          "seconds": 3.5,
+          "screen": "The outages, worst first, each with its reasons. The pointer rests on the first.",
+          "narration": "",
+          "actions": [
+            {
+              "point": {
+                "sel": "#outages li",
+                "at": "left",
+                "dx": 40
+              },
+              "seconds": 1
+            },
+            {
+              "wait": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "p2-cascade",
+      "title": "A cascade, on the same four calls",
+      "why": "A larger program on the same seam: the protection simulation solves once per wave of breaker operations, each a call to flows. Line 27 out at load factor 1.00 is the longest run.",
+      "shots": [
+        {
+          "id": "p2a",
+          "seconds": 6.5,
+          "screen": "The Lab's protection run. Choose line 27 in the line list; drag the load factor to 1.00.",
+          "narration": "",
+          "actions": [
+            {
+              "goto": "/lab/",
+              "ready": "#scrubber",
+              "settle": 1.5
+            },
+            {
+              "scrollTo": {
+                "sel": "#view-analysis",
+                "dy": -24
+              },
+              "seconds": 0
+            },
+            {
+              "cursor": [
+                900,
+                300
+              ]
+            },
+            {
+              "select": "#protection-branch",
+              "value": "27",
+              "seconds": 0.9
+            },
+            {
+              "wait": 0.4
+            },
+            {
+              "drag": "#load-factor",
+              "value": 1.0,
+              "seconds": 2.4
+            },
+            {
+              "wait": 0.3
+            }
+          ]
+        },
+        {
+          "id": "p2b",
+          "seconds": 3.5,
+          "screen": "Click Run. The API runs the protection simulation against pandapower and answers the whole timeline.",
+          "narration": "",
+          "actions": [
+            {
+              "click": "#run-protection",
+              "seconds": 0.8
+            },
+            {
+              "wait": 1.8
+            }
+          ]
+        },
+        {
+          "id": "p2c",
+          "seconds": 7.5,
+          "screen": "Scroll so the scrubber and the lower half of the network are in view; drag the scrubber to the end. Lines open one after another.",
+          "narration": "",
+          "actions": [
+            {
+              "scrollTo": {
+                "sel": "#scrubber",
+                "dy": -740
+              },
+              "seconds": 0.9
+            },
+            {
+              "drag": "#scrubber",
+              "to": 1,
+              "seconds": 5.2
+            },
+            {
+              "wait": 0.5
+            }
+          ]
+        },
+        {
+          "id": "p2d",
+          "seconds": 3.5,
+          "screen": "Scroll to how the run ends: at rest, with what was served, shed and lost.",
+          "narration": "",
+          "actions": [
+            {
+              "scrollTo": {
+                "sel": "#termination",
+                "dy": -420
+              },
+              "seconds": 0.8
+            },
+            {
+              "point": {
+                "sel": "#termination",
+                "at": "left",
+                "dx": -14
+              },
+              "seconds": 0.8
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "p0-loop",
+      "title": "The landing page's loop",
+      "why": "For the landing page's first picture: the Lab's N-1 view, the load factor dragged from 0.70 to 0.90 and back, so the last frame is the first and it loops without a cut. The first 3 s set the page up and are trimmed off (`loop.from` in video/pythia.json).",
+      "shots": [
+        {
+          "id": "p0a",
+          "seconds": 3,
+          "screen": "Set-up, trimmed: the Lab, N-1 analysis, the pointer brought to the slider's thumb.",
+          "narration": "",
+          "actions": [
+            {
+              "goto": "/lab/",
+              "ready": "#diagram svg",
+              "settle": 1.5
+            },
+            {
+              "scrollTo": {
+                "sel": "#view-analysis",
+                "dy": -24
+              },
+              "seconds": 0
+            },
+            {
+              "cursor": [
+                700,
+                420
+              ]
+            },
+            {
+              "click": "#view-analysis",
+              "seconds": 0.6
+            },
+            {
+              "wait": 0.8
+            },
+            {
+              "drag": "#load-factor",
+              "value": 0.7,
+              "seconds": 0.9
+            }
+          ]
+        },
+        {
+          "id": "p0b",
+          "seconds": 12,
+          "screen": "The loop: rest at 0.70; drag to 0.90, pandapower solves N-1 again and the network recolours; rest; drag back to 0.70; rest.",
+          "narration": "",
+          "actions": [
+            {
+              "wait": 1.5
+            },
+            {
+              "drag": "#load-factor",
+              "value": 0.9,
+              "seconds": 3
+            },
+            {
+              "wait": 2.5
+            },
+            {
+              "drag": "#load-factor",
+              "value": 0.7,
+              "seconds": 3
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

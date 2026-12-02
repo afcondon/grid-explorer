@@ -1,0 +1,154 @@
+<!doctype html>
+<!-- One slide of the slideshow, 1920 x 1080. video/slideshow.mjs loads this
+     page, adds the landing page's fonts as data URLs (at the FONTS marker in the
+     style), and calls
+     render(slide) with one entry of video/slides.json, its picture already a
+     data URL. Type, colour and rules follow columns/web/public/landing.css,
+     scaled for a 1920-wide frame that may be shown at 800 px: body text is
+     never under 34 px. -->
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<style>
+/*FONTS*/
+:root {
+  --paper: #ffffff; --ink: #111111; --grey-1: #f1f1ef; --grey-2: #d6d6d3; --grey-3: #5c5c5c; --signal: #c8102e;
+  --sans: "Plex Sans", "Helvetica Neue", Arial, sans-serif;
+  --mono: "Plex Mono", ui-monospace, Menlo, monospace;
+  --left: 128px; --right: 128px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: var(--paper); color: var(--ink); font-family: var(--sans); font-kerning: normal; }
+body.label { width: auto; height: auto; background: var(--paper); }
+
+.mast { position: absolute; top: 64px; left: var(--left); right: var(--right); display: flex; justify-content: space-between; align-items: baseline;
+  padding-bottom: 16px; border-bottom: 2px solid var(--ink); font: 500 26px/34px var(--mono); }
+.mast .where { color: var(--grey-3); font-weight: 400; }
+
+/* the section head: the landing page's number and heading, each under a rule */
+.head { display: grid; grid-template-columns: 96px minmax(0, 1fr); }
+.picture .head { grid-template-columns: 72px minmax(0, 1fr); }
+.picture .text > :not(.head) { margin-left: 72px !important; }
+.picture .head h2 { font-size: 58px; line-height: 68px; text-wrap: balance; }
+.head .num { font: 500 30px/40px var(--mono); color: var(--signal); padding-top: 18px; border-top: 2px solid var(--ink); }
+.head h2 { margin: 0; padding-top: 14px; border-top: 2px solid var(--ink); font-size: 64px; line-height: 76px; font-weight: 600; letter-spacing: -0.02em; }
+.picture .text > :not(.head), .below .text > :not(.head), .alone .text > :not(.head) { margin-left: 96px; }
+.sub { font: 500 34px/46px var(--mono); color: var(--grey-3); margin: 28px 0 0; }
+
+p.body { margin: 36px 0 0; font-size: 40px; line-height: 58px; letter-spacing: -0.005em; text-wrap: pretty; }
+.notes { list-style: none; margin: 36px 0 0; padding: 0; }
+.notes li { padding: 22px 0 26px; border-top: 1.5px solid var(--grey-2); }
+.notes b { display: block; font-size: 40px; line-height: 54px; font-weight: 600; }
+.notes span { display: block; font-size: 38px; line-height: 54px; }
+
+/* picture one side, text the other */
+.picture .text { position: absolute; top: 200px; left: var(--left); width: var(--text-width, 620px); }
+.picture figure { position: absolute; top: 200px; right: var(--right); bottom: 96px; width: var(--picture-width, 980px); margin: 0;
+  display: flex; flex-direction: column; justify-content: flex-start; }
+.picture figure img, .below figure img { display: block; max-width: 100%; max-height: calc(100% - 52px); min-height: 0; object-fit: contain; border: 1.5px solid var(--grey-2); align-self: flex-start; }
+figcaption { margin-top: 18px; font: 400 26px/34px var(--mono); color: var(--grey-3); }
+
+/* picture below the text, the whole width */
+.below .text { position: absolute; top: 200px; left: var(--left); right: var(--right); }
+.below .text p.body { max-width: 30em; }
+.below figure { margin: 64px 0 0 96px; }
+
+/* text alone */
+.alone .text { position: absolute; top: 200px; left: var(--left); right: var(--right); }
+.run { list-style: none; margin: 40px 0 0; padding: 0; border-top: 1.5px solid var(--grey-2); max-width: 1400px; }
+.run li { display: grid; grid-template-columns: 190px minmax(0, 1fr); padding: 20px 0; border-bottom: 1.5px solid var(--grey-2); font-size: 42px; line-height: 58px; }
+.run time { font: 500 42px/58px var(--mono); font-variant-numeric: tabular-nums; }
+.limits { list-style: none; margin: 40px 0 0; padding: 0; max-width: 1400px; }
+.limits li { position: relative; padding: 20px 0 20px 52px; border-top: 1.5px solid var(--grey-2); font-size: 42px; line-height: 58px; }
+.limits li::before { content: ""; position: absolute; left: 0; top: 49px; width: 22px; height: 3px; background: var(--ink); }
+.limits li:last-child { font-weight: 500; }
+pre { margin: 40px 0 0; padding: 36px 48px; background: var(--grey-1); font: 400 36px/58px var(--mono); white-space: pre; }
+pre .c { color: var(--grey-3); }
+
+/* source code, quoted from the files (the Pythia film): the landing page's
+   code blocks, scaled up. Never under 30 px; blank lines are half height so a
+   whole binding fits; the accent marks the lines that matter. */
+.source .text { position: absolute; top: 196px; left: var(--left); right: var(--right); }
+.source .text > :not(.head) { margin-left: 96px; }
+.src { margin: 30px 0 0; }
+.src figcaption { margin: 0; padding: 0 0 10px; font: 400 26px/34px var(--mono); color: var(--grey-3); border-bottom: 2px solid var(--ink); }
+.src pre { margin: 0; padding: 24px 40px; font: 400 var(--code-size, 34px)/var(--code-line, 47px) var(--mono); }
+.src pre span { display: block; white-space: pre; min-height: 1em; }
+.src pre span.blank { min-height: 0; height: calc(var(--code-line, 47px) * 0.4); }
+.src pre span.hot { color: var(--signal); font-weight: 500; }
+.source p.body { margin-top: 30px; font-size: 38px; line-height: 54px; max-width: 34em; }
+
+/* the title: the photograph large, the landing page's head beside it */
+.title .photo { position: absolute; left: 0; top: 0; bottom: 0; width: 760px; margin: 0; background: #9a9a98; overflow: hidden; }
+.title .photo img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 100%; display: block; }
+.title .mast { left: calc(760px + 120px); }
+.title .text { position: absolute; left: calc(760px + 120px); right: var(--right); top: 250px; }
+.title h1 { margin: 0; font-weight: 600; font-size: 200px; line-height: 0.9; letter-spacing: -0.045em; margin-left: -0.05em; }
+.title .rule { width: 147px; height: 11px; background: var(--signal); margin: 70px 0 56px; border: 0; }
+.title p.claim { margin: 0; font-size: 50px; line-height: 1.32; font-weight: 500; letter-spacing: -0.012em; max-width: 22em; }
+
+/* a clip's label, in the band under it */
+.tag { display: inline-flex; align-items: center; gap: 20px; padding: 6px 0; background: var(--paper); color: var(--ink); font: 500 32px/40px var(--mono); }
+.tag i { display: inline-block; width: 48px; height: 7px; background: var(--signal); }
+</style>
+</head>
+<body>
+<script>
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const mast = (slide) => `<header class="mast"><span>Grid Explorer</span><span class="where">${esc(slide.where ?? 'case30, protection over time')}</span></header>`;
+const source = (slide) => (slide.source ?? []).map((b) => `<figure class="src"><figcaption>${esc(b.file)}</figcaption><pre>${b.lines.map((l, i) =>
+  `<span class="${l.trim() === '' ? 'blank' : (b.hot ?? []).includes(i) ? 'hot' : ''}">${esc(l)}</span>`).join('')}</pre></figure>`).join('');
+const head = (slide) => `<div class="head"><div class="num">${esc(slide.number ?? '')}</div><h2>${esc(slide.heading)}</h2></div>`;
+const figure = (slide) => `<figure><img src="${slide.pictureSrc}" alt="">${slide.caption ? `<figcaption>${esc(slide.caption)}</figcaption>` : ''}</figure>`;
+const words = (slide) => {
+  let out = '';
+  if (slide.subhead) out += `<p class="sub">${esc(slide.subhead)}</p>`;
+  if (slide.body && !slide.code) out += `<p class="body">${esc(slide.body)}</p>`;
+  if (slide.notes) out += `<ul class="notes">${slide.notes.map(([b, t]) => `<li><b>${esc(b)}</b><span>${esc(t)}</span></li>`).join('')}</ul>`;
+  if (slide.run) out += `<ol class="run">${slide.run.map(([t, s]) => `<li><time>${esc(t)}</time><span>${esc(s)}</span></li>`).join('')}</ol>`;
+  if (slide.list) out += `<ul class="limits">${slide.list.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>`;
+  if (slide.code) {
+    const width = Math.max(...slide.code.map(([c]) => c.length)) + 3;
+    out += `<pre>${slide.code.map(([c, note]) => (note ? `${esc(c.padEnd(width))}<span class="c"># ${esc(note)}</span>` : esc(c))).join('\n')}</pre>`;
+    if (slide.body) out += `<p class="body">${esc(slide.body)}</p>`;
+  }
+  return out;
+};
+
+window.render = (slide) => {
+  document.body.className = '';
+  document.documentElement.style.removeProperty('--text-width');
+  if (slide.pictureWidth) {
+    document.documentElement.style.setProperty('--picture-width', `${slide.pictureWidth}px`);
+    document.documentElement.style.setProperty('--text-width', `${1920 - 128 - 128 - slide.pictureWidth - 96}px`);
+  } else {
+    document.documentElement.style.setProperty('--picture-width', '900px');
+    document.documentElement.style.setProperty('--text-width', `${1920 - 128 - 128 - 900 - 96}px`);
+  }
+  if (slide.layout === 'label') {
+    document.body.className = 'label';
+    document.body.innerHTML = `<span class="tag" id="tag"><i></i>${esc(slide.text)}</span>`;
+    return;
+  }
+  document.documentElement.style.setProperty('--code-size', `${slide.codeSize ?? 34}px`);
+  document.documentElement.style.setProperty('--code-line', `${Math.round((slide.codeSize ?? 34) * 1.38)}px`);
+  if (slide.layout === 'source') {
+    document.body.className = 'source';
+    document.body.innerHTML = `${mast(slide)}<div class="text">${head(slide)}${slide.subhead ? `<p class="sub">${esc(slide.subhead)}</p>` : ''}${source(slide)}${slide.body ? `<p class="body">${esc(slide.body)}</p>` : ''}</div>`;
+    return;
+  }
+  if (slide.layout === 'title') {
+    document.body.className = 'title';
+    document.body.innerHTML = `<figure class="photo"><img src="${slide.pictureSrc}" alt=""></figure>${mast(slide)}
+      <div class="text"><h1>${slide.heading}</h1><hr class="rule"><p class="claim">${esc(slide.body)}</p></div>`;
+    return;
+  }
+  const kind = { picture: 'picture', 'picture-below': 'below', run: 'alone', list: 'alone', code: 'alone' }[slide.layout];
+  document.body.className = kind;
+  document.body.innerHTML = kind === 'below'
+    ? `${mast(slide)}<div class="text">${head(slide)}${words(slide)}${figure(slide)}</div>`
+    : `${mast(slide)}<div class="text">${head(slide)}${words(slide)}</div>${slide.pictureSrc ? figure(slide) : ''}`;
+};
+</script>
+</body>
+</html>
