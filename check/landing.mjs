@@ -68,12 +68,21 @@ check('it leads with running the demo, not with the replay',
 check('the replay is pointed to from one section near the end, with the Stepper and how/',
   section('replay').includes('href="stepper/"') && section('replay').includes('href="how/"')
   && ['what', 'seam', 'python', 'why', 'others'].every((id) => section(id) && !section(id).includes('href="stepper/"') && !section(id).includes('href="how/"')));
+check('"Try it in your browser": short, the replay named as such, with the Stepper and how/, and no relay or Glassbox detail',
+  /<h2 id="replay-h">Try it in your browser<\/h2>/.test(section('replay')) && section('replay').includes('a replay of the demo')
+  && /<a class="secondary" href="stepper\/">Open the replay<\/a><a class="quiet" href="how\/">How the replay works<\/a>/.test(section('replay'))
+  && !/Glassbox|relay|state machine|<img/i.test(section('replay').replace(/replay/g, '')));
+check('the two pandapower tools "What is simplified" names are the ones the foreign file calls, on a network from pandapower.networks',
+  ((f) => f.includes('pp.runpp(net') && f.includes('run_contingency(net') && f.includes('import pandapower.networks as pn'))(fs.readFileSync(path.join(repo, 'columns/python/ffi-py/Grid_Pandapower_foreign.py'), 'utf8'))
+  && section('limits').includes('two of pandapower’s tools, its AC power flow and its contingency analysis, on one of the test networks it ships'));
+check('the hero and the nav point to it', /<a class="quiet" href="#replay">or try it in your browser<\/a>/.test(live) && /<nav[^>]*>[\s\S]*?<a href="#replay">Try it<\/a>[\s\S]*?<\/nav>/.test(live));
 check('the sections run in the order of the story',
   ['what', 'seam', 'python', 'why', 'others', 'run', 'limits', 'replay', 'credits'].map((id) => live.indexOf(`<section id="${id}"`)).every((at, i, all) => at > 0 && (i === 0 || at > all[i - 1])));
 check('it never calls the Stepper the demo', !/Stepper is the demo|the demo to use/i.test(html));
 check('"What is simplified": a friendly opening and at most four items, the last that agreement is not correctness',
   /<h2 id="limits-h">What is simplified<\/h2>/.test(section('limits')) && !/It is fair to call it/.test(section('limits'))
   && section('limits').includes('The power flows are pandapower’s, and they are the real thing')
+  && section('limits').includes('the rest of the library would be reached the same way, through the same kind of binding')
   && (section('limits').match(/<li>/g) ?? []).length <= 4
   && section('limits').includes('Python and JavaScript agreeing says the source means the same on both. It does not say the model is right.'));
 check('no credit is set over the photograph', !/<figure class="photo">[\s\S]*?<figcaption/.test(html.split('</figure>')[0] + '</figure>'));

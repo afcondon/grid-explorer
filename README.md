@@ -369,10 +369,11 @@ write it in Python: four costs (more code, some time, a younger toolchain,
 a boundary to design and keep; the counted lines and the timings, from the
 table below, "What the architecture costs", folded under each), four
 benefits, a worked example in both languages, and a table of the other ways
-to reach a Python library. Then how to run the demo, what is simplified,
-and, near
-the end, one section on the relays and the replay that points to the
-Stepper and to `how/`, a second static page on how the replay works. The
+to reach a Python library. Then how to run the demo, what is simplified
+(including that it uses two of pandapower's tools and the rest would be
+reached the same way), and, at the end, "Try it in your browser": a short
+pointer to the replay (the Stepper) and to `how/`, a second static page on
+how the replay works. The
 **Glassbox** door (relays as data, the Stepper, the replay) will get a page
 of its own.
 

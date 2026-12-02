@@ -27,7 +27,7 @@
   <main class="page">
     <header class="top">
       <span>case30, pandapower from PureScript</span>
-      <nav aria-label="Pages"><a href="#seam">The seam</a><a href="#run">Run it</a><a href="lab/">Lab</a><a href="stepper/">Replay</a></nav>
+      <nav aria-label="Pages"><a href="#seam">The seam</a><a href="#run">Run it</a><a href="lab/">Lab</a><a href="#replay">Try it</a></nav>
     </header>
 
     <div class="head">
@@ -35,7 +35,7 @@
       <hr class="rule">
       <p class="claim">A demo of Pythia, a Python backend for PureScript. Write PureScript; use pandapower.</p>
       <p class="held">pandapower is a power-systems library with no equivalent in JavaScript. The demo runs on your own machine as one Python process: the analysis is PureScript compiled by Pythia, and every power flow is pandapower’s.</p>
-      <p class="lead-links"><a class="primary" href="#run">Run the demo</a><a class="quiet" href="stepper/">or step through a replay</a></p>
+      <p class="lead-links"><a class="primary" href="#run">Run the demo</a><a class="quiet" href="#replay">or try it in your browser</a></p>
     </div>
 
     <section id="what" aria-labelledby="what-h">
@@ -411,7 +411,7 @@ make run      # API on 127.0.0.1:3033, pages on http://localhost:3034</code></pr
     <section id="limits" aria-labelledby="limits-h">
       <div class="num">7</div>
       <h2 id="limits-h">What is simplified</h2>
-      <p>This is a demo of driving pandapower from PureScript, not a study of a real network. The power flows are pandapower’s, and they are the real thing; the scenario around them is kept deliberately simple.</p>
+      <p>This is a demo of driving pandapower from PureScript, not a study of a real network. It uses two of pandapower’s tools, its AC power flow and its contingency analysis, on one of the test networks it ships; the rest of the library would be reached the same way, through the same kind of binding. The power flows are pandapower’s, and they are the real thing; the scenario around them is kept deliberately simple.</p>
       <ul class="limits">
         <li>Between events the network is in steady state: there are no faults and no transients. A line is taken out, and the relays act on the overload that follows.</li>
         <li>The relay settings are illustrative, not any utility’s.</li>
@@ -422,13 +422,9 @@ make run      # API on 127.0.0.1:3033, pages on http://localhost:3034</code></pr
 
     <section id="replay" aria-labelledby="replay-h">
       <div class="num">8</div>
-      <h2 id="replay-h">The relays, and the replay</h2>
-      <p>The demo also runs protection relays over time: take a line out, and each relay on an overloaded line trips, recloses and locks out, solved again by pandapower after every breaker operation. The relays are Glassbox state machines, two JSON files the program loads at start.</p>
-      <p>This site carries a replay of the demo: the same PureScript compiled to JavaScript, stepping through pandapower’s recorded answers in your browser, with each relay’s state machine drawn from its file.</p>
-      <figure class="still small">
-        <a href="stepper/"><img src="images/line-9-poster.jpg" width="1280" height="720" loading="lazy" alt="The replay, stopped at 2.000 s with line 9 out: the timeline of relay states, the event in words, and line 39’s relay drawn as a state machine with Tripped filled."></a>
-      </figure>
-      <p class="lead-links"><a class="secondary" href="stepper/">Step through the replay</a><a class="quiet" href="how/">How the replay works</a></p>
+      <h2 id="replay-h">Try it in your browser</h2>
+      <p>There is also a version you can try without installing anything: a replay of the demo. pandapower’s answers from the demo were recorded, so you can step through a run as if the solver were on the page. The analysis you interact with is the same PureScript, compiled to JavaScript.</p>
+      <p class="lead-links"><a class="secondary" href="stepper/">Open the replay</a><a class="quiet" href="how/">How the replay works</a></p>
     </section>
 
     <section id="credits" aria-labelledby="credits-h">

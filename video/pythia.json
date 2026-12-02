@@ -14,7 +14,7 @@
   "wordsPerSecond": 2.5,
   "readMargin": 2,
   "minSeconds": 6,
-  "checks": 361,
+  "checks": 371,
   "web": {
     "whole": true,
     "file": "build/video/grid-explorer-pythia-1280.mp4",

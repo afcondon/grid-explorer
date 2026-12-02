@@ -170,8 +170,9 @@ clip's quarter points, and `timing.json`.
 ### The line 9 clip (was the landing page's)
 
 Until 2 December 2026 section 4 of the landing page ("Step through the
-replay") played beat 03 as a `<video>`; the page now shows its poster as a
-link to the Stepper, in "The relays, and the replay". What follows is how the
+replay") played beat 03 as a `<video>`; for a day its poster stood in
+"The relays, and the replay", and now the page has neither: "Try it in your
+browser" is two links. What follows is how the
 clip was made, kept for the Glassbox page. It was a `<video>` (no autoplay, muted, no script on the page):
 `columns/web/public/video/line-9.mp4`, 1280x720 H.264 yuv420p, CRF 24,
 faststart, about 2.9 MB, and its poster
