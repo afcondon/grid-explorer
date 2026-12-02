@@ -113,9 +113,11 @@ const photograph = async (browser, name, p, file) => {
     const box = (sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return { left: r.left + scrollX, top: r.top + scrollY, right: r.right + scrollX, bottom: r.bottom + scrollY }; };
     const a = box(p.from); const b = box(p.to);
     const right = p.right ? box(p.right).right : Math.max(a.right, b.right);
+    const left = p.left ? box(p.left).left : Math.min(a.left, b.left);
+    const top = a.top - (p.above ?? 0);
     const bottom = a.top + (b.bottom - a.top) * (p.heightFraction ?? 1);
     const pad = p.pad ?? 0;
-    return { x: Math.max(0, Math.min(a.left, b.left) - pad), y: Math.max(0, a.top - pad), width: right - Math.min(a.left, b.left) + 2 * pad, height: bottom - a.top + 2 * pad };
+    return { x: Math.max(0, left - pad), y: Math.max(0, top - pad), width: right - left + 2 * pad, height: bottom - top + 2 * pad };
   }, p);
   await page.screenshot({ path: file, clip, captureBeyondViewport: true });
   await page.close();
@@ -124,6 +126,8 @@ const photograph = async (browser, name, p, file) => {
 const errors = [];
 
 try {
+  // Start each run clean, so no slide of an older order is left behind.
+  for (const dir of ['slides', 'labels', 'frames', 'segments']) fs.rmSync(path.join(WORK, dir), { recursive: true, force: true });
   for (const dir of ['pictures', 'slides', 'labels', 'frames', 'segments']) fs.mkdirSync(path.join(WORK, dir), { recursive: true });
 
   // ---------------------------------------------------------------- the clips

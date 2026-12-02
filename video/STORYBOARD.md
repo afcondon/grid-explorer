@@ -14,36 +14,61 @@ rest of this file is the film's plan, kept as history.
     node video/slideshow.mjs            build/video/grid-explorer-slideshow.mp4
     node video/slideshow.mjs --check    every slide is held long enough to read
     node video/slideshow.mjs --stills   the slides as PNGs only, for looking at
-    node video/slideshow.mjs --web      the landing page's clip and its poster
+    node video/slideshow.mjs --web      the landing page's clip and its poster, and
+                                        how/'s picture of a state not recorded
 
 It needs `make` first (it serves the built pages itself, on port 3158, and
 stops the server when done; set `BASE` to use pages already served), Chrome,
 puppeteer-core (found as for the capture) and ffmpeg. About a minute. A
 missing clip is filmed first by `video/capture.mjs`.
 
+### The demo and the replay (2026-12-02)
+
+After watching the first slideshow the owner asked for two things kept
+apart everywhere, on the site and in the film. **The demo** is the Python
+program: PureScript compiled by Pythia, running beside pandapower, a
+library with no equivalent in JavaScript; it runs on your own machine, and
+its page is the Lab. **The replay** is the website's stand-in for it, the
+Stepper: the same PureScript compiled to JavaScript, stepping through
+pandapower's recorded answers. ("Simulation" is kept for what the demo
+does, the protection simulation, so it never names the replay.) The first
+slideshow's "The drawing is the file" and "What was recorded" slides put
+the replay's machinery in the main line, as if it were the demo; they now
+sit in an appendix, and the site has a page of its own on the replay,
+`how/`.
+
+The order now. The main line: title ("A demo of Pythia, a Python backend
+for PureScript"); why Python (pandapower; run the demo yourself or step
+through the replay; the recordings that follow are of the replay); what
+you are looking at; what a relay does; the run you are about to see;
+**clip 03**; it is not one scripted story; **clip 05**; what the model is
+not; run the demo yourself (the make lines, the check count, the Lab's
+own panel). Then **the appendix**, titled as such: how the website replays
+the demo (static hosting; the drawing with one source and two compilers),
+and what was recorded, with the "not recorded" screen and the path of
+`how/`. The main line runs 3:10 and the whole 3:34; the first slideshow
+was 3:16 with all of it in one line. Shorten a slide's words, not its
+hold, to bring it down.
+
 - **The slides are data**, in `video/slides.json`, drawn by one template,
   `video/slide.html`: the landing page's Plex Sans and Mono, its red rule
   and section numbers, a light ground, picture one side and text the other.
-  Body text is 38 to 42 px at 1920 wide, so it reads with the film shown
+  Body text is 36 to 42 px at 1920 wide, so it reads with the film shown
   800 px wide. Every picture is a screenshot of the built pages taken on the
-  run (the Stepper's network, line 39's machine at 2.000 s, the landing
-  page's architecture drawing, the Stepper's choices, its "This state was
-  not recorded"), never a mock-up; the title uses the photograph.
+  run (the Stepper's network, line 39's machine at 2.000 s, the Stepper's
+  choices, the Lab's operating-point panel, the drawing on `how/`, the
+  Stepper's "This state was not recorded"), never a mock-up; the title uses
+  the photograph. The Lab's picture needs the demo running behind the pages:
+  start the API and `serve.mjs` on spare ports and set `BASE` to them.
 - **Hold times** are in the data, a slide's `seconds` at full strength, with
   a 0.6 s cross-fade added between neighbours. `--check` holds every slide to
   2.5 words a second of its body plus 2 s (headings and captions are glanced
   at, not counted).
 - **The clips** are shown at 92.5 % of the frame with a white band under
-  them for a small label ("Line 9 out, load factor 0.70"; "Line 27 out, load
-  factor 1.00, shedding off", then "on" from 17.7 s, when 05c switches it).
-  Laid over the picture, a label hid the end of the run that 05 stops on.
-
-The order: title; what you are looking at; what a relay does; the run you
-are about to see; **clip 03**; how it is built; it is not one scripted
-story; **clip 05**; what was recorded; what the model is not; run it
-yourself. The whole is about 3:16, longer than the two minutes first hoped
-for: the clips alone are 82 s, and nine slides at a readable pace add the
-rest. Shorten a slide's words, not its hold, to bring it down.
+  them for a small label that says they are the replay ("The replay: line 9
+  out, load factor 0.70"; "The replay: line 27 out, load factor 1.00,
+  shedding off", then "on" from 17.7 s, when 05c switches it). Laid over
+  the picture, a label hid the end of the run that 05 stops on.
 
 Output, gitignored: `build/video/grid-explorer-slideshow.mp4` (1920x1080,
 30 fps, H.264 yuv420p, faststart), and under `build/video/slideshow/` the
@@ -52,11 +77,11 @@ clip's quarter points, and `timing.json`.
 
 ### The landing page's clip
 
-Section 4 of the landing page ("Step through it") plays beat 03 as a
+Section 4 of the landing page ("Step through the replay") plays beat 03 as a
 `<video>` (no autoplay, muted, no script on the page):
 `columns/web/public/video/line-9.mp4`, 1280x720 H.264 yuv420p, CRF 24,
 faststart, about 2.9 MB, and its poster
-`columns/web/public/images/line-9-poster.jpg`, a screenshot of the Stepper
+`columns/web/public/images/line-9-poster.jpg`, a screenshot of the replay
 framed as the clip frames it at 2.000 s, without the pointer. Both are
 committed, as the page's images are, and served straight from
 `columns/web/public/` (there is no copy step). Regenerate both with

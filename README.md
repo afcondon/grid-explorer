@@ -6,10 +6,12 @@ N-1 contingency analysis, a simulation of protection relays acting over time,
 and topology metrics, over pandapower's `case30` (the MATPOWER case, a
 modified IEEE 30-bus system), with a page to drive them: move the load
 factor, take out a line, change a relay's settings, scrub through what the
-relays do. The hosted demo is the **Stepper**: a protection run stepped
-event by event in your browser, with no server, against power flows
-recorded from pandapower. The **Lab** is the interactive page that needs
-the API running. The operating point, the
+relays do. **The demo** is that program, run on your own machine; its page
+is the **Lab**, which needs the API running. **The replay** is the website's
+stand-in for it, the **Stepper**: a protection run stepped event by event in
+your browser, with no server, the same PureScript compiled to JavaScript
+against power flows recorded from pandapower (`columns/web/public/how/`
+says how). The operating point, the
 verdicts, the relays' runtime, the graph search and the arithmetic are
 PureScript, compiled to Python by [Pythia](https://github.com/afcondon/Pythia)
 (`purepy`). The relays' behaviour is data: two
@@ -356,9 +358,11 @@ redirect of `/` to the Stepper, and the Lab's sentence with no API.
 ## The landing page
 
 `columns/web/public/index.html` is the exhibit's front page: what it is, the
-architecture as a diagram, a slot for a video, a recording of the Stepper
-stepping through the opening run, and links to the Stepper (`stepper/`) and
-the Lab (`lab/`). Plain HTML and CSS
+demo (the Python program and its page, the Lab) as a diagram, a slot for
+a video, a recording of the replay (the Stepper, the website's stand-in for
+the demo) stepping through the opening run, and links to the Stepper
+(`stepper/`), the Lab (`lab/`) and `how/`, a second static page on how the
+replay works, with the drawing of both programs. Plain HTML and CSS
 (`landing.css`), no build step and no JavaScript; its fonts (IBM Plex, SIL
 OFL) and its photograph are self-hosted, so it makes no third-party
 requests. `serve.mjs` serves it at `/`, and so does any plain static host of

@@ -94,7 +94,7 @@ const words = (slide) => {
   if (slide.list) out += `<ul class="limits">${slide.list.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>`;
   if (slide.code) {
     const width = Math.max(...slide.code.map(([c]) => c.length)) + 3;
-    out += `<pre>${slide.code.map(([c, note]) => `${esc(c.padEnd(width))}<span class="c"># ${esc(note)}</span>`).join('\n')}</pre>`;
+    out += `<pre>${slide.code.map(([c, note]) => (note ? `${esc(c.padEnd(width))}<span class="c"># ${esc(note)}</span>` : esc(c))).join('\n')}</pre>`;
     if (slide.body) out += `<p class="body">${esc(slide.body)}</p>`;
   }
   return out;
