@@ -15,6 +15,9 @@
 //                                        directory are named in it (`film`, `work`), and
 //                                        its --web is the whole film made small for the
 //                                        landing page, with a poster from one slide
+//   node video/slideshow.mjs video/pythia.json --loop
+//                                        the landing page's looping recording of the
+//                                        Lab and its still (`loop`), committed
 //
 //   BASE=http://127.0.0.1:3158   the built pages to photograph; by default this
 //                                script serves them itself (serve.mjs, port
@@ -159,6 +162,28 @@ try {
   // --web: beat 03 for the landing page's "Step through it" section, small
   // enough to commit, and its poster: the Stepper as the clip frames it, at
   // 2.000 s (event 6, line 39 trips), screenshotted without the pointer.
+  // --loop: the landing page's looping recording of the Lab (`loop` in the
+  // slides file): one beat, its set-up trimmed off, cropped to the Lab's
+  // diagram and N-1 panel, small, silent, faststart; and its first frame as the
+  // poster, which is also the still shown with reduced motion.
+  if (process.argv.includes('--loop')) {
+    const loop = SHOW.loop;
+    if (!loop) throw new Error('this slides file has no `loop`');
+    const source = path.join(OUT, 'beats', `${loop.clip}.mp4`);
+    if (!fs.existsSync(source)) throw new Error(`no ${path.relative(ROOT, source)}: film it first (video/capture.mjs --beats ${SHOW.beats} ${loop.clip})`);
+    const file = path.join(ROOT, loop.file);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const vf = `crop=${loop.crop},scale=${loop.width}:-2:flags=lanczos,format=yuv420p`;
+    ffmpeg(['-ss', String(loop.from), '-i', source, '-vf', vf, '-c:v', 'libx264', '-preset', 'veryslow', '-crf', String(loop.crf),
+      '-r', String(FPS), '-g', String(2 * FPS), '-an', '-movflags', '+faststart', '-map_metadata', '-1', file]);
+    ffmpeg(['-i', file, '-frames:v', '1', '-q:v', '3', path.join(ROOT, loop.poster)]);
+    await browser.close();
+    for (const f of [loop.file, loop.poster]) console.log(`${f}: ${(fs.statSync(path.join(ROOT, f)).size / 1e6).toFixed(2)} MB`);
+    console.log(`${loop.file}: ${duration(file).toFixed(2)} s`);
+    stop();
+    process.exit(0);
+  }
+
   // --web for a film (the Pythia one): the whole film, made small for the
   // landing page, and its poster, a slide, made small too. The film must be
   // built first.

@@ -35,7 +35,7 @@
       <hr class="rule">
       <p class="claim">A demo of Pythia, a Python backend for PureScript. Write PureScript; use pandapower.</p>
       <p class="held">pandapower is a power-systems library with no equivalent in JavaScript. The demo runs on your own machine as one Python process: the analysis is PureScript compiled by Pythia, and every power flow is pandapower’s.</p>
-      <p class="lead-links"><a class="primary" href="#run">Run the demo</a><a class="secondary" href="#watch">Watch it</a><a class="quiet" href="stepper/">or step through a replay</a></p>
+      <p class="lead-links"><a class="primary" href="#run">Run the demo</a><a class="quiet" href="stepper/">or step through a replay</a></p>
     </div>
 
     <section id="what" aria-labelledby="what-h">
@@ -43,9 +43,13 @@
       <h2 id="what-h">What it does</h2>
       <p>A power network is buses, the points where lines meet, loads draw power and generators feed it in, joined by lines. This one is case30, a standard test network as pandapower ships it: 30 buses and 41 lines.</p>
       <p>Take one line out and its power moves onto the others. Is another line now carried past its rating, does a bus’s voltage sag below its limit, is any load cut off? Asking that of every line in turn is N-1, a planner’s first screen: 41 outages, each an AC power flow solved by pandapower, each judged in PureScript.</p>
-      <figure class="still">
-        <img src="images/lab-n1.jpg" width="1200" height="832" loading="lazy" alt="The 30-bus network as the Lab draws it, buses as bars, lines between them. Line 9, between buses 5 and 7, is drawn heavy and red, and line 39, from bus 7 to bus 27, red: taking line 9 out overloads line 39.">
-        <figcaption>The Lab at load factor 0.70, every line coloured by its worst loading under N-1, and drawn heavier the worse it is to lose: 2 critical, 5 warning, 34 safe. Line 9 out puts line 39 at 101.7 % of its rating.</figcaption>
+      <!-- A recording of the Lab, looping like a GIF: video/pythia.json `loop`,
+           made by `node video/slideshow.mjs video/pythia.json --loop`. With
+           reduced motion the still (its first frame) is shown instead. -->
+      <figure class="still loop">
+        <video src="video/lab-loop.mp4" poster="images/lab-loop.jpg" width="1280" height="630" autoplay loop muted playsinline preload="auto" aria-describedby="loop-cap"></video>
+        <img class="still-frame" src="images/lab-loop.jpg" width="1280" height="630" alt="The Lab's N-1 view: the 30-bus network drawn as buses and lines, line 9 and line 39 in red, and beside it the load factor at 0.70 and the count 2 critical, 5 warning, 34 safe.">
+        <figcaption id="loop-cap">A recording of the Lab running against pandapower. The load factor moves from 0.70 to 0.90 and back; each time pandapower solves the 41 outages again, PureScript judges them, and the network recolours: 2 critical at 0.70, 20 at 0.90.</figcaption>
       </figure>
     </section>
 
@@ -287,35 +291,42 @@ get app path handler = runFn3 getImpl app path handler</code></pre>
       <p>For most Python programmers, do. This is for a PureScript programmer who needs a Python library. Their real alternative is a small Python service beside their PureScript, and a JSON contract between the two kept by hand.</p>
 
       <h3>What it costs</h3>
-      <p><b>More code.</b> The same analysis is in this repository in plain Python too, as the reference the PureScript is checked against:</p>
-      <div class="table-wrap">
-      <table class="figures" id="lines">
-        <thead><tr><th scope="col">What</th><th scope="col">Lines</th><th scope="col">Without blanks and comments</th></tr></thead>
-        <tbody>
-          <tr data-count="native/grid_native.py native/protection_native.py"><th scope="row">Plain Python: the reference<span>native/grid_native.py, protection_native.py</span></th><td data-kind="lines">1,038</td><td data-kind="code">820</td></tr>
-          <tr data-count="core/src devices/src"><th scope="row">PureScript: the analysis and the relays<span>core/src, devices/src</span></th><td data-kind="lines">3,529</td><td data-kind="code">2,484</td></tr>
-          <tr data-count="api/src columns/python/src"><th scope="row">PureScript: the API contract and the server<span>api/src, columns/python/src</span></th><td data-kind="lines">1,222</td><td data-kind="code">857</td></tr>
-          <tr data-count="columns/python/ffi-py/Grid_Pandapower_foreign.py"><th scope="row">Python at the seam<span>Grid_Pandapower_foreign.py</span></th><td data-kind="lines">434</td><td data-kind="code">292</td></tr>
-        </tbody>
-      </table>
-      </div>
-      <p class="aside">Counted as <code>wc -l</code> counts, every line of every <code>.purs</code> or <code>.py</code> file named; the second column leaves out blank lines and lines that are only a comment (Python docstrings are counted). The comparison is rough, because the reference does less: no HTTP API, no request validation, no codecs, nothing for the replay. The PureScript’s count includes 567 lines (<code>Grid.Stepper</code>, <code>Grid.Transcript</code>, <code>Grid.Scenarios</code>) that exist for the replay and for checking JavaScript against Python. Even so, the PureScript and its Python seam come to four or five times the reference.</p>
-
-      <p><b>Some time.</b> The same answers, timed against the reference (<code>native/compare.py</code>, median of three runs, Mac mini M4, 30 November 2026, case30 at load factor 0.7):</p>
-      <div class="table-wrap">
-      <table class="figures" id="speed">
-        <thead><tr><th scope="col">Request</th><th scope="col">Whole request</th><th scope="col">Inside pandapower</th><th scope="col">PureScript share</th></tr></thead>
-        <tbody>
-          <tr data-readme="contingency (42 solves, 1 crossing)"><th scope="row">N-1, 42 solves</th><td>1.07x</td><td>1.01x</td><td>8.9 %</td></tr>
-          <tr data-readme="metrics (1 solve)"><th scope="row">Metrics, 1 solve</th><td>3.12x</td><td>0.99x</td><td>74.9 %</td></tr>
-          <tr data-readme="protection, line 9 out at 0.7 (3 solves)"><th scope="row">Protection run, line 9 out, 3 solves</th><td>1.89x</td><td>1.02x</td><td>51.8 %</td></tr>
-          <tr data-readme="protection, line 27 out at 1.0 (11 solves)"><th scope="row">Protection run, line 27 out at 1.0, 11 solves</th><td>1.72x</td><td>1.01x</td><td>42.8 %</td></tr>
-        </tbody>
-      </table>
-      </div>
-      <p class="aside">The whole request is the PureScript program’s wall clock over the reference’s (the README calls it the architecture tax). Inside pandapower is pandapower’s own time here over its time in the reference, for the same answer: near 1.00, the seam did not change the computation. The PureScript share is the part of the request spent in compiled PureScript. The numbers move a few percent between runs; read the shape, not the third digit. Metrics’ 3x is graph arithmetic done in PureScript that the reference leaves to networkx.</p>
-
-      <p><b>A younger toolchain.</b> Pythia is built from source, and two faults found in this project were the translation’s, not the program’s: a comparison with NaN that answered true under Pythia and false in JavaScript, and <code>Int</code> arithmetic that wrapped in JavaScript and not in Python. Both are fixed or fenced, and each is now held by a check.</p>
+      <ul class="notes costs">
+        <li id="cost-code"><b>More code</b><p>About five times the plain-Python reference: <span data-sum="lines">4,751</span> lines of PureScript and <span data-sum="seam">434</span> of Python at the seam, against <span data-sum="reference">1,038</span>. The reference does less, so the comparison is rough.</p>
+          <details>
+            <summary>Details</summary>
+          <div class="table-wrap">
+          <table class="figures" id="lines">
+            <thead><tr><th scope="col">What</th><th scope="col">Lines</th><th scope="col">Without blanks and comments</th></tr></thead>
+            <tbody>
+              <tr data-count="native/grid_native.py native/protection_native.py"><th scope="row">Plain Python: the reference<span>native/grid_native.py, protection_native.py</span></th><td data-kind="lines">1,038</td><td data-kind="code">820</td></tr>
+              <tr data-count="core/src devices/src"><th scope="row">PureScript: the analysis and the relays<span>core/src, devices/src</span></th><td data-kind="lines">3,529</td><td data-kind="code">2,484</td></tr>
+              <tr data-count="api/src columns/python/src"><th scope="row">PureScript: the API contract and the server<span>api/src, columns/python/src</span></th><td data-kind="lines">1,222</td><td data-kind="code">857</td></tr>
+              <tr data-count="columns/python/ffi-py/Grid_Pandapower_foreign.py"><th scope="row">Python at the seam<span>Grid_Pandapower_foreign.py</span></th><td data-kind="lines">434</td><td data-kind="code">292</td></tr>
+            </tbody>
+          </table>
+          </div>
+          <p class="aside">Counted as <code>wc -l</code> counts, every line of every <code>.purs</code> or <code>.py</code> file named; the second column leaves out blank lines and lines that are only a comment (Python docstrings are counted). The comparison is rough, because the reference does less: no HTTP API, no request validation, no codecs, nothing for the replay. The PureScript’s count includes 567 lines (<code>Grid.Stepper</code>, <code>Grid.Transcript</code>, <code>Grid.Scenarios</code>) that exist for the replay and for checking JavaScript against Python. Even so, the PureScript and its Python seam come to about five times the reference.</p>
+          </details></li>
+        <li id="cost-time"><b>Some time</b><p>Each request takes <span data-range="whole">1.07x to 3.12x</span> the reference’s wall clock. pandapower’s own time is unchanged (<span data-range="inside">0.99x to 1.02x</span>): the extra is the compiled PureScript, not the seam.</p>
+          <details>
+            <summary>Details</summary>
+          <div class="table-wrap">
+          <table class="figures" id="speed">
+            <thead><tr><th scope="col">Request</th><th scope="col">Whole request</th><th scope="col">Inside pandapower</th><th scope="col">PureScript share</th></tr></thead>
+            <tbody>
+              <tr data-readme="contingency (42 solves, 1 crossing)"><th scope="row">N-1, 42 solves</th><td>1.07x</td><td>1.01x</td><td>8.9 %</td></tr>
+              <tr data-readme="metrics (1 solve)"><th scope="row">Metrics, 1 solve</th><td>3.12x</td><td>0.99x</td><td>74.9 %</td></tr>
+              <tr data-readme="protection, line 9 out at 0.7 (3 solves)"><th scope="row">Protection run, line 9 out, 3 solves</th><td>1.89x</td><td>1.02x</td><td>51.8 %</td></tr>
+              <tr data-readme="protection, line 27 out at 1.0 (11 solves)"><th scope="row">Protection run, line 27 out at 1.0, 11 solves</th><td>1.72x</td><td>1.01x</td><td>42.8 %</td></tr>
+            </tbody>
+          </table>
+          </div>
+          <p class="aside">The whole request is the PureScript program’s wall clock over the reference’s (the README calls it the architecture tax). Inside pandapower is pandapower’s own time here over its time in the reference, for the same answer: near 1.00, the seam did not change the computation. The PureScript share is the part of the request spent in compiled PureScript. The numbers move a few percent between runs; read the shape, not the third digit. Metrics’ 3x is graph arithmetic done in PureScript that the reference leaves to networkx.</p>
+          </details></li>
+        <li id="cost-toolchain"><b>A younger toolchain</b><p>Pythia is built from source, and two faults found here were the translation’s, not the program’s: a comparison with NaN that answered true under Pythia and false in JavaScript, and <code>Int</code> arithmetic that wrapped in JavaScript and not in Python. Both are fixed or fenced, and held by a check.</p></li>
+        <li id="cost-boundary"><b>A boundary to design and keep</b><p>Everything that crosses needs a type and a codec, on both sides. And the Python at the seam is still Python you write and debug: keeping solves independent, and the lock without which two requests overwrote each other’s network and both reviewers measured wrong answers marked as successes.</p></li>
+      </ul>
 
       <h3>What it buys</h3>
       <ul class="notes buys">
@@ -325,8 +336,8 @@ get app path handler = runFn3 getImpl app path handler</code></pre>
         <li><b>A binding per library, not per program</b><p>The pandapower binding is written once against <code>Grid.Solver</code>, and anything written against that interface uses it as it is. The Flask binding knows nothing of power systems.</p></li>
       </ul>
 
-      <h3>One function, both ways</h3>
-      <p>The verdict’s first step, in each language: which limit a loading crosses, and how two levels compare.</p>
+      <h3>Example of the costs and benefits</h3>
+      <p>Here’s how this all looks in practice: the code in each language, side by side, showing which limit a loading crosses and how two levels compare.</p>
       <div class="pair">
         <figure class="code">
           <figcaption>PureScript: core/src/Grid/Severity.purs</figcaption>
@@ -379,19 +390,8 @@ def _worse(a, b):
       </table>
     </section>
 
-    <section id="watch" aria-labelledby="watch-h">
-      <div class="num">6</div>
-      <h2 id="watch-h">Watch</h2>
-      <figure class="still film">
-        <video src="video/grid-explorer-pythia.mp4" poster="images/pythia-poster.jpg" width="1280" height="720" controls muted playsinline preload="metadata" aria-describedby="film-cap">
-          <a href="video/grid-explorer-pythia.mp4">The film, as an MP4 file</a>
-        </video>
-        <figcaption id="film-cap">The demo in 2:15, without sound: the Lab live against pandapower, the four calls at the seam in code, and why not just write it in Python. Its code is quoted from the same files as this page.</figcaption>
-      </figure>
-    </section>
-
     <section id="run" aria-labelledby="run-h">
-      <div class="num">7</div>
+      <div class="num">6</div>
       <h2 id="run-h">Run the demo</h2>
       <p>The demo is the Python program and its page, the Lab: move the load factor, take out any line, change every relay setting, and read N-1 over all 41 lines, every answer solved by pandapower on your own machine.</p>
       <h3>What you need</h3>
@@ -409,20 +409,19 @@ make run      # API on 127.0.0.1:3033, pages on http://localhost:3034</code></pr
     </section>
 
     <section id="limits" aria-labelledby="limits-h">
-      <div class="num">8</div>
-      <h2 id="limits-h">What the model is, and is not</h2>
-      <p>It is fair to call it a steady-state N-1 screen and a protection-logic simulation over AC power flows, built to show analysis written in PureScript around a solver in Python. It is not a model of how a real network is run or protected.</p>
+      <div class="num">7</div>
+      <h2 id="limits-h">What is simplified</h2>
+      <p>This is a demo of driving pandapower from PureScript, not a study of a real network. The power flows are pandapower’s, and they are the real thing; the scenario around them is kept deliberately simple.</p>
       <ul class="limits">
-        <li>Between events the network is in steady state. This is not a transient or a stability simulation.</li>
-        <li>There are no faults. The disturbance is a line taken out, and the relays act on the overload that follows, with illustrative settings, not any utility’s.</li>
-        <li>N-1 opens lines one at a time; generator outages are not part of it, and only the lower voltage limit is checked.</li>
-        <li>The load factor scales every load and generator pro rata. It is not an economic dispatch.</li>
+        <li>Between events the network is in steady state: there are no faults and no transients. A line is taken out, and the relays act on the overload that follows.</li>
+        <li>The relay settings are illustrative, not any utility’s.</li>
+        <li>The load factor scales every load and generator together, pro rata.</li>
         <li>Python and JavaScript agreeing says the source means the same on both. It does not say the model is right.</li>
       </ul>
     </section>
 
     <section id="replay" aria-labelledby="replay-h">
-      <div class="num">9</div>
+      <div class="num">8</div>
       <h2 id="replay-h">The relays, and the replay</h2>
       <p>The demo also runs protection relays over time: take a line out, and each relay on an overloaded line trips, recloses and locks out, solved again by pandapower after every breaker operation. The relays are Glassbox state machines, two JSON files the program loads at start.</p>
       <p>This site carries a replay of the demo: the same PureScript compiled to JavaScript, stepping through pandapower’s recorded answers in your browser, with each relay’s state machine drawn from its file.</p>
@@ -433,7 +432,7 @@ make run      # API on 127.0.0.1:3033, pages on http://localhost:3034</code></pr
     </section>
 
     <section id="credits" aria-labelledby="credits-h">
-      <div class="num">10</div>
+      <div class="num">9</div>
       <h2 id="credits-h">Credits</h2>
       <dl class="credits">
         <div><dt>pandapower</dt><dd>The power flow and the N-1 sweep. <a href="https://www.pandapower.org/">pandapower.org</a></dd></div>

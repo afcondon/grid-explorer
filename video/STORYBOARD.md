@@ -6,7 +6,7 @@ The repository has two front doors, and a film for each.
 
 | Film | Door | Story | Built by | Output |
 |---|---|---|---|---|
-| **The Pythia film** | Pythia: the landing page (`columns/web/public/index.html`) | Write PureScript, use pandapower: the Lab live, the four-call seam in code, why not just Python | `node video/slideshow.mjs video/pythia.json`, then `--web` for the page's copy | `build/video/grid-explorer-pythia.mp4`; `columns/web/public/video/grid-explorer-pythia.mp4` (committed) |
+| **The Pythia film** | Pythia (for use off the page; the landing page shows only a loop of the Lab, below) | Write PureScript, use pandapower: the Lab live, the four-call seam in code, why not just Python | `node video/slideshow.mjs video/pythia.json`, then `--web` for a 1280 copy | `build/video/grid-explorer-pythia.mp4`; `build/video/grid-explorer-pythia-1280.mp4` |
 | **The Glassbox draft** | Glassbox: relays as data, the Stepper, the replay (its own page is to come) | The relays' story, then the replay, in an appendix | `node video/slideshow.mjs` (`video/slides.json`, unchanged) | `build/video/grid-explorer-slideshow.mp4` |
 
 Both are built by the same machinery: `video/slideshow.mjs` takes a slides
@@ -64,16 +64,35 @@ locale override and an `AppleLocale` argument all failed to change it), so
 `pythia-beats.json` sets `numbersAsText`, which shows them as text inputs in
 the film's copy of the page.
 
-**The landing page's copy** (`--web`) is the whole film at 1280x720, CRF 30,
-faststart, committed with its poster (`images/pythia-poster.jpg`, the
-film's own frame from the title slide). `check/landing.mjs` holds it under
-8 MB.
+**A 1280 copy** (`--web`) is the whole film at 1280x720, CRF 26, faststart,
+with a poster (the film's own frame from the title slide), both in
+`build/video/`. It was on the landing page for a day (2 December 2026) and
+was taken off: the page now opens on a loop of the Lab instead.
+
+### The landing page's loop (2026-12-02)
+
+The owner asked for a GIF of the demo in place of the Lab's still in "What
+it does". It is a looping video, which behaves like a GIF and is far smaller
+and sharper: `columns/web/public/video/lab-loop.mp4`, 1280x630, 12.0 s,
+CRF 23, about 0.4 MB, with its first frame as the poster
+(`images/lab-loop.jpg`), shown as an `<img>` in its place with
+`prefers-reduced-motion: reduce`, and in print.
+
+It is beat `p0-loop` of `video/pythia-beats.json`: the Lab's N-1 view, the
+load factor dragged from 0.70 to 0.90 and back, with rests, so the last
+frame is the first. Its first 3 s set the page up and are trimmed off; it is
+cropped to the top 944 px of the 1920 frame (the diagram, the operating
+point, the counts and the first outages). With the API running and `BASE`
+set as above:
+
+    node video/capture.mjs --beats video/pythia-beats.json p0-loop
+    node video/slideshow.mjs video/pythia.json --loop
 
 ## The Glassbox draft: a slideshow, with two clips (2026-12-01)
 
 This is the Glassbox door's draft. It stays as it was built; its clip of
-line 9 (`video/line-9.mp4`) is no longer on the landing page, which now
-plays the Pythia film, and is kept for the Glassbox page to come.
+line 9 (`video/line-9.mp4`) is no longer on the landing page and is kept
+for the Glassbox page to come.
 
 The narrated film planned below was captured in full and watched, and
 judged less successful as a story than hoped. It is replaced by a silent
@@ -163,8 +182,8 @@ committed, as the page's images are, and served straight from
 `node video/slideshow.mjs --web` after re-filming beat 03
 (`node video/capture.mjs 03-story`). `serve.mjs` answers byte ranges, which
 Safari needs to play the clip and every browser uses to seek;
-`check/landing.mjs` and `check/page.mjs` now hold the Pythia film, the
-landing page's video, to the same rules (file, poster, ranges).
+`check/landing.mjs` and `check/page.mjs` now hold the landing page's loop
+to the same rules (file, poster, ranges).
 
 ## The film (superseded)
 

@@ -17,8 +17,8 @@
   "checks": 361,
   "web": {
     "whole": true,
-    "file": "columns/web/public/video/grid-explorer-pythia.mp4",
-    "poster": "columns/web/public/images/pythia-poster.jpg",
+    "file": "build/video/grid-explorer-pythia-1280.mp4",
+    "poster": "build/video/grid-explorer-pythia-poster.jpg",
     "posterSlide": "p01-title",
     "width": 1280,
     "height": 720,
@@ -224,5 +224,14 @@
       ],
       "body": "Then open localhost:3034/lab/. make check passes {checks} checks."
     }
-  ]
+  ],
+  "loop": {
+    "clip": "p0-loop",
+    "from": 3,
+    "crop": "1920:944:0:0",
+    "width": 1280,
+    "crf": 23,
+    "file": "columns/web/public/video/lab-loop.mp4",
+    "poster": "columns/web/public/images/lab-loop.jpg"
+  }
 }

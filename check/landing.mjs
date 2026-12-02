@@ -5,8 +5,9 @@
 // the demo and points to the replay from one section near the end; its code
 // is verbatim from the files it names (so the page cannot drift from the
 // code), its line counts are recounted here and its timings are the README's;
-// its film is a local, faststart MP4 with a poster. how/ quotes the
-// recording's own figures. (That serve.mjs answers the film's byte ranges is
+// its loop of the Lab is a small local MP4 that plays like a GIF, with a
+// still for reduced motion. how/ quotes the recording's own figures. (That
+// serve.mjs answers the loop's byte ranges is
 // checked in check/page.mjs, which runs the server.)
 //
 //   node check/landing.mjs        (part of `make check`)
@@ -66,12 +67,15 @@ check('it leads with running the demo, not with the replay',
   /<div class="head">[\s\S]*?<p class="lead-links"><a class="primary" href="#run">/.test(live));
 check('the replay is pointed to from one section near the end, with the Stepper and how/',
   section('replay').includes('href="stepper/"') && section('replay').includes('href="how/"')
-  && ['what', 'seam', 'python', 'why', 'others', 'watch'].every((id) => section(id) && !section(id).includes('href="stepper/"') && !section(id).includes('href="how/"')));
+  && ['what', 'seam', 'python', 'why', 'others'].every((id) => section(id) && !section(id).includes('href="stepper/"') && !section(id).includes('href="how/"')));
 check('the sections run in the order of the story',
-  ['what', 'seam', 'python', 'why', 'others', 'watch', 'run', 'limits', 'replay', 'credits'].map((id) => live.indexOf(`<section id="${id}"`)).every((at, i, all) => at > 0 && (i === 0 || at > all[i - 1])));
+  ['what', 'seam', 'python', 'why', 'others', 'run', 'limits', 'replay', 'credits'].map((id) => live.indexOf(`<section id="${id}"`)).every((at, i, all) => at > 0 && (i === 0 || at > all[i - 1])));
 check('it never calls the Stepper the demo', !/Stepper is the demo|the demo to use/i.test(html));
-check('it keeps the model caveat that agreement is not correctness',
-  section('limits').includes('Python and JavaScript agreeing says the source means the same on both. It does not say the model is right.'));
+check('"What is simplified": a friendly opening and at most four items, the last that agreement is not correctness',
+  /<h2 id="limits-h">What is simplified<\/h2>/.test(section('limits')) && !/It is fair to call it/.test(section('limits'))
+  && section('limits').includes('The power flows are pandapower’s, and they are the real thing')
+  && (section('limits').match(/<li>/g) ?? []).length <= 4
+  && section('limits').includes('Python and JavaScript agreeing says the source means the same on both. It does not say the model is right.'));
 check('no credit is set over the photograph', !/<figure class="photo">[\s\S]*?<figcaption/.test(html.split('</figure>')[0] + '</figure>'));
 check('the photograph is credited in the credits', /<dt>Photograph<\/dt><dd>[^<]*Andrew Condon/.test(html));
 
@@ -160,16 +164,44 @@ const wrongTimes = speed.flatMap(([, name, row]) => {
   return page.join(' ') === want.join(' ') ? [] : [`${name}: page ${page.join(' ')}, README ${want.join(' ')}`];
 });
 check('the timings on the page are the README\'s (four rows: whole request, inside pandapower, PureScript share)', speed.length === 4 && wrongTimes.length === 0, wrongTimes.join('; '));
+// "Why not just write it in Python?": four costs and four benefits, in the
+// same form; the costs' figures folded into <details>, closed; and the
+// sentence left showing carries the headline figure, which must be the sum of
+// the counted rows and the range of the README's.
+const why = section('why');
+const costs = (/<ul class="notes costs">([\s\S]*?)<\/ul>/.exec(why) ?? ['', ''])[1];
+const buys = (/<ul class="notes buys">([\s\S]*?)<\/ul>/.exec(why) ?? ['', ''])[1];
+const items = (list) => (list.match(/<li\b[^>]*><b>[^<]+<\/b><p>/g) ?? []).length;
+check('four costs and four benefits, each a bold lead and a short paragraph', items(costs) === 4 && items(buys) === 4, `${items(costs)} costs, ${items(buys)} benefits`);
+const folds = [...costs.matchAll(/<details\b([^>]*)>\s*<summary>Details<\/summary>([\s\S]*?)<\/details>/g)];
+check('the line counts and the timings are each in a closed <details>, under a "Details" summary',
+  folds.length === 2 && folds.every(([, a]) => !/\bopen\b/.test(a)) && folds[0][2].includes('id="lines"') && folds[1][2].includes('id="speed"'));
+const countOf = (paths) => counted(paths.split(' ').flatMap(filesUnder)).lines;
+const spanOf = (kind, name) => (new RegExp(`data-${kind}="${name}">([^<]*)<`).exec(costs) ?? [])[1];
+const psLines = countOf('core/src devices/src') + countOf('api/src columns/python/src');
+const headline = { lines: figure(psLines), seam: figure(countOf('columns/python/ffi-py/Grid_Pandapower_foreign.py')), reference: figure(countOf('native/grid_native.py native/protection_native.py')) };
+const ratio = (psLines + countOf('columns/python/ffi-py/Grid_Pandapower_foreign.py')) / countOf('native/grid_native.py native/protection_native.py');
+check('"More code" says the counted totals and "about five times", and that is the ratio',
+  Object.entries(headline).every(([k, v]) => spanOf('sum', k) === v) && /About five times/.test(costs) && Math.round(ratio) === 5,
+  `${Object.entries(headline).map(([k, v]) => `${k} ${spanOf('sum', k)}/${v}`).join(', ')}; ratio ${ratio.toFixed(2)}`);
+const column = (i) => speed.map(([, , row]) => [...row.matchAll(/<td>([^<]*)<\/td>/g)].map((m) => m[1].trim())[i]).filter(Boolean);
+const rangeOf = (cells) => { const n = cells.map((c) => parseFloat(c)); const lo = cells[n.indexOf(Math.min(...n))]; const hi = cells[n.indexOf(Math.max(...n))]; return `${lo} to ${hi}`; };
+check('"Some time" says the range of the whole request and of pandapower\'s own time, as the table has them',
+  spanOf('range', 'whole') === rangeOf(column(0)) && spanOf('range', 'inside') === rangeOf(column(1)),
+  `${spanOf('range', 'whole')} / ${rangeOf(column(0))}; ${spanOf('range', 'inside')} / ${rangeOf(column(1))}`);
+check('the worked example is titled and introduced as asked',
+  why.includes('<h3>Example of the costs and benefits</h3>') && why.includes('Here’s how this all looks in practice: the code in each language, side by side, showing which limit a loading crosses and how two levels compare.'));
 check('the pandapower issue it names is the one the upstream note records',
   live.includes('https://github.com/e2nIEE/pandapower/issues/3388') && fs.readFileSync(path.join(repo, 'upstream/pandapower-run-contingency-cause.md'), 'utf8').includes('e2nIEE/pandapower/issues/3388'));
 
-// The film in "Watch": a local MP4, small enough to commit, that a browser
-// can start before it has the whole file, with a poster, and that plays only
-// when asked.
+// The Lab, looping in "What it does": a local MP4, small, that a browser can
+// start before it has the whole file, playing like a GIF (autoplay, loop,
+// muted, inline, no controls), with a poster; and the same picture as a still,
+// shown in its place with reduced motion.
 const videos = [...live.matchAll(/<video\b([^>]*)>/g)].map((m) => m[1]);
 const attr = (tag, name) => (new RegExp(`\\b${name}="([^"]*)"`).exec(tag) ?? [])[1];
 const has = (tag, name) => new RegExp(`\\b${name}(?:[\\s=>]|$)`).test(tag);
-check('the page has one video', videos.length === 1, `${videos.length}`);
+check('the page has one video, the loop in "What it does"', videos.length === 1 && /<video\b/.test(section('what')), `${videos.length}`);
 const video = videos[0] ?? '';
 const src = attr(video, 'src') ?? '';
 const poster = attr(video, 'poster') ?? '';
@@ -177,13 +209,18 @@ const mp4 = path.join(root, src);
 check('its file is local, an MP4, and there', /^[^:/][^:]*\.mp4$/.test(src) && fs.existsSync(mp4), src);
 const bytes = src && fs.existsSync(mp4) && fs.statSync(mp4).isFile() ? fs.readFileSync(mp4) : Buffer.alloc(0);
 const at = (box) => bytes.indexOf(Buffer.from(box, 'latin1'));
-check('it is an MP4 with its index first (faststart), under 8 MB',
-  bytes.subarray(4, 8).toString('latin1') === 'ftyp' && at('moov') > 0 && at('moov') < at('mdat') && bytes.length < 8e6, `${(bytes.length / 1e6).toFixed(2)} MB`);
+check('it is an MP4 with its index first (faststart), under 2 MB',
+  bytes.subarray(4, 8).toString('latin1') === 'ftyp' && at('moov') > 0 && at('moov') < at('mdat') && bytes.length < 2e6, `${(bytes.length / 1e6).toFixed(2)} MB`);
 check('its poster is local and there', /\.(jpg|png)$/.test(poster) && !/^https?:/.test(poster) && fs.existsSync(path.join(root, poster)), poster);
-check('it has controls, is muted, plays inline, loads only its metadata, and never plays by itself',
-  has(video, 'controls') && has(video, 'muted') && has(video, 'playsinline') && attr(video, 'preload') === 'metadata' && !has(video, 'autoplay'), video.trim());
-check('it is in "Watch", with a caption that says what it shows and how long it is',
-  /<video\b/.test(section('watch')) && /<figcaption[^>]*>[^<]*\d:\d\d[^<]*<\/figcaption>/.test(section('watch')));
+check('it plays like a GIF: autoplay, loop, muted, inline, no controls',
+  has(video, 'autoplay') && has(video, 'loop') && has(video, 'muted') && has(video, 'playsinline') && !has(video, 'controls'), video.trim());
+const css = fs.readFileSync(path.join(root, 'landing.css'), 'utf8');
+check('with reduced motion its still is shown instead: an <img> of the poster, swapped in by CSS',
+  new RegExp(`<img class="still-frame" src="${poster.replace(/[.]/g, '\\.')}"[^>]*\\balt="[^"]+"`).test(section('what'))
+  && /@media \(prefers-reduced-motion: reduce\) \{\s*\.loop video \{ display: none; \}\s*\.loop \.still-frame \{ display: block; \}/.test(css));
+check('its caption says it is a recording of the Lab running against pandapower',
+  /<figcaption id="loop-cap">A recording of the Lab running against pandapower\./.test(section('what')));
+check('nothing on the page is the Pythia film or a "Watch" section', !/grid-explorer-pythia|id="watch"|href="#watch"/.test(live));
 
 // How the replay works (how/): the same rules, links back to both, its
 // picture there, and the recording's figures as the page quotes them.

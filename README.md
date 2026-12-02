@@ -360,22 +360,24 @@ redirect of `/` to the Stepper, and the Lab's sentence with no API.
 `columns/web/public/index.html` is the exhibit's front page, and it is the
 **Pythia** door: "A demo of Pythia, a Python backend for PureScript. Write
 PureScript; use pandapower." It says what the program does (N-1 on case30,
-with the Lab's picture), then shows the seam in real code (the `Solver`
+with a looping recording of the Lab running against pandapower), then shows the seam in real code (the `Solver`
 record, the whole `Grid.Pandapower` binding, the calls into pandapower from
 the foreign file), what stays in Python and what does not (the foreign
 file's header, the NaN-as-`null` rule and the `Maybe` in the type, JSON as
 a choice for this boundary, Flask driven the other way), and why not just
-write it in Python: the cost in lines (counted) and time (the table below,
-"What the architecture costs"), what it buys, one function in both
-languages, and a table of the other ways to reach a Python library. Then the
-Pythia film, how to run the demo, what the model is and is not, and, near
+write it in Python: four costs (more code, some time, a younger toolchain,
+a boundary to design and keep; the counted lines and the timings, from the
+table below, "What the architecture costs", folded under each), four
+benefits, a worked example in both languages, and a table of the other ways
+to reach a Python library. Then how to run the demo, what is simplified,
+and, near
 the end, one section on the relays and the replay that points to the
 Stepper and to `how/`, a second static page on how the replay works. The
 **Glassbox** door (relays as data, the Stepper, the replay) will get a page
 of its own.
 
 Plain HTML and CSS (`landing.css`), no build step and no JavaScript; its
-fonts (IBM Plex, SIL OFL), its photograph and its film are self-hosted, so it
+fonts (IBM Plex, SIL OFL), its photograph and its loop are self-hosted, so it
 makes no third-party requests (it links out, in the credits and the table of
 other routes). `serve.mjs` serves it at `/`, and so does any plain static
 host of `columns/web/public`.
@@ -383,13 +385,16 @@ host of `columns/web/public`.
 `check/landing.mjs` holds the page to the repository: every code block is
 verbatim from the file it names (an ellipsis marks lines left out), and so
 is every code slide of the Pythia film; the line counts are counted again
-from the files; the timings are this README's table; and the film is a
-local, faststart MP4 under 8 MB with a poster. The film is
-`columns/web/public/video/grid-explorer-pythia.mp4` (1280x720, committed
-with `images/pythia-poster.jpg`), made by `node video/slideshow.mjs
-video/pythia.json --web` (see `video/STORYBOARD.md`). A static host has to
-answer byte ranges for Safari to play it; `serve.mjs` does, and
-`check/page.mjs` asks it for them.
+from the files, as are the totals the costs quote; the timings are this
+README's table, and the range the costs quote is its range; and the loop is
+a local, faststart MP4 under 2 MB with a poster, which is also the still
+shown with reduced motion. The loop is `columns/web/public/video/lab-loop.mp4`
+(1280x630, 12 s, committed with `images/lab-loop.jpg`), made by
+`node video/slideshow.mjs video/pythia.json --loop` from the beat `p0-loop`
+of `video/pythia-beats.json` (see `video/STORYBOARD.md`). A static host has
+to answer byte ranges for Safari to play it; `serve.mjs` does, and
+`check/page.mjs` asks it for them. The Pythia film itself is not on the
+page; it builds for use elsewhere.
 
 The photograph is Andrew's, "Pylons looking towards Tarrès, above Sant
 Bonifaci". It is far taller than its column, so where the browser supports

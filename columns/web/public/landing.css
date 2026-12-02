@@ -242,7 +242,33 @@ p.aside { font-size: 15px; line-height: calc(var(--b) * 3); }
   .ways td:last-child::before { content: "Cost: "; font-weight: 500; color: var(--ink); }
 }
 
-.buys { margin-top: calc(var(--b) * 1); }
+.buys, .costs { margin-top: calc(var(--b) * 1); }
+
+/* a cost's figures, folded: <details> with a quiet summary, no script. Open,
+   the item takes the whole width so its table has room. */
+.costs details { margin: var(--b) 0 calc(var(--b) * 1); }
+.costs summary { display: inline-flex; align-items: baseline; gap: 8px; cursor: pointer; list-style: none; font: 500 13px/calc(var(--b) * 3) var(--mono); color: var(--grey-3); }
+.costs summary::-webkit-details-marker { display: none; }
+.costs summary::before { content: "+"; display: inline-block; width: 1ch; color: var(--signal); }
+.costs details[open] > summary::before { content: "\2212"; }
+.costs summary:hover { color: var(--ink); }
+.costs summary:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+.costs details[open] > summary { margin-bottom: var(--b); }
+.costs details .table-wrap { margin-top: 0; }
+.costs li:has(details[open]) { grid-column: 1 / -1; }
+
+/* the Lab, looping: a still in its place with reduced motion, and in print */
+.loop video { display: block; width: 100%; height: auto; aspect-ratio: 1280 / 630; background: var(--paper); border: 1px solid var(--grey-2); }
+.loop .still-frame { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .loop video { display: none; }
+  .loop .still-frame { display: block; }
+}
+@media print {
+  .loop video { display: none; }
+  .loop .still-frame { display: block; }
+  .costs summary { display: none; }
+}
 .still.small { max-width: 30em; }
 .still a { display: block; }
 

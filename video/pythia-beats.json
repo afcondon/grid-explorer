@@ -211,6 +211,75 @@
           ]
         }
       ]
+    },
+    {
+      "id": "p0-loop",
+      "title": "The landing page's loop",
+      "why": "For the landing page's first picture: the Lab's N-1 view, the load factor dragged from 0.70 to 0.90 and back, so the last frame is the first and it loops without a cut. The first 3 s set the page up and are trimmed off (`loop.from` in video/pythia.json).",
+      "shots": [
+        {
+          "id": "p0a",
+          "seconds": 3,
+          "screen": "Set-up, trimmed: the Lab, N-1 analysis, the pointer brought to the slider's thumb.",
+          "narration": "",
+          "actions": [
+            {
+              "goto": "/lab/",
+              "ready": "#diagram svg",
+              "settle": 1.5
+            },
+            {
+              "scrollTo": {
+                "sel": "#view-analysis",
+                "dy": -24
+              },
+              "seconds": 0
+            },
+            {
+              "cursor": [
+                700,
+                420
+              ]
+            },
+            {
+              "click": "#view-analysis",
+              "seconds": 0.6
+            },
+            {
+              "wait": 0.8
+            },
+            {
+              "drag": "#load-factor",
+              "value": 0.7,
+              "seconds": 0.9
+            }
+          ]
+        },
+        {
+          "id": "p0b",
+          "seconds": 12,
+          "screen": "The loop: rest at 0.70; drag to 0.90, pandapower solves N-1 again and the network recolours; rest; drag back to 0.70; rest.",
+          "narration": "",
+          "actions": [
+            {
+              "wait": 1.5
+            },
+            {
+              "drag": "#load-factor",
+              "value": 0.9,
+              "seconds": 3
+            },
+            {
+              "wait": 2.5
+            },
+            {
+              "drag": "#load-factor",
+              "value": 0.7,
+              "seconds": 3
+            }
+          ]
+        }
+      ]
     }
   ]
 }
