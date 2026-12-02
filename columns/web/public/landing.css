@@ -142,8 +142,8 @@ section h3 { margin: calc(var(--b) * 4) 0 var(--b); font-size: 17px; line-height
 /* commands */
 pre { margin: calc(var(--b) * 1) 0 calc(var(--b) * 3); padding: calc(var(--b) * 2) calc(var(--b) * 3); background: var(--grey-1); font: 400 14px/calc(var(--b) * 3) var(--mono); overflow-x: auto; max-width: 100%; }
 @media (max-width: 639px) { pre { font-size: 13px; padding: var(--b) calc(var(--b) * 2); margin-inline: calc(-1 * max(5vw, 16px)); max-width: none; } }
-.needs { margin: 0 0 calc(var(--b) * 3); padding: 0 0 0 1.1em; max-width: 38em; }
-.needs li { margin: 0; }
+.needs, .ops { margin: 0 0 calc(var(--b) * 3); padding: 0 0 0 1.1em; max-width: 38em; }
+.needs li, .ops li { margin: 0; }
 
 /* the limits */
 .limits { margin: calc(var(--b) * 1) 0 calc(var(--b) * 3); padding: 0; list-style: none; max-width: 40em; }

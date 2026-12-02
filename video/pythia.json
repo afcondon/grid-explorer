@@ -14,7 +14,7 @@
   "wordsPerSecond": 2.5,
   "readMargin": 2,
   "minSeconds": 6,
-  "checks": 371,
+  "checks": 374,
   "web": {
     "whole": true,
     "file": "build/video/grid-explorer-pythia-1280.mp4",
@@ -198,7 +198,7 @@
       "list": [
         "It costs code: about 4,750 lines of PureScript and 434 of Python, against 1,040 of plain Python that does less.",
         "Little time: N-1 at 1.07x the plain Python.",
-        "It buys the same analysis in a browser, one contract for server and page, no NaN past the seam."
+        "It buys the same analysis in a browser, one contract for server and page, no NaN across the bridge."
       ]
     },
     {

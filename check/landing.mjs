@@ -76,6 +76,18 @@ check('the two pandapower tools "What is simplified" names are the ones the fore
   ((f) => f.includes('pp.runpp(net') && f.includes('run_contingency(net') && f.includes('import pandapower.networks as pn'))(fs.readFileSync(path.join(repo, 'columns/python/ffi-py/Grid_Pandapower_foreign.py'), 'utf8'))
   && section('limits').includes('two of pandapower’s tools, its AC power flow and its contingency analysis, on one of the test networks it ships'));
 check('the hero and the nav point to it', /<a class="quiet" href="#replay">or try it in your browser<\/a>/.test(live) && /<nav[^>]*>[\s\S]*?<a href="#replay">Try it<\/a>[\s\S]*?<\/nav>/.test(live));
+check('section 2 is "Bridging PureScript analysis code to pandapower", with the four operations as a list, and the nav calls it "The bridge"',
+  /<h2 id="seam-h">Bridging PureScript analysis code to pandapower<\/h2>/.test(section('seam'))
+  && ['describe', 'solve', 'flows', 'sweep'].every((op) => new RegExp(`<li><code>${op}</code>: `).test(section('seam')))
+  && /<a href="#seam">The bridge<\/a>/.test(live));
+// The words a visitor reads say "bridge", "binding" or "the Python side", not
+// the codebase's own "seam" and "column": prose only, with code, file-path
+// labels, the drawing and paths such as columns/python left out.
+const prose = (page) => page.replace(/<!--[\s\S]*?-->/g, '').replace(/<head>[\s\S]*?<\/head>/, '')
+  .replace(/<(pre|code|svg|figcaption)\b[\s\S]*?<\/\1>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/\S*\b(columns|ffi-py|src)\/\S*/g, ' ');
+const jargon = (page) => [...prose(page).matchAll(/[^.]{0,40}\b(seams?|columns?)\b[^.]{0,30}/gi)].map((m) => m[0].trim());
+check('the landing page\'s prose says neither "seam" nor "column"', jargon(html).length === 0, jargon(html).join(' | '));
+check('nor does how/\'s', jargon(fs.readFileSync(path.join(root, 'how', 'index.html'), 'utf8')).length === 0, jargon(fs.readFileSync(path.join(root, 'how', 'index.html'), 'utf8')).join(' | '));
 check('the sections run in the order of the story',
   ['what', 'seam', 'python', 'why', 'others', 'run', 'limits', 'replay', 'credits'].map((id) => live.indexOf(`<section id="${id}"`)).every((at, i, all) => at > 0 && (i === 0 || at > all[i - 1])));
 check('it never calls the Stepper the demo', !/Stepper is the demo|the demo to use/i.test(html));
@@ -132,7 +144,7 @@ check('the binding is shown with its four foreign imports and its call helper, a
   && section('seam').includes(`Pandapower.purs, ${bindingLines} lines`), `${bindingLines} lines`);
 const seamFile = fs.readFileSync(path.join(repo, 'columns/python/ffi-py/Grid_Pandapower_foreign.py'), 'utf8');
 const seamLines = seamFile.split('\n').length - (seamFile.endsWith('\n') ? 1 : 0);
-check('the Python file\'s length, as the seam section says it, is the file\'s', section('seam').includes(`${seamLines} lines`), `${seamLines}`);
+check('the Python file\'s length, as the bridge section says it, is the file\'s', section('seam').includes(`${seamLines} lines`), `${seamLines}`);
 check('the calls into pandapower and the foreign imports carry the accent',
   /<b>\s*pp\.runpp\(net, \*\*options\)<\/b>/.test(live) && /<b>\s*run_contingency\(/.test(live) && (live.match(/<b>foreign import /g) ?? []).length >= 4);
 

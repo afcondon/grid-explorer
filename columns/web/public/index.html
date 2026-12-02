@@ -27,7 +27,7 @@
   <main class="page">
     <header class="top">
       <span>case30, pandapower from PureScript</span>
-      <nav aria-label="Pages"><a href="#seam">The seam</a><a href="#run">Run it</a><a href="lab/">Lab</a><a href="#replay">Try it</a></nav>
+      <nav aria-label="Pages"><a href="#seam">The bridge</a><a href="#run">Run it</a><a href="lab/">Lab</a><a href="#replay">Try it</a></nav>
     </header>
 
     <div class="head">
@@ -55,8 +55,8 @@
 
     <section id="seam" aria-labelledby="seam-h">
       <div class="num">2</div>
-      <h2 id="seam-h">The seam: four calls into pandapower</h2>
-      <p>The analysis never imports pandapower. It is written against an interface, a record of four operations, each taking a description and answering plain values:</p>
+      <h2 id="seam-h">Bridging PureScript analysis code to pandapower</h2>
+      <p>The analysis code never imports pandapower. It is written against this PureScript interface:</p>
       <figure class="code">
         <figcaption>core/src/Grid/Solver.purs</figcaption>
         <pre class="src" data-source="core/src/Grid/Solver.purs"><code>type Solver m =
@@ -66,8 +66,15 @@
   , sweep :: SweepSpec -&gt; m SweepResult
   }</code></pre>
       </figure>
-      <p><code>describe</code> a case; <code>solve</code> one operating point, described in full; <code>flows</code>, the same solve answered narrowly; <code>sweep</code>, N-1 over a list of outages in one call. No mutable handle crosses, so each call stands alone.</p>
-      <p>The Python column fills that record with pandapower. This is the whole binding but for its imports: four foreign imports, and one helper that encodes a request with its type’s codec, makes the call, and decodes the answer, failing loudly if it does not decode.</p>
+      <p>This record provides four operations:</p>
+      <ul class="ops">
+        <li><code>describe</code>: a case, its buses, lines, loads and generators</li>
+        <li><code>solve</code>: one operating point, described in full</li>
+        <li><code>flows</code>: the same solve, answered narrowly</li>
+        <li><code>sweep</code>: N-1 over a list of outages, in one call</li>
+      </ul>
+      <p>No mutable handle crosses, so each call stands alone.</p>
+      <p>Behind this interface are some boilerplate Pythia FFI functions, one for each operation. A single helper encodes each request with its type’s codec, makes the call, and decodes the answer, failing loudly if it does not decode:</p>
       <figure class="code">
         <figcaption>columns/python/src/Grid/Pandapower.purs, 44 lines, its imports left out</figcaption>
         <pre class="src" data-source="columns/python/src/Grid/Pandapower.purs"><code>module Grid.Pandapower
@@ -97,7 +104,7 @@ call operation foreignCall requestCodec responseCodec request = do
     Left err -&gt; throw ("the solver's answer to " &lt;&gt; operation &lt;&gt; " does not decode: " &lt;&gt; CA.printJsonDecodeError err)
     Right decoded -&gt; pure decoded</code></pre>
       </figure>
-      <p>Behind each foreign import is an ordinary Python function, in a file Pythia copies in beside the compiled code. Here are the calls into pandapower, and the copying of its result tables out:</p>
+      <p>Those connect to the Python code: ordinary Python functions, in a file Pythia copies in beside the compiled code, that call pandapower and copy its result tables out:</p>
       <figure class="code">
         <figcaption>columns/python/ffi-py/Grid_Pandapower_foreign.py, excerpts</figcaption>
         <pre class="src" data-source="columns/python/ffi-py/Grid_Pandapower_foreign.py"><code>def _runpp(net, **options):
@@ -126,13 +133,13 @@ def _row(net, converged):
         "transformerLoadingPercent": _values(_col(net.res_trafo, "loading_percent")),
     }</code></pre>
       </figure>
-      <p>N-1 is pandapower’s own <code>run_contingency</code>, in one call; its hook for replacing <code>runpp</code> is how each outage’s row is collected. That is all the Python at this boundary: 434 lines, a good part of them comments and the bookkeeping that keeps one solve from depending on the last.</p>
+      <p>N-1 is pandapower’s own <code>run_contingency</code>, in one call; its hook for replacing <code>runpp</code> is how each outage’s row is collected. That is all the Python there is: 434 lines, a good part of them comments and the bookkeeping that keeps one solve from depending on the last.</p>
     </section>
 
     <section id="python" aria-labelledby="python-h">
       <div class="num">3</div>
-      <h2 id="python-h">What stays in Python, and what does not</h2>
-      <p>The foreign file says so in its header:</p>
+      <h2 id="python-h">What stays on the Python side, and what does not</h2>
+      <p>The Python file says so in its header:</p>
       <figure class="code">
         <figcaption>columns/python/ffi-py/Grid_Pandapower_foreign.py, its header</figcaption>
         <pre class="src" data-source="columns/python/ffi-py/Grid_Pandapower_foreign.py"><code># What is here is library calls and the copying of their tables into JSON.
@@ -292,7 +299,7 @@ get app path handler = runFn3 getImpl app path handler</code></pre>
 
       <h3>What it costs</h3>
       <ul class="notes costs">
-        <li id="cost-code"><b>More code</b><p>About five times the plain-Python reference: <span data-sum="lines">4,751</span> lines of PureScript and <span data-sum="seam">434</span> of Python at the seam, against <span data-sum="reference">1,038</span>. The reference does less, so the comparison is rough.</p>
+        <li id="cost-code"><b>More code</b><p>About five times the plain-Python reference: <span data-sum="lines">4,751</span> lines of PureScript and <span data-sum="seam">434</span> of Python, against <span data-sum="reference">1,038</span>. The reference does less, so the comparison is rough.</p>
           <details>
             <summary>Details</summary>
           <div class="table-wrap">
@@ -302,13 +309,13 @@ get app path handler = runFn3 getImpl app path handler</code></pre>
               <tr data-count="native/grid_native.py native/protection_native.py"><th scope="row">Plain Python: the reference<span>native/grid_native.py, protection_native.py</span></th><td data-kind="lines">1,038</td><td data-kind="code">820</td></tr>
               <tr data-count="core/src devices/src"><th scope="row">PureScript: the analysis and the relays<span>core/src, devices/src</span></th><td data-kind="lines">3,529</td><td data-kind="code">2,484</td></tr>
               <tr data-count="api/src columns/python/src"><th scope="row">PureScript: the API contract and the server<span>api/src, columns/python/src</span></th><td data-kind="lines">1,222</td><td data-kind="code">857</td></tr>
-              <tr data-count="columns/python/ffi-py/Grid_Pandapower_foreign.py"><th scope="row">Python at the seam<span>Grid_Pandapower_foreign.py</span></th><td data-kind="lines">434</td><td data-kind="code">292</td></tr>
+              <tr data-count="columns/python/ffi-py/Grid_Pandapower_foreign.py"><th scope="row">Python behind the binding<span>Grid_Pandapower_foreign.py</span></th><td data-kind="lines">434</td><td data-kind="code">292</td></tr>
             </tbody>
           </table>
           </div>
-          <p class="aside">Counted as <code>wc -l</code> counts, every line of every <code>.purs</code> or <code>.py</code> file named; the second column leaves out blank lines and lines that are only a comment (Python docstrings are counted). The comparison is rough, because the reference does less: no HTTP API, no request validation, no codecs, nothing for the replay. The PureScript’s count includes 567 lines (<code>Grid.Stepper</code>, <code>Grid.Transcript</code>, <code>Grid.Scenarios</code>) that exist for the replay and for checking JavaScript against Python. Even so, the PureScript and its Python seam come to about five times the reference.</p>
+          <p class="aside">Counted as <code>wc -l</code> counts, every line of every <code>.purs</code> or <code>.py</code> file named; the second figure leaves out blank lines and lines that are only a comment (Python docstrings are counted). The comparison is rough, because the reference does less: no HTTP API, no request validation, no codecs, nothing for the replay. The PureScript’s count includes 567 lines (<code>Grid.Stepper</code>, <code>Grid.Transcript</code>, <code>Grid.Scenarios</code>) that exist for the replay and for checking JavaScript against Python. Even so, the PureScript and the Python behind its binding come to about five times the reference.</p>
           </details></li>
-        <li id="cost-time"><b>Some time</b><p>Each request takes <span data-range="whole">1.07x to 3.12x</span> the reference’s wall clock. pandapower’s own time is unchanged (<span data-range="inside">0.99x to 1.02x</span>): the extra is the compiled PureScript, not the seam.</p>
+        <li id="cost-time"><b>Some time</b><p>Each request takes <span data-range="whole">1.07x to 3.12x</span> the reference’s wall clock. pandapower’s own time is unchanged (<span data-range="inside">0.99x to 1.02x</span>): the extra is the compiled PureScript, not the bridge.</p>
           <details>
             <summary>Details</summary>
           <div class="table-wrap">
@@ -322,10 +329,10 @@ get app path handler = runFn3 getImpl app path handler</code></pre>
             </tbody>
           </table>
           </div>
-          <p class="aside">The whole request is the PureScript program’s wall clock over the reference’s (the README calls it the architecture tax). Inside pandapower is pandapower’s own time here over its time in the reference, for the same answer: near 1.00, the seam did not change the computation. The PureScript share is the part of the request spent in compiled PureScript. The numbers move a few percent between runs; read the shape, not the third digit. Metrics’ 3x is graph arithmetic done in PureScript that the reference leaves to networkx.</p>
+          <p class="aside">The whole request is the PureScript program’s wall clock over the reference’s (the README calls it the architecture tax). Inside pandapower is pandapower’s own time here over its time in the reference, for the same answer: near 1.00, the bridge did not change the computation. The PureScript share is the part of the request spent in compiled PureScript. The numbers move a few percent between runs; read the shape, not the third digit. Metrics’ 3x is graph arithmetic done in PureScript that the reference leaves to networkx.</p>
           </details></li>
         <li id="cost-toolchain"><b>A younger toolchain</b><p>Pythia is built from source, and two faults found here were the translation’s, not the program’s: a comparison with NaN that answered true under Pythia and false in JavaScript, and <code>Int</code> arithmetic that wrapped in JavaScript and not in Python. Both are fixed or fenced, and held by a check.</p></li>
-        <li id="cost-boundary"><b>A boundary to design and keep</b><p>Everything that crosses needs a type and a codec, on both sides. And the Python at the seam is still Python you write and debug: keeping solves independent, and the lock without which two requests overwrote each other’s network and both reviewers measured wrong answers marked as successes.</p></li>
+        <li id="cost-boundary"><b>A boundary to design and keep</b><p>Everything that crosses needs a type and a codec, on both sides. And the Python behind the binding is still Python you write and debug: keeping solves independent, and the lock without which two requests overwrote each other’s network and both reviewers measured wrong answers marked as successes.</p></li>
       </ul>
 
       <h3>What it buys</h3>
