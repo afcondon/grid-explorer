@@ -98,7 +98,7 @@ serve.mjs                serves the pages (/ redirects to /stepper/) and forward
 check/                   the HTTP check, the page checks, the transcript and Stepper recorders
 bin/purepy-revision.sh   records which purepy built the API
 upstream/                gaps in pandapower, Pythia, Glassbox and Hylograph, one file
-                           each, with a reproduction; none filed (upstream/README.md)
+                           each, with a reproduction; the pandapower one filed (upstream/README.md)
 ```
 
 **One codec per wire type.** `api/` declares each answer's type and one
@@ -556,7 +556,7 @@ gives 121.25 % with line 1 out. The stored maximum for the branch taken out
 first is NaN until the second outage is folded in, so `val > NaN` never
 updates the cause, and the cause stays uninitialised memory
 (`upstream/pandapower-run-contingency-cause.md`, with a twenty-line plain
-pandapower reproduction; not filed). Until 30 November the API served that
+pandapower reproduction; filed as e2nIEE/pandapower#3388). Until 30 November the API served that
 cause; the page's slider stops at 1.2, so the page never showed it.
 
 **What was chosen.** `run_contingency` takes a

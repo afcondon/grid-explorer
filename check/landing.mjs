@@ -1,10 +1,13 @@
 // The static pages: the landing page (columns/web/public/index.html) and how
 // the replay works (how/index.html). Every file each names is there, neither
-// loads anything off the site or has a script; the landing page says the
-// site is a replay of the demo, links to the Stepper, the Lab and how/, and
-// its clip is a local, faststart MP4 with a poster; how/ quotes the
-// recording's own figures. (That serve.mjs answers the clip's
-// byte ranges is checked in check/page.mjs, which runs the server.)
+// loads anything off the site or has a script. The landing page tells the
+// Pythia story: its claim names Pythia and pandapower, it leads with running
+// the demo and points to the replay from one section near the end; its code
+// is verbatim from the files it names (so the page cannot drift from the
+// code), its line counts are recounted here and its timings are the README's;
+// its film is a local, faststart MP4 with a poster. how/ quotes the
+// recording's own figures. (That serve.mjs answers the film's byte ranges is
+// checked in check/page.mjs, which runs the server.)
 //
 //   node check/landing.mjs        (part of `make check`)
 //
@@ -14,7 +17,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'columns', 'web', 'public');
+const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const root = path.join(repo, 'columns', 'web', 'public');
 let failed = 0;
 const check = (name, ok, detail) => {
   if (!ok) failed += 1;
@@ -51,18 +55,105 @@ const staticPage = (rel, label) => {
 };
 
 const html = staticPage('index.html', 'the landing page');
+const live = html.replace(/<!--[\s\S]*?-->/g, '');
+const section = (id) => (new RegExp(`<section id="${id}"[\\s\\S]*?</section>`).exec(live) ?? [''])[0];
 check('it links to the Stepper, the Lab and how the replay works, relatively',
   html.includes('href="stepper/"') && html.includes('href="lab/"') && html.includes('href="how/"'));
-check('its claim names Pythia and pandapower, and the line under it says the site is a replay',
-  /<p class="claim">A demo of Pythia, a Python backend for PureScript[^<]*pandapower/.test(html) && /<p class="held">The demo runs on your own machine\. This site is a replay of it/.test(html));
+check('its claim names Pythia and pandapower, and the line under it says why pandapower and that the demo runs on your machine',
+  /<p class="claim">A demo of Pythia, a Python backend for PureScript\. Write PureScript; use pandapower\.<\/p>/.test(html)
+  && /<p class="held">pandapower is a power-systems library with no equivalent in JavaScript\. The demo runs on your own machine/.test(html));
+check('it leads with running the demo, not with the replay',
+  /<div class="head">[\s\S]*?<p class="lead-links"><a class="primary" href="#run">/.test(live));
+check('the replay is pointed to from one section near the end, with the Stepper and how/',
+  section('replay').includes('href="stepper/"') && section('replay').includes('href="how/"')
+  && ['what', 'seam', 'python', 'why', 'others', 'watch'].every((id) => section(id) && !section(id).includes('href="stepper/"') && !section(id).includes('href="how/"')));
+check('the sections run in the order of the story',
+  ['what', 'seam', 'python', 'why', 'others', 'watch', 'run', 'limits', 'replay', 'credits'].map((id) => live.indexOf(`<section id="${id}"`)).every((at, i, all) => at > 0 && (i === 0 || at > all[i - 1])));
 check('it never calls the Stepper the demo', !/Stepper is the demo|the demo to use/i.test(html));
+check('it keeps the model caveat that agreement is not correctness',
+  section('limits').includes('Python and JavaScript agreeing says the source means the same on both. It does not say the model is right.'));
 check('no credit is set over the photograph', !/<figure class="photo">[\s\S]*?<figcaption/.test(html.split('</figure>')[0] + '</figure>'));
 check('the photograph is credited in the credits', /<dt>Photograph<\/dt><dd>[^<]*Andrew Condon/.test(html));
 
-// The clip in "Step through it": a local MP4, small enough to commit, that a
-// browser can start before it has the whole file, with a poster, and that
-// plays only when asked.
-const live = html.replace(/<!--[\s\S]*?-->/g, '');
+// The code on the page is the code in the files. Each block names its file;
+// its text, split at the lines that are only an ellipsis (whole lines left
+// out), must be found in that file as it stands, line for line.
+const unescape = (s) => s.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+const excerpts = [...live.matchAll(/<pre class="src" data-source="([^"]+)"><code>([\s\S]*?)<\/code><\/pre>/g)].map((m) => ({ file: m[1], text: unescape(m[2]) }));
+const chunksOf = (text) => text.split('\n').reduce((acc, line) => {
+  if (/^\s*…\s*$/.test(line)) acc.push([]); else acc[acc.length - 1].push(line);
+  return acc;
+}, [[]]).filter((c) => c.length > 0).map((c) => c.join('\n'));
+const drift = [];
+for (const { file, text } of excerpts) {
+  const at = path.join(repo, file);
+  const source = fs.existsSync(at) ? fs.readFileSync(at, 'utf8') : null;
+  for (const chunk of chunksOf(text)) {
+    const lines = source?.split('\n') ?? [];
+    const want = chunk.split('\n');
+    const found = lines.some((_, i) => want.every((w, k) => lines[i + k] === w));
+    if (!found) drift.push(`${file}: "${want[0].trim().slice(0, 60)}"`);
+  }
+}
+check('it quotes code from at least eight places, in the four files the story turns on',
+  excerpts.length >= 8 && ['core/src/Grid/Solver.purs', 'columns/python/src/Grid/Pandapower.purs', 'columns/python/ffi-py/Grid_Pandapower_foreign.py', 'native/grid_native.py'].every((f) => excerpts.some((e) => e.file === f)),
+  `${excerpts.length} blocks`);
+check('every line of code on the page is in the file it names, as it stands', drift.length === 0, drift.join('; '));
+const binding = excerpts.find((e) => e.file === 'columns/python/src/Grid/Pandapower.purs')?.text ?? '';
+const bindingFile = fs.readFileSync(path.join(repo, 'columns/python/src/Grid/Pandapower.purs'), 'utf8');
+const bindingLines = bindingFile.split('\n').length - (bindingFile.endsWith('\n') ? 1 : 0);
+check('the binding is shown with its four foreign imports and its call helper, and its length is the file\'s',
+  (binding.match(/^foreign import \w+Impl :: EffectFn1 Json Json$/gm) ?? []).length === 4 && binding.includes('call operation foreignCall')
+  && section('seam').includes(`Pandapower.purs, ${bindingLines} lines`), `${bindingLines} lines`);
+const seamFile = fs.readFileSync(path.join(repo, 'columns/python/ffi-py/Grid_Pandapower_foreign.py'), 'utf8');
+const seamLines = seamFile.split('\n').length - (seamFile.endsWith('\n') ? 1 : 0);
+check('the Python file\'s length, as the seam section says it, is the file\'s', section('seam').includes(`${seamLines} lines`), `${seamLines}`);
+check('the calls into pandapower and the foreign imports carry the accent',
+  /<b>\s*pp\.runpp\(net, \*\*options\)<\/b>/.test(live) && /<b>\s*run_contingency\(/.test(live) && (live.match(/<b>foreign import /g) ?? []).length >= 4);
+
+// The line counts, counted again: every .purs or .py file under each path a
+// row names. "lines" is what wc -l counts; "code" leaves out blank lines and
+// lines that are only a comment.
+const filesUnder = (rel) => {
+  const at = path.join(repo, rel);
+  if (!fs.existsSync(at)) return [];
+  if (fs.statSync(at).isFile()) return [at];
+  return fs.readdirSync(at, { recursive: true }).map((f) => path.join(at, f)).filter((f) => /\.(purs|py)$/.test(f) && fs.statSync(f).isFile());
+};
+const counted = (files) => files.reduce((n, f) => {
+  const text = fs.readFileSync(f, 'utf8');
+  const comment = f.endsWith('.py') ? '#' : '--';
+  const lines = text.split('\n');
+  if (text.endsWith('\n')) lines.pop();
+  return { lines: n.lines + lines.length, code: n.code + lines.filter((l) => l.trim() && !l.trim().startsWith(comment)).length };
+}, { lines: 0, code: 0 });
+const figure = (n) => n.toLocaleString('en');
+const rows = [...live.matchAll(/<tr data-count="([^"]+)">([\s\S]*?)<\/tr>/g)];
+const wrongCounts = rows.flatMap(([, paths, row]) => {
+  const n = counted(paths.split(' ').flatMap(filesUnder));
+  const cell = (kind) => (new RegExp(`data-kind="${kind}">([^<]*)<`).exec(row) ?? [])[1];
+  return ['lines', 'code'].filter((k) => cell(k) !== figure(n[k])).map((k) => `${paths} ${k}: page ${cell(k)}, counted ${figure(n[k])}`);
+});
+check('the line counts on the page are the files\' as they stand (four rows)', rows.length === 4 && wrongCounts.length === 0, wrongCounts.join('; '));
+
+// The timings on the page are the README's table, row for row.
+const readme = fs.readFileSync(path.join(repo, 'README.md'), 'utf8');
+const speed = [...live.matchAll(/<tr data-readme="([^"]+)">([\s\S]*?)<\/tr>/g)];
+const wrongTimes = speed.flatMap(([, name, row]) => {
+  const line = readme.split('\n').find((l) => l.startsWith(`| ${name} |`));
+  if (!line) return [`${name}: not in the README's table`];
+  const cells = line.split('|').slice(2, -1).map((c) => c.replace(/\*/g, '').trim());
+  const page = [...row.matchAll(/<td>([^<]*)<\/td>/g)].map((m) => m[1].trim());
+  const want = [cells[0], cells[1], cells[2]];
+  return page.join(' ') === want.join(' ') ? [] : [`${name}: page ${page.join(' ')}, README ${want.join(' ')}`];
+});
+check('the timings on the page are the README\'s (four rows: whole request, inside pandapower, PureScript share)', speed.length === 4 && wrongTimes.length === 0, wrongTimes.join('; '));
+check('the pandapower issue it names is the one the upstream note records',
+  live.includes('https://github.com/e2nIEE/pandapower/issues/3388') && fs.readFileSync(path.join(repo, 'upstream/pandapower-run-contingency-cause.md'), 'utf8').includes('e2nIEE/pandapower/issues/3388'));
+
+// The film in "Watch": a local MP4, small enough to commit, that a browser
+// can start before it has the whole file, with a poster, and that plays only
+// when asked.
 const videos = [...live.matchAll(/<video\b([^>]*)>/g)].map((m) => m[1]);
 const attr = (tag, name) => (new RegExp(`\\b${name}="([^"]*)"`).exec(tag) ?? [])[1];
 const has = (tag, name) => new RegExp(`\\b${name}(?:[\\s=>]|$)`).test(tag);
@@ -74,13 +165,13 @@ const mp4 = path.join(root, src);
 check('its file is local, an MP4, and there', /^[^:/][^:]*\.mp4$/.test(src) && fs.existsSync(mp4), src);
 const bytes = src && fs.existsSync(mp4) && fs.statSync(mp4).isFile() ? fs.readFileSync(mp4) : Buffer.alloc(0);
 const at = (box) => bytes.indexOf(Buffer.from(box, 'latin1'));
-check('it is an MP4 with its index first (faststart), under 6 MB',
-  bytes.subarray(4, 8).toString('latin1') === 'ftyp' && at('moov') > 0 && at('moov') < at('mdat') && bytes.length < 6e6, `${(bytes.length / 1e6).toFixed(2)} MB`);
+check('it is an MP4 with its index first (faststart), under 8 MB',
+  bytes.subarray(4, 8).toString('latin1') === 'ftyp' && at('moov') > 0 && at('moov') < at('mdat') && bytes.length < 8e6, `${(bytes.length / 1e6).toFixed(2)} MB`);
 check('its poster is local and there', /\.(jpg|png)$/.test(poster) && !/^https?:/.test(poster) && fs.existsSync(path.join(root, poster)), poster);
 check('it has controls, is muted, plays inline, loads only its metadata, and never plays by itself',
   has(video, 'controls') && has(video, 'muted') && has(video, 'playsinline') && attr(video, 'preload') === 'metadata' && !has(video, 'autoplay'), video.trim());
-check('it is in "Step through the replay", with a caption that says it is a recording of the replay',
-  /<section id="step"[\s\S]*?<video\b[\s\S]*?<figcaption[^>]*>A recording of the replay[\s\S]*?<\/section>/.test(live));
+check('it is in "Watch", with a caption that says what it shows and how long it is',
+  /<video\b/.test(section('watch')) && /<figcaption[^>]*>[^<]*\d:\d\d[^<]*<\/figcaption>/.test(section('watch')));
 
 // How the replay works (how/): the same rules, links back to both, its
 // picture there, and the recording's figures as the page quotes them.

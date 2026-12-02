@@ -1,6 +1,7 @@
 # pandapower: `run_contingency` can name a branch's own outage as its worst case
 
-Not filed. Found by `native/compare.py` (the hand-written N-1 loop disagreed
+Filed as https://github.com/e2nIEE/pandapower/issues/3388 (30 November
+2026, open). Found by `native/compare.py` (the hand-written N-1 loop disagreed
 with the library's summary) and reported by the review of 30 November 2026,
 R2.
 
