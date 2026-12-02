@@ -1,0 +1,221 @@
+/* Glassbox: the relays' front door. A DESIGN MOCK.
+
+   IDEA    the Pythia page (../landing.css), inverted feature by feature:
+           its photograph becomes a drawing, the relay as a watch dial; the
+           picture moves from the left column to the right; the type speaks
+           in light weights and small tracked capitals where Pythia's shouts;
+           and Pythia's one red, which there marks rules and numbers, is here
+           exactly one thing: the hand.
+   COLOUR  body.dark: dial black ground, off-white type. body.light: white
+           ground, black type, the same black dial set into it. The dial's
+           own colours do not change between the two.
+   TYPE    IBM Plex Sans 200, 300, 400, 500 and IBM Plex Mono 400,
+           self-hosted (../fonts, SIL OFL 1.1).
+   LAYOUT  laptop: the dial a sticky right column; "The movement" breaks
+           out to the full width (the watch turned over); then the dial
+           again. Phone: the dial first, full width, then the page. */
+
+@font-face { font-family: "Plex Sans"; font-weight: 200; font-style: normal; font-display: swap; src: url("../fonts/IBMPlexSans-ExtraLight-Latin1.woff2") format("woff2"); }
+@font-face { font-family: "Plex Sans"; font-weight: 300; font-style: normal; font-display: swap; src: url("../fonts/IBMPlexSans-Light-Latin1.woff2") format("woff2"); }
+@font-face { font-family: "Plex Sans"; font-weight: 400; font-style: normal; font-display: swap; src: url("../fonts/IBMPlexSans-Regular-Latin1.woff2") format("woff2"); }
+@font-face { font-family: "Plex Sans"; font-weight: 500; font-style: normal; font-display: swap; src: url("../fonts/IBMPlexSans-Medium-Latin1.woff2") format("woff2"); }
+@font-face { font-family: "Plex Mono"; font-weight: 400; font-style: normal; font-display: swap; src: url("../fonts/IBMPlexMono-Regular-Latin1.woff2") format("woff2"); }
+
+:root {
+  --b: 7px;
+  --sans: "Plex Sans", "Helvetica Neue", Arial, sans-serif;
+  --mono: "Plex Mono", ui-monospace, Menlo, monospace;
+  /* the dial: the same in both variants */
+  --dial: #111213;
+  --dial-ink: #ecebe6;
+  --dial-2: #9a9892;     /* resting registers, small lettering */
+  --dial-hair: #5a5b57;  /* the minute track, the paths */
+  --hand: #c8102e;       /* the one red */
+  /* the page: dark (the default) */
+  color-scheme: dark;
+  --ground: #111213;
+  --ink: #e8e6e0;        /* 15.6:1 on the ground */
+  --ink-2: #a8a69f;      /* 7.6:1 */
+  --hair: #34353a;
+  --lift: #18191b;       /* the code's ground */
+  --code-dim: #8e8c86;   /* 5.4:1 on --lift */
+  --code-lit: #f3f1ea;
+}
+body.light {
+  color-scheme: light;
+  --ground: #ffffff;
+  --ink: #111111;
+  --ink-2: #5c5c5c;
+  --hair: #d6d6d3;
+  --lift: #f3f3f1;
+  --code-dim: #6c6b67;   /* 5.0:1 on --lift */
+  --code-lit: #111111;
+}
+
+* { box-sizing: border-box; min-width: 0; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 400 17px/calc(var(--b) * 4) var(--sans); font-kerning: normal; overflow-x: clip; }
+img { display: block; max-width: 100%; }
+a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+a:hover { text-decoration-thickness: 2px; }
+a:focus-visible, button:focus-visible { outline: 1px solid var(--ink); outline-offset: 3px; }
+p { margin: 0 0 calc(var(--b) * 3); max-width: 36em; }
+
+/* ---------- The two columns, mirrored from Pythia's ---------- */
+
+.sheet { display: grid; grid-template-columns: minmax(0, 1fr); }
+.page { padding: calc(var(--b) * 4) max(5vw, 16px) calc(var(--b) * 8); }
+.dial-col { margin: 0; padding: calc(var(--b) * 3) 16px calc(var(--b) * 2); display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.dial-wrap { width: 100%; max-width: 560px; }
+.dial { display: block; width: 100%; height: auto; }
+.echo { display: none; }
+
+@media (min-width: 900px) {
+  .sheet { grid-template-columns: minmax(0, 56fr) minmax(0, 44fr); }
+  .dial-col { grid-column: 2; grid-row: 1; position: sticky; top: 0; height: 100vh; height: 100svh; padding: calc(var(--b) * 5) clamp(24px, 4vw, 72px); }
+  .dial-wrap { max-width: min(100%, calc(100svh - 150px)); }
+  .page { grid-column: 1; grid-row: 1; padding: calc(var(--b) * 5) clamp(32px, 5.5vw, 104px) calc(var(--b) * 12); }
+  .echo { display: flex; }
+}
+
+/* the moment the dial shows */
+.moment { margin-top: calc(var(--b) * 3); max-width: 34em; text-align: center; font: 400 12px/calc(var(--b) * 3) var(--sans); letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-2); }
+
+/* ---------- Masthead: small, tracked, quiet ---------- */
+
+.top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--b) 24px; padding-bottom: calc(var(--b) * 2); border-bottom: 1px solid var(--hair); font: 400 12px/21px var(--sans); letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink-2); }
+.top nav { display: flex; flex-wrap: wrap; gap: 0 22px; }
+.top nav a { text-decoration: none; }
+.top nav a:hover { color: var(--ink); }
+
+.head { padding-top: calc(var(--b) * 12); }
+.over { margin: 0 0 calc(var(--b) * 2); font: 400 12px/calc(var(--b) * 3) var(--sans); letter-spacing: 0.22em; text-transform: uppercase; color: var(--ink-2); }
+.head h1 { margin: 0; font-weight: 200; font-size: clamp(56px, 15vw, 72px); line-height: 1; letter-spacing: 0.01em; margin-left: -0.04em; }
+@media (min-width: 900px) { .head h1 { font-size: min(7.4vw, 112px); } }
+.rule { width: calc(var(--b) * 14); height: 0; border: 0; border-top: 1px solid var(--ink); margin: calc(var(--b) * 5) 0 calc(var(--b) * 4); }
+.claim { font-size: clamp(21px, 1.9vw, 27px); line-height: 1.4; font-weight: 300; letter-spacing: 0; max-width: 24em; margin: 0 0 calc(var(--b) * 4); }
+.held { color: var(--ink-2); max-width: 34em; }
+
+/* ---------- Sections: the numbers and headings whisper ---------- */
+
+section { display: grid; grid-template-columns: minmax(0, 1fr); padding-top: calc(var(--b) * 12); }
+.num { font: 300 12px/calc(var(--b) * 3) var(--mono); letter-spacing: 0.1em; color: var(--ink-2); padding-top: calc(var(--b) * 2); border-top: 1px solid var(--hair); }
+section h2 { margin: 0 0 calc(var(--b) * 3); padding-top: calc(var(--b) * 2); border-top: 1px solid var(--hair); font: 500 13px/calc(var(--b) * 3) var(--sans); letter-spacing: 0.2em; text-transform: uppercase; }
+@media (min-width: 640px) {
+  section { grid-template-columns: calc(var(--b) * 9) minmax(0, 1fr); }
+  .num { grid-row: 1 / span 30; }
+  section > :not(.num) { grid-column: 2; }
+}
+@media (max-width: 639px) {
+  .num { border-top: 0; padding-top: 0; }
+  section h2 { border-top: 0; padding-top: 0; }
+  section { border-top: 1px solid var(--hair); margin-top: calc(var(--b) * 8); padding-top: calc(var(--b) * 2); }
+}
+
+/* the controls, drawn and inert */
+.controls { margin: calc(var(--b) * 2) 0 0; max-width: 36em; border-top: 1px solid var(--hair); }
+.control { display: grid; grid-template-columns: 9.5em minmax(0, 1fr) 4.5em; gap: 0 calc(var(--b) * 2); align-items: center; padding: calc(var(--b) * 1.5) 0; border-bottom: 1px solid var(--hair); }
+.control-name { font: 400 11px/calc(var(--b) * 3) var(--sans); letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink-2); }
+.control-value { font: 400 14px/calc(var(--b) * 3) var(--mono); font-variant-numeric: tabular-nums; text-align: right; }
+.slider { position: relative; height: 21px; }
+.slider::before { content: ""; position: absolute; left: 0; right: 0; top: 10px; border-top: 1px solid var(--ink-2); }
+.slider-mark { position: absolute; top: 5px; height: 11px; border-left: 1px solid var(--ink-2); }
+.slider-thumb { position: absolute; top: 3px; width: 15px; height: 15px; margin-left: -7.5px; border: 1px solid var(--ink); border-radius: 50%; background: var(--ground); }
+.buttons { display: flex; flex-wrap: wrap; gap: var(--b); }
+.buttons button { font: 400 12px/19px var(--sans); letter-spacing: 0.06em; color: var(--ink); background: transparent; border: 1px solid var(--ink-2); border-radius: 999px; padding: 2px 12px; cursor: not-allowed; }
+.controls-note { margin: var(--b) 0 0; font-size: 14px; line-height: calc(var(--b) * 3); color: var(--ink-2); font-style: normal; }
+@media (max-width: 520px) {
+  .control { grid-template-columns: minmax(0, 1fr) 4.5em; row-gap: var(--b); }
+  .control-name { grid-column: 1 / -1; }
+}
+
+/* ---------- The movement: the watch turned over, full width ---------- */
+
+.movement { display: block; padding: calc(var(--b) * 12) 0 calc(var(--b) * 4); }
+.movement-inner { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 calc(var(--b) * 6); padding: 0 max(5vw, 16px); }
+.movement-head { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; }
+@media (min-width: 640px) {
+  .movement-head { grid-template-columns: calc(var(--b) * 9) minmax(0, 1fr); }
+  .movement-head .num { grid-row: 1 / span 30; }
+  .movement-head > :not(.num) { grid-column: 2; }
+}
+@media (min-width: 900px) {
+  .movement-inner { padding: 0 clamp(32px, 5.5vw, 104px); }
+  .movement-head { grid-template-columns: calc(var(--b) * 9) minmax(0, 36em) minmax(0, 1fr); column-gap: calc(var(--b) * 6); margin-bottom: calc(var(--b) * 3); }
+  .movement-head h2 { grid-column: 2 / 4; }
+  .movement-head p { grid-column: 2; }
+  .movement-head .key { grid-column: 3; grid-row: 2 / span 2; margin-top: 0; }
+  .movement-head { border-top: 1px solid var(--hair); }
+  .movement-head .num, .movement-head h2 { border-top: 0; }
+}
+.key { margin: calc(var(--b) * 1) 0 calc(var(--b) * 3); }
+.key div { padding: var(--b) 0; border-top: 1px solid var(--hair); }
+.key dt { font: 400 13px/calc(var(--b) * 3) var(--mono); }
+.key dd { margin: 0; font-size: 15px; line-height: calc(var(--b) * 3); color: var(--ink-2); }
+
+figure.code { margin: 0; }
+figure.code figcaption { font: 400 12px/calc(var(--b) * 3) var(--mono); color: var(--ink-2); padding: 0 0 var(--b); border-bottom: 1px solid var(--ink-2); }
+pre.src { margin: 0; padding: calc(var(--b) * 3) calc(var(--b) * 3); overflow-x: auto; background: var(--lift); color: var(--code-dim); font: 400 12.5px/calc(var(--b) * 3) var(--mono); tab-size: 2; }
+pre.src code { font: inherit; }
+pre.src b { font-weight: 400; color: var(--code-lit); }
+@media (max-width: 899px) {
+  .movement figure.code { margin-inline: calc(-1 * max(5vw, 16px)); }
+  figure.code figcaption { padding-inline: max(5vw, 16px); }
+  pre.src { font-size: 12px; line-height: 19px; padding: calc(var(--b) * 2) max(5vw, 16px); }
+}
+
+/* ---------- A plate from the other page: its white and its red intact ---------- */
+
+.plate { margin: calc(var(--b) * 1) 0 calc(var(--b) * 3); }
+.plate img { width: 100%; height: auto; }
+.plate .mat { display: block; background: #ffffff; padding: clamp(10px, 2.2vw, 28px); }
+body.light .plate .mat { outline: 1px solid var(--hair); }
+.plate figcaption { margin-top: calc(var(--b) * 2); font-size: 15px; line-height: calc(var(--b) * 3); color: var(--ink-2); max-width: 36em; }
+
+.foot { margin-top: calc(var(--b) * 12); padding-top: calc(var(--b) * 2); border-top: 1px solid var(--hair); font: 400 11px/21px var(--sans); letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink-2); max-width: none; }
+
+/* ---------- The dial ---------- */
+
+.dial text { font-family: var(--sans); }
+.dial .face { fill: var(--dial); stroke: var(--dial-hair); stroke-width: 1; }
+body.light .dial .face { stroke: none; }
+.dial .tick { stroke: var(--dial-hair); stroke-width: 1; }
+.dial .tick.five { stroke: var(--dial-2); }
+.dial .index { stroke: var(--dial-ink); stroke-width: 3; }
+.dial .final-ring { fill: none; stroke: var(--dial-ink); stroke-width: 1.2; }
+.dial .final-dot { fill: var(--dial-ink); }
+.dial .state-label { fill: var(--dial-ink); font-size: 13px; font-weight: 400; letter-spacing: 0.16em; text-transform: uppercase; }
+.dial .small-label { fill: var(--dial-2); font-size: 9.5px; letter-spacing: 0.16em; text-transform: uppercase; }
+.dial .edge { fill: none; stroke: var(--dial-2); stroke-width: 1; }
+.dial .edge.quiet { stroke: var(--dial-hair); }
+.dial .arrowhead { fill: none; stroke: var(--dial-2); stroke-width: 1; }
+.dial .none { fill: none; stroke: none; }
+.dial .guard { fill: var(--dial-2); font-size: 9.5px; letter-spacing: 0.12em; text-transform: uppercase; }
+.dial .reg-ring { fill: var(--dial); stroke: var(--dial-hair); stroke-width: 1; }
+.dial .reg-tick { stroke: var(--dial-hair); stroke-width: 1; }
+.dial .reg-tick.major { stroke: var(--dial-2); }
+.dial .reg-num { fill: var(--dial-2); font-size: 10px; font-weight: 300; }
+.dial .reg-end { fill: var(--dial-2); font-size: 10px; font-weight: 400; letter-spacing: 0.06em; }
+.dial .reg-name { fill: var(--dial-2); font-size: 9px; letter-spacing: 0.18em; text-transform: uppercase; }
+.dial .reg-hand line { stroke: var(--dial-2); stroke-width: 1.5; }
+.dial .reg-hand circle { fill: var(--dial-2); }
+.dial .running .reg-ring, .dial .running .reg-tick { stroke: var(--dial-2); }
+.dial .running .reg-tick.major { stroke: var(--dial-ink); }
+.dial .running .reg-num, .dial .running .reg-end, .dial .running .reg-name { fill: var(--dial-ink); }
+.dial .running .reg-hand line { stroke: var(--dial-ink); }
+.dial .running .reg-hand circle { fill: var(--dial-ink); }
+.dial .window rect { fill: none; stroke: var(--dial-2); stroke-width: 1; }
+.dial .window-num { fill: var(--dial-ink); font-family: var(--mono); font-size: 14px; }
+.dial .maker { fill: var(--dial-2); font-size: 10px; letter-spacing: 0.2em; text-transform: uppercase; }
+.dial .maker.sub { font-size: 8.5px; }
+.dial .hand line { stroke: var(--hand); stroke-width: 2.5; }
+.dial .hand circle { fill: var(--hand); }
+
+/* The dial ticks: the running register's hand goes once round in its own
+   five seconds, in the 0.2 s steps its graduations mark. In a loop, which
+   the relay would not do: at 7.000 s it recloses. */
+.dial .running .reg-hand { transform-box: view-box; transform-origin: 320px 448px; }
+@media (prefers-reduced-motion: no-preference) {
+  .dial .running .reg-hand { animation: dead-time 5s steps(25, end) infinite; }
+}
+@keyframes dead-time { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }

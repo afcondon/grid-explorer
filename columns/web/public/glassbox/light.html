@@ -1,0 +1,523 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Glassbox</title>
+<meta name="description" content="Design mock. Grid Explorer's protection relays are Glassbox state machines: a device defined once, as a file, then checked, drawn and run the same everywhere.">
+<link rel="preload" href="../fonts/IBMPlexSans-Light-Latin1.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="glassbox.css">
+</head>
+<!-- DESIGN MOCK. The light variant; index.html is the same page with
+     class="dark" on <body>. The dial is written by
+     columns/web/mock/glassbox-dial.mjs between the DIAL markers. -->
+<body class="light">
+
+<div class="sheet front">
+
+  <figure class="dial-col" aria-describedby="moment">
+    <div class="dial-wrap">
+<!-- DIAL -->
+<svg class="dial" viewBox="0 0 640 640" role="img" aria-labelledby="dial-title dial-desc">
+<title id="dial-title">The overcurrent relay, drawn as a dial</title>
+<desc id="dial-desc">Its four running states sit at twelve, three, six and nine o'clock: Closed, Picked up, Tripped, Reclosed. Its two final states, Locked out and Taken out, sit below at half past four and half past seven. Three small registers time the trip delay (2 s), the dead time (5 s) and the reclaim time (20 s). A window shows the reclose count, 0 of 1. The red hand points at Tripped, and the dead-time register is running.</desc>
+<defs><marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 L7 4 L1 7" class="arrowhead"/></marker></defs>
+<g id="dial-body">
+<circle class="face" cx="320" cy="320" r="316"/>
+<g class="track">
+<line class="tick" x1="351.36" y1="21.64" x2="350.73" y2="27.61"/>
+<line class="tick" x1="382.37" y1="26.56" x2="381.13" y2="32.42"/>
+<line class="tick" x1="412.71" y1="34.68" x2="410.85" y2="40.39"/>
+<line class="tick" x1="442.02" y1="45.94" x2="439.58" y2="51.42"/>
+<line class="tick five" x1="470" y1="60.19" x2="464" y2="70.58"/>
+<line class="tick" x1="496.34" y1="77.29" x2="492.81" y2="82.15"/>
+<line class="tick" x1="520.74" y1="97.06" x2="516.72" y2="101.52"/>
+<line class="tick" x1="542.94" y1="119.26" x2="538.48" y2="123.28"/>
+<line class="tick" x1="562.71" y1="143.66" x2="557.85" y2="147.19"/>
+<line class="tick five" x1="579.81" y1="170" x2="569.42" y2="176"/>
+<line class="tick" x1="594.06" y1="197.98" x2="588.58" y2="200.42"/>
+<line class="tick" x1="605.32" y1="227.29" x2="599.61" y2="229.15"/>
+<line class="tick" x1="613.44" y1="257.63" x2="607.58" y2="258.87"/>
+<line class="tick" x1="618.36" y1="288.64" x2="612.39" y2="289.27"/>
+<line class="tick" x1="618.36" y1="351.36" x2="612.39" y2="350.73"/>
+<line class="tick" x1="613.44" y1="382.37" x2="607.58" y2="381.13"/>
+<line class="tick" x1="605.32" y1="412.71" x2="599.61" y2="410.85"/>
+<line class="tick" x1="594.06" y1="442.02" x2="588.58" y2="439.58"/>
+<line class="tick five" x1="579.81" y1="470" x2="569.42" y2="464"/>
+<line class="tick" x1="562.71" y1="496.34" x2="557.85" y2="492.81"/>
+<line class="tick" x1="542.94" y1="520.74" x2="538.48" y2="516.72"/>
+<line class="tick" x1="520.74" y1="542.94" x2="516.72" y2="538.48"/>
+<line class="tick" x1="496.34" y1="562.71" x2="492.81" y2="557.85"/>
+<line class="tick five" x1="470" y1="579.81" x2="464" y2="569.42"/>
+<line class="tick" x1="442.02" y1="594.06" x2="439.58" y2="588.58"/>
+<line class="tick" x1="412.71" y1="605.32" x2="410.85" y2="599.61"/>
+<line class="tick" x1="382.37" y1="613.44" x2="381.13" y2="607.58"/>
+<line class="tick" x1="351.36" y1="618.36" x2="350.73" y2="612.39"/>
+<line class="tick" x1="288.64" y1="618.36" x2="289.27" y2="612.39"/>
+<line class="tick" x1="257.63" y1="613.44" x2="258.87" y2="607.58"/>
+<line class="tick" x1="227.29" y1="605.32" x2="229.15" y2="599.61"/>
+<line class="tick" x1="197.98" y1="594.06" x2="200.42" y2="588.58"/>
+<line class="tick five" x1="170" y1="579.81" x2="176" y2="569.42"/>
+<line class="tick" x1="143.66" y1="562.71" x2="147.19" y2="557.85"/>
+<line class="tick" x1="119.26" y1="542.94" x2="123.28" y2="538.48"/>
+<line class="tick" x1="97.06" y1="520.74" x2="101.52" y2="516.72"/>
+<line class="tick" x1="77.29" y1="496.34" x2="82.15" y2="492.81"/>
+<line class="tick five" x1="60.19" y1="470" x2="70.58" y2="464"/>
+<line class="tick" x1="45.94" y1="442.02" x2="51.42" y2="439.58"/>
+<line class="tick" x1="34.68" y1="412.71" x2="40.39" y2="410.85"/>
+<line class="tick" x1="26.56" y1="382.37" x2="32.42" y2="381.13"/>
+<line class="tick" x1="21.64" y1="351.36" x2="27.61" y2="350.73"/>
+<line class="tick" x1="21.64" y1="288.64" x2="27.61" y2="289.27"/>
+<line class="tick" x1="26.56" y1="257.63" x2="32.42" y2="258.87"/>
+<line class="tick" x1="34.68" y1="227.29" x2="40.39" y2="229.15"/>
+<line class="tick" x1="45.94" y1="197.98" x2="51.42" y2="200.42"/>
+<line class="tick five" x1="60.19" y1="170" x2="70.58" y2="176"/>
+<line class="tick" x1="77.29" y1="143.66" x2="82.15" y2="147.19"/>
+<line class="tick" x1="97.06" y1="119.26" x2="101.52" y2="123.28"/>
+<line class="tick" x1="119.26" y1="97.06" x2="123.28" y2="101.52"/>
+<line class="tick" x1="143.66" y1="77.29" x2="147.19" y2="82.15"/>
+<line class="tick five" x1="170" y1="60.19" x2="176" y2="70.58"/>
+<line class="tick" x1="197.98" y1="45.94" x2="200.42" y2="51.42"/>
+<line class="tick" x1="227.29" y1="34.68" x2="229.15" y2="40.39"/>
+<line class="tick" x1="257.63" y1="26.56" x2="258.87" y2="32.42"/>
+<line class="tick" x1="288.64" y1="21.64" x2="289.27" y2="27.61"/>
+</g>
+<g class="state" data-state="closed"><line class="index" x1="320" y1="18" x2="320" y2="46"/></g>
+<g class="state" data-state="picked-up"><line class="index" x1="622" y1="320" x2="594" y2="320"/></g>
+<g class="state" data-state="tripped"><line class="index" x1="320" y1="622" x2="320" y2="594"/></g>
+<g class="state" data-state="reclosing"><line class="index" x1="18" y1="320" x2="46" y2="320"/></g>
+<g class="state final" data-state="locked-out"><circle class="final-ring" cx="522.94" cy="522.94" r="7"/><circle class="final-dot" cx="522.94" cy="522.94" r="3"/></g>
+<g class="state final" data-state="taken-out"><circle class="final-ring" cx="117.06" cy="522.94" r="7"/><circle class="final-dot" cx="117.06" cy="522.94" r="3"/></g>
+<path id="l-closed" class="none" d="M159.3 128.49 A250 250 0 0 1 480.7 128.49"/><text class="state-label"><textPath href="#l-closed" startOffset="50%" text-anchor="middle">Closed</textPath></text>
+<path id="l-picked-up" class="none" d="M511.51 159.3 A250 250 0 0 1 511.51 480.7"/><text class="state-label"><textPath href="#l-picked-up" startOffset="50%" text-anchor="middle">Picked up</textPath></text>
+<path id="l-tripped" class="none" d="M151.59 520.7 A262 262 0 0 0 488.41 520.7"/><text class="state-label"><textPath href="#l-tripped" startOffset="50%" text-anchor="middle">Tripped</textPath></text>
+<path id="l-reclosing" class="none" d="M128.49 480.7 A250 250 0 0 1 128.49 159.3"/><text class="state-label"><textPath href="#l-reclosing" startOffset="50%" text-anchor="middle">Reclosed</textPath></text>
+<path id="l-locked-out" class="none" d="M342.83 581 A262 262 0 0 0 581 342.83"/><text class="state-label"><textPath href="#l-locked-out" startOffset="50%" text-anchor="middle">Locked out</textPath></text>
+<path id="l-taken-out" class="none" d="M59 342.83 A262 262 0 0 0 297.17 581"/><text class="state-label"><textPath href="#l-taken-out" startOffset="50%" text-anchor="middle">Taken out</textPath></text>
+<path id="l-any" class="none" d="M82.91 340.74 A238 238 0 0 0 299.26 557.09"/><text class="small-label"><textPath href="#l-any" startOffset="50%" text-anchor="middle">from any state</textPath></text>
+<g class="paths">
+<path class="edge" marker-end="url(#arrow)" d="M334.93 106.52 A214 214 0 0 1 533.48 305.07"/>
+<path class="edge" marker-end="url(#arrow)" d="M533.48 334.93 A214 214 0 0 1 334.93 533.48"/>
+<path class="edge" marker-end="url(#arrow)" d="M305.07 533.48 A214 214 0 0 1 106.52 334.93"/>
+<path class="edge" marker-end="url(#arrow)" d="M106.52 305.07 A214 214 0 0 1 305.07 106.52"/>
+<path class="edge quiet" marker-end="url(#arrow)" d="M518.05 292.17 A200 200 0 0 0 347.83 121.95"/>
+<path id="lockout" class="edge" marker-end="url(#arrow)" d="M540.78 343.21 Q562.92 418.15 529.81 502.38"/>
+<path id="chord" class="edge quiet" marker-end="url(#arrow)" d="M110.68 275.51 Q320 196 529.32 275.51"/>
+</g>
+<path id="g-pick" class="none" d="M358.55 101.37 A222 222 0 0 1 538.63 281.45"/><text class="guard"><textPath href="#g-pick" startOffset="50%" text-anchor="middle">loading at or over 100 %</textPath></text>
+<path id="g-drop" class="none" d="M365 139.52 A186 186 0 0 1 500.48 275"/><text class="guard"><textPath href="#g-drop" startOffset="50%" text-anchor="middle">below 95 %</textPath></text>
+<path id="g-lock" class="none" d="M546.51 359.94 A230 230 0 0 1 501.24 461.6"/><text class="guard"><textPath href="#g-lock" startOffset="50%" text-anchor="middle">none left</textPath></text>
+<g class="hand" transform="rotate(180 320 320)"><line x1="320" y1="360" x2="320" y2="88"/><circle cx="320" cy="92" r="8.5"/><circle cx="320" cy="320" r="5.5"/></g>
+<g class="register" data-deadline="trip-delay">
+<circle class="reg-ring" cx="448" cy="320" r="60"/>
+<line class="reg-tick major" x1="448" y1="260" x2="448" y2="270"/>
+<line class="reg-tick" x1="466.54" y1="262.94" x2="465" y2="267.69"/>
+<line class="reg-tick" x1="483.27" y1="271.46" x2="480.33" y2="275.5"/>
+<line class="reg-tick" x1="496.54" y1="284.73" x2="492.5" y2="287.67"/>
+<line class="reg-tick" x1="505.06" y1="301.46" x2="500.31" y2="303"/>
+<line class="reg-tick major" x1="508" y1="320" x2="498" y2="320"/>
+<line class="reg-tick" x1="505.06" y1="338.54" x2="500.31" y2="337"/>
+<line class="reg-tick" x1="496.54" y1="355.27" x2="492.5" y2="352.33"/>
+<line class="reg-tick" x1="483.27" y1="368.54" x2="480.33" y2="364.5"/>
+<line class="reg-tick" x1="466.54" y1="377.06" x2="465" y2="372.31"/>
+<line class="reg-tick major" x1="448" y1="380" x2="448" y2="370"/>
+<line class="reg-tick" x1="429.46" y1="377.06" x2="431" y2="372.31"/>
+<line class="reg-tick" x1="412.73" y1="368.54" x2="415.67" y2="364.5"/>
+<line class="reg-tick" x1="399.46" y1="355.27" x2="403.5" y2="352.33"/>
+<line class="reg-tick" x1="390.94" y1="338.54" x2="395.69" y2="337"/>
+<line class="reg-tick major" x1="388" y1="320" x2="398" y2="320"/>
+<line class="reg-tick" x1="390.94" y1="301.46" x2="395.69" y2="303"/>
+<line class="reg-tick" x1="399.46" y1="284.73" x2="403.5" y2="287.67"/>
+<line class="reg-tick" x1="412.73" y1="271.46" x2="415.67" y2="275.5"/>
+<line class="reg-tick" x1="429.46" y1="262.94" x2="431" y2="267.69"/>
+<text class="reg-name" x="448" y="342" text-anchor="middle">Trip delay</text>
+<text class="reg-end" x="448" y="357" text-anchor="middle">2 s</text>
+<g class="reg-hand"><line x1="448" y1="329" x2="448" y2="266"/><circle cx="448" cy="320" r="2.6"/></g>
+</g>
+<g class="register running" data-deadline="dead-time">
+<circle class="reg-ring" cx="320" cy="448" r="60"/>
+<line class="reg-tick major" x1="320" y1="388" x2="320" y2="398"/>
+<line class="reg-tick" x1="334.92" y1="389.89" x2="333.68" y2="394.73"/>
+<line class="reg-tick" x1="348.91" y1="395.42" x2="346.5" y2="399.8"/>
+<line class="reg-tick" x1="361.07" y1="404.26" x2="357.65" y2="407.91"/>
+<line class="reg-tick" x1="370.66" y1="415.85" x2="366.44" y2="418.53"/>
+<line class="reg-tick major" x1="377.06" y1="429.46" x2="367.55" y2="432.55"/>
+<line class="reg-tick" x1="379.88" y1="444.23" x2="374.89" y2="444.55"/>
+<line class="reg-tick" x1="378.94" y1="459.24" x2="374.03" y2="458.31"/>
+<line class="reg-tick" x1="374.29" y1="473.55" x2="369.77" y2="471.42"/>
+<line class="reg-tick" x1="366.23" y1="486.25" x2="362.38" y2="483.06"/>
+<line class="reg-tick major" x1="355.27" y1="496.54" x2="349.39" y2="488.45"/>
+<line class="reg-tick" x1="342.09" y1="503.79" x2="340.25" y2="499.14"/>
+<line class="reg-tick" x1="327.52" y1="507.53" x2="326.89" y2="502.57"/>
+<line class="reg-tick" x1="312.48" y1="507.53" x2="313.11" y2="502.57"/>
+<line class="reg-tick" x1="297.91" y1="503.79" x2="299.75" y2="499.14"/>
+<line class="reg-tick major" x1="284.73" y1="496.54" x2="290.61" y2="488.45"/>
+<line class="reg-tick" x1="273.77" y1="486.25" x2="277.62" y2="483.06"/>
+<line class="reg-tick" x1="265.71" y1="473.55" x2="270.23" y2="471.42"/>
+<line class="reg-tick" x1="261.06" y1="459.24" x2="265.97" y2="458.31"/>
+<line class="reg-tick" x1="260.12" y1="444.23" x2="265.11" y2="444.55"/>
+<line class="reg-tick major" x1="262.94" y1="429.46" x2="272.45" y2="432.55"/>
+<line class="reg-tick" x1="269.34" y1="415.85" x2="273.56" y2="418.53"/>
+<line class="reg-tick" x1="278.93" y1="404.26" x2="282.35" y2="407.91"/>
+<line class="reg-tick" x1="291.09" y1="395.42" x2="293.5" y2="399.8"/>
+<line class="reg-tick" x1="305.08" y1="389.89" x2="306.32" y2="394.73"/>
+<text class="reg-name" x="320" y="470" text-anchor="middle">Dead time</text>
+<text class="reg-end" x="320" y="485" text-anchor="middle">5 s</text>
+<g class="reg-hand"><line x1="320" y1="457" x2="320" y2="394"/><circle cx="320" cy="448" r="2.6"/></g>
+</g>
+<g class="register" data-deadline="reclaim">
+<circle class="reg-ring" cx="192" cy="320" r="60"/>
+<line class="reg-tick major" x1="192" y1="260" x2="192" y2="270"/>
+<line class="reg-tick" x1="210.54" y1="262.94" x2="209" y2="267.69"/>
+<line class="reg-tick" x1="227.27" y1="271.46" x2="224.33" y2="275.5"/>
+<line class="reg-tick" x1="240.54" y1="284.73" x2="236.5" y2="287.67"/>
+<line class="reg-tick" x1="249.06" y1="301.46" x2="244.31" y2="303"/>
+<line class="reg-tick major" x1="252" y1="320" x2="242" y2="320"/>
+<line class="reg-tick" x1="249.06" y1="338.54" x2="244.31" y2="337"/>
+<line class="reg-tick" x1="240.54" y1="355.27" x2="236.5" y2="352.33"/>
+<line class="reg-tick" x1="227.27" y1="368.54" x2="224.33" y2="364.5"/>
+<line class="reg-tick" x1="210.54" y1="377.06" x2="209" y2="372.31"/>
+<line class="reg-tick major" x1="192" y1="380" x2="192" y2="370"/>
+<line class="reg-tick" x1="173.46" y1="377.06" x2="175" y2="372.31"/>
+<line class="reg-tick" x1="156.73" y1="368.54" x2="159.67" y2="364.5"/>
+<line class="reg-tick" x1="143.46" y1="355.27" x2="147.5" y2="352.33"/>
+<line class="reg-tick" x1="134.94" y1="338.54" x2="139.69" y2="337"/>
+<line class="reg-tick major" x1="132" y1="320" x2="142" y2="320"/>
+<line class="reg-tick" x1="134.94" y1="301.46" x2="139.69" y2="303"/>
+<line class="reg-tick" x1="143.46" y1="284.73" x2="147.5" y2="287.67"/>
+<line class="reg-tick" x1="156.73" y1="271.46" x2="159.67" y2="275.5"/>
+<line class="reg-tick" x1="173.46" y1="262.94" x2="175" y2="267.69"/>
+<text class="reg-name" x="192" y="342" text-anchor="middle">Reclaim</text>
+<text class="reg-end" x="192" y="357" text-anchor="middle">20 s</text>
+<g class="reg-hand"><line x1="192" y1="329" x2="192" y2="266"/><circle cx="192" cy="320" r="2.6"/></g>
+</g>
+<g class="window"><rect x="290" y="124" width="60" height="26"/><text class="window-num" x="320" y="142" text-anchor="middle">0 / 1</text><text class="small-label" x="320" y="166" text-anchor="middle">recloses used</text></g>
+<text class="maker" x="320" y="216" text-anchor="middle">overcurrent-relay</text>
+<text class="maker sub" x="320" y="230" text-anchor="middle">glassbox 3 · milliseconds</text>
+</g>
+</svg>
+<!-- /DIAL -->
+    </div>
+    <figcaption id="moment" class="moment">Line 39’s relay at 2.000 s: tripped, the dead time running to 7.000 s</figcaption>
+  </figure>
+
+  <main class="page">
+    <header class="top">
+      <span>Grid Explorer · the relays</span>
+      <nav aria-label="Pages"><a href="#running">The dial</a><a href="#movement">The file</a><a href="../stepper/">Stepper</a><a href="../">Pythia</a></nav>
+    </header>
+
+    <div class="head">
+      <p class="over">Grid Explorer, the other half</p>
+      <h1>Glassbox</h1>
+      <hr class="rule">
+      <p class="claim">A protection relay, defined once as a file: checked, drawn, and run the same everywhere.</p>
+      <p class="held">Every line in the Grid Explorer’s network has a relay that watches its loading and opens its breaker when it is carried too far for too long. None of the program knows what a relay is. The relay is a small machine written down in a file, and the program only runs it.</p>
+    </div>
+
+    <section id="running" aria-labelledby="running-h">
+      <div class="num">01</div>
+      <h2 id="running-h">A relay, running</h2>
+      <p>The red hand points at the state the relay is in. The relay moves round the dial clockwise: it picks up when its line is loaded to 100 % of its rating, trips when that lasts two seconds, waits five seconds with the breaker open, then closes it again and watches for twenty.</p>
+      <p>Each small dial is one of those waits. When its hand comes once round, the time is up and the relay moves on. The window counts the recloses used: this relay has one, and if the line is still overloaded after it, the next trip locks it out.</p>
+      <div class="controls" aria-label="Controls, not yet working">
+        <div class="control">
+          <span class="control-name">Load on line 39</span>
+          <span class="slider" aria-hidden="true"><span class="slider-mark" style="left: 63.3%"></span><span class="slider-mark" style="left: 66.7%"></span><span class="slider-thumb" style="left: 74.7%"></span></span>
+          <span class="control-value">112 %</span>
+        </div>
+        <div class="control">
+          <span class="control-name">Clock</span>
+          <span class="buttons"><button type="button" disabled>+ 0.1 s</button><button type="button" disabled>+ 1 s</button><button type="button" disabled>To the next deadline</button></span>
+          <span class="control-value">2.000 s</span>
+        </div>
+        <p class="controls-note">(in the finished page you can work this)</p>
+      </div>
+    </section>
+  </main>
+</div>
+
+<section id="movement" class="movement" aria-labelledby="movement-h">
+  <div class="movement-inner">
+    <div class="movement-head">
+      <div class="num">02</div>
+      <h2 id="movement-h">The movement</h2>
+      <p>Turn the dial over. This is the relay, the whole of it, as a file; the dial is drawn from it, and every name and number on the dial is in it.</p>
+      <dl class="key">
+        <div><dt>states</dt><dd>the indices round the dial</dd></div>
+        <div><dt>deadlines</dt><dd>the three small dials, timed by the config</dd></div>
+        <div><dt>reclose-attempts</dt><dd>the window</dd></div>
+        <div><dt>rules</dt><dd>the hairlines between the states</dd></div>
+      </dl>
+    </div>
+    <figure class="code">
+      <figcaption>devices/machines/overcurrent-relay.json, excerpts</figcaption>
+      <pre class="src"><code>{
+  <b>"glassbox": 3</b>,
+  <b>"id": "overcurrent-relay"</b>,
+  "title": "Definite-time overcurrent relay with auto-reclose",
+…
+  "initial": "closed",
+  <b>"clock": "milliseconds"</b>,
+
+  "states": [
+    <b>{ "id": "closed",     "label": "Closed, normal",                 "entry": ["reset-reclose-count"] },</b>
+    <b>{ "id": "picked-up",  "label": "Picked up, trip delay running" },</b>
+    <b>{ "id": "tripped",    "label": "Tripped, dead time running",     "entry": ["open-breaker"] },</b>
+    <b>{ "id": "reclosing",  "label": "Reclosed, reclaim time running", "entry": ["close-breaker", "count-reclose-attempt"] },</b>
+    <b>{ "id": "locked-out", "label": "Locked out", "final": true,      "entry": ["open-breaker"] },</b>
+    <b>{ "id": "taken-out",  "label": "Taken out, by the disturbance", "final": true, "entry": ["open-breaker"] }</b>
+  ],
+…
+  "config": [
+    <b>{ "id": "pickup-percent",   "label": "Loading at which the relay picks up, % of rating",       "default": 100 },</b>
+    <b>{ "id": "dropout-percent",  "label": "Loading below which a pick-up drops out, % of rating",   "default": 95 },</b>
+    <b>{ "id": "trip-delay-ms",    "label": "Definite-time trip delay",                               "default": 2000 },</b>
+    <b>{ "id": "dead-time-ms",     "label": "Time the breaker stays open before a reclose",           "default": 5000 },</b>
+    <b>{ "id": "reclaim-ms",       "label": "Time after a reclose before the count resets",           "default": 20000 },</b>
+    <b>{ "id": "reclose-attempts", "label": "Reclose attempts before lockout",                        "default": 1 }</b>
+  ],
+…
+  "rules": [
+…
+    { "from": "picked-up", "on": "trip-delay-elapsed", "cases": [
+      { "when": { "op": "lt", "left": { "fact": "reclose-attempts-used" }, "right": { "config": "reclose-attempts" } }, "to": "tripped" },
+      { "to": "locked-out" } ] },
+…
+  ],
+
+  "deadlines": [
+    <b>{ "in": "picked-up", "fires": "trip-delay-elapsed", "after": { "config": "trip-delay-ms" } },</b>
+    <b>{ "in": "tripped",   "fires": "dead-time-elapsed",  "after": { "config": "dead-time-ms" } },</b>
+    <b>{ "in": "reclosing", "fires": "reclaim-elapsed",    "after": { "config": "reclaim-ms" } }</b>
+  ]
+}</code></pre>
+    </figure>
+  </div>
+</section>
+
+<div class="sheet back">
+  <div class="dial-col echo" aria-hidden="true">
+    <div class="dial-wrap">
+<!-- DIAL2 -->
+<svg class="dial" viewBox="0 0 640 640" aria-hidden="true">
+<defs><marker id="b-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 L7 4 L1 7" class="arrowhead"/></marker></defs>
+<g id="b-dial-body">
+<circle class="face" cx="320" cy="320" r="316"/>
+<g class="track">
+<line class="tick" x1="351.36" y1="21.64" x2="350.73" y2="27.61"/>
+<line class="tick" x1="382.37" y1="26.56" x2="381.13" y2="32.42"/>
+<line class="tick" x1="412.71" y1="34.68" x2="410.85" y2="40.39"/>
+<line class="tick" x1="442.02" y1="45.94" x2="439.58" y2="51.42"/>
+<line class="tick five" x1="470" y1="60.19" x2="464" y2="70.58"/>
+<line class="tick" x1="496.34" y1="77.29" x2="492.81" y2="82.15"/>
+<line class="tick" x1="520.74" y1="97.06" x2="516.72" y2="101.52"/>
+<line class="tick" x1="542.94" y1="119.26" x2="538.48" y2="123.28"/>
+<line class="tick" x1="562.71" y1="143.66" x2="557.85" y2="147.19"/>
+<line class="tick five" x1="579.81" y1="170" x2="569.42" y2="176"/>
+<line class="tick" x1="594.06" y1="197.98" x2="588.58" y2="200.42"/>
+<line class="tick" x1="605.32" y1="227.29" x2="599.61" y2="229.15"/>
+<line class="tick" x1="613.44" y1="257.63" x2="607.58" y2="258.87"/>
+<line class="tick" x1="618.36" y1="288.64" x2="612.39" y2="289.27"/>
+<line class="tick" x1="618.36" y1="351.36" x2="612.39" y2="350.73"/>
+<line class="tick" x1="613.44" y1="382.37" x2="607.58" y2="381.13"/>
+<line class="tick" x1="605.32" y1="412.71" x2="599.61" y2="410.85"/>
+<line class="tick" x1="594.06" y1="442.02" x2="588.58" y2="439.58"/>
+<line class="tick five" x1="579.81" y1="470" x2="569.42" y2="464"/>
+<line class="tick" x1="562.71" y1="496.34" x2="557.85" y2="492.81"/>
+<line class="tick" x1="542.94" y1="520.74" x2="538.48" y2="516.72"/>
+<line class="tick" x1="520.74" y1="542.94" x2="516.72" y2="538.48"/>
+<line class="tick" x1="496.34" y1="562.71" x2="492.81" y2="557.85"/>
+<line class="tick five" x1="470" y1="579.81" x2="464" y2="569.42"/>
+<line class="tick" x1="442.02" y1="594.06" x2="439.58" y2="588.58"/>
+<line class="tick" x1="412.71" y1="605.32" x2="410.85" y2="599.61"/>
+<line class="tick" x1="382.37" y1="613.44" x2="381.13" y2="607.58"/>
+<line class="tick" x1="351.36" y1="618.36" x2="350.73" y2="612.39"/>
+<line class="tick" x1="288.64" y1="618.36" x2="289.27" y2="612.39"/>
+<line class="tick" x1="257.63" y1="613.44" x2="258.87" y2="607.58"/>
+<line class="tick" x1="227.29" y1="605.32" x2="229.15" y2="599.61"/>
+<line class="tick" x1="197.98" y1="594.06" x2="200.42" y2="588.58"/>
+<line class="tick five" x1="170" y1="579.81" x2="176" y2="569.42"/>
+<line class="tick" x1="143.66" y1="562.71" x2="147.19" y2="557.85"/>
+<line class="tick" x1="119.26" y1="542.94" x2="123.28" y2="538.48"/>
+<line class="tick" x1="97.06" y1="520.74" x2="101.52" y2="516.72"/>
+<line class="tick" x1="77.29" y1="496.34" x2="82.15" y2="492.81"/>
+<line class="tick five" x1="60.19" y1="470" x2="70.58" y2="464"/>
+<line class="tick" x1="45.94" y1="442.02" x2="51.42" y2="439.58"/>
+<line class="tick" x1="34.68" y1="412.71" x2="40.39" y2="410.85"/>
+<line class="tick" x1="26.56" y1="382.37" x2="32.42" y2="381.13"/>
+<line class="tick" x1="21.64" y1="351.36" x2="27.61" y2="350.73"/>
+<line class="tick" x1="21.64" y1="288.64" x2="27.61" y2="289.27"/>
+<line class="tick" x1="26.56" y1="257.63" x2="32.42" y2="258.87"/>
+<line class="tick" x1="34.68" y1="227.29" x2="40.39" y2="229.15"/>
+<line class="tick" x1="45.94" y1="197.98" x2="51.42" y2="200.42"/>
+<line class="tick five" x1="60.19" y1="170" x2="70.58" y2="176"/>
+<line class="tick" x1="77.29" y1="143.66" x2="82.15" y2="147.19"/>
+<line class="tick" x1="97.06" y1="119.26" x2="101.52" y2="123.28"/>
+<line class="tick" x1="119.26" y1="97.06" x2="123.28" y2="101.52"/>
+<line class="tick" x1="143.66" y1="77.29" x2="147.19" y2="82.15"/>
+<line class="tick five" x1="170" y1="60.19" x2="176" y2="70.58"/>
+<line class="tick" x1="197.98" y1="45.94" x2="200.42" y2="51.42"/>
+<line class="tick" x1="227.29" y1="34.68" x2="229.15" y2="40.39"/>
+<line class="tick" x1="257.63" y1="26.56" x2="258.87" y2="32.42"/>
+<line class="tick" x1="288.64" y1="21.64" x2="289.27" y2="27.61"/>
+</g>
+<g class="state" data-state="closed"><line class="index" x1="320" y1="18" x2="320" y2="46"/></g>
+<g class="state" data-state="picked-up"><line class="index" x1="622" y1="320" x2="594" y2="320"/></g>
+<g class="state" data-state="tripped"><line class="index" x1="320" y1="622" x2="320" y2="594"/></g>
+<g class="state" data-state="reclosing"><line class="index" x1="18" y1="320" x2="46" y2="320"/></g>
+<g class="state final" data-state="locked-out"><circle class="final-ring" cx="522.94" cy="522.94" r="7"/><circle class="final-dot" cx="522.94" cy="522.94" r="3"/></g>
+<g class="state final" data-state="taken-out"><circle class="final-ring" cx="117.06" cy="522.94" r="7"/><circle class="final-dot" cx="117.06" cy="522.94" r="3"/></g>
+<path id="b-l-closed" class="none" d="M159.3 128.49 A250 250 0 0 1 480.7 128.49"/><text class="state-label"><textPath href="#b-l-closed" startOffset="50%" text-anchor="middle">Closed</textPath></text>
+<path id="b-l-picked-up" class="none" d="M511.51 159.3 A250 250 0 0 1 511.51 480.7"/><text class="state-label"><textPath href="#b-l-picked-up" startOffset="50%" text-anchor="middle">Picked up</textPath></text>
+<path id="b-l-tripped" class="none" d="M151.59 520.7 A262 262 0 0 0 488.41 520.7"/><text class="state-label"><textPath href="#b-l-tripped" startOffset="50%" text-anchor="middle">Tripped</textPath></text>
+<path id="b-l-reclosing" class="none" d="M128.49 480.7 A250 250 0 0 1 128.49 159.3"/><text class="state-label"><textPath href="#b-l-reclosing" startOffset="50%" text-anchor="middle">Reclosed</textPath></text>
+<path id="b-l-locked-out" class="none" d="M342.83 581 A262 262 0 0 0 581 342.83"/><text class="state-label"><textPath href="#b-l-locked-out" startOffset="50%" text-anchor="middle">Locked out</textPath></text>
+<path id="b-l-taken-out" class="none" d="M59 342.83 A262 262 0 0 0 297.17 581"/><text class="state-label"><textPath href="#b-l-taken-out" startOffset="50%" text-anchor="middle">Taken out</textPath></text>
+<path id="b-l-any" class="none" d="M82.91 340.74 A238 238 0 0 0 299.26 557.09"/><text class="small-label"><textPath href="#b-l-any" startOffset="50%" text-anchor="middle">from any state</textPath></text>
+<g class="paths">
+<path class="edge" marker-end="url(#b-arrow)" d="M334.93 106.52 A214 214 0 0 1 533.48 305.07"/>
+<path class="edge" marker-end="url(#b-arrow)" d="M533.48 334.93 A214 214 0 0 1 334.93 533.48"/>
+<path class="edge" marker-end="url(#b-arrow)" d="M305.07 533.48 A214 214 0 0 1 106.52 334.93"/>
+<path class="edge" marker-end="url(#b-arrow)" d="M106.52 305.07 A214 214 0 0 1 305.07 106.52"/>
+<path class="edge quiet" marker-end="url(#b-arrow)" d="M518.05 292.17 A200 200 0 0 0 347.83 121.95"/>
+<path id="b-lockout" class="edge" marker-end="url(#b-arrow)" d="M540.78 343.21 Q562.92 418.15 529.81 502.38"/>
+<path id="b-chord" class="edge quiet" marker-end="url(#b-arrow)" d="M110.68 275.51 Q320 196 529.32 275.51"/>
+</g>
+<path id="b-g-pick" class="none" d="M358.55 101.37 A222 222 0 0 1 538.63 281.45"/><text class="guard"><textPath href="#b-g-pick" startOffset="50%" text-anchor="middle">loading at or over 100 %</textPath></text>
+<path id="b-g-drop" class="none" d="M365 139.52 A186 186 0 0 1 500.48 275"/><text class="guard"><textPath href="#b-g-drop" startOffset="50%" text-anchor="middle">below 95 %</textPath></text>
+<path id="b-g-lock" class="none" d="M546.51 359.94 A230 230 0 0 1 501.24 461.6"/><text class="guard"><textPath href="#b-g-lock" startOffset="50%" text-anchor="middle">none left</textPath></text>
+<g class="hand" transform="rotate(180 320 320)"><line x1="320" y1="360" x2="320" y2="88"/><circle cx="320" cy="92" r="8.5"/><circle cx="320" cy="320" r="5.5"/></g>
+<g class="register" data-deadline="trip-delay">
+<circle class="reg-ring" cx="448" cy="320" r="60"/>
+<line class="reg-tick major" x1="448" y1="260" x2="448" y2="270"/>
+<line class="reg-tick" x1="466.54" y1="262.94" x2="465" y2="267.69"/>
+<line class="reg-tick" x1="483.27" y1="271.46" x2="480.33" y2="275.5"/>
+<line class="reg-tick" x1="496.54" y1="284.73" x2="492.5" y2="287.67"/>
+<line class="reg-tick" x1="505.06" y1="301.46" x2="500.31" y2="303"/>
+<line class="reg-tick major" x1="508" y1="320" x2="498" y2="320"/>
+<line class="reg-tick" x1="505.06" y1="338.54" x2="500.31" y2="337"/>
+<line class="reg-tick" x1="496.54" y1="355.27" x2="492.5" y2="352.33"/>
+<line class="reg-tick" x1="483.27" y1="368.54" x2="480.33" y2="364.5"/>
+<line class="reg-tick" x1="466.54" y1="377.06" x2="465" y2="372.31"/>
+<line class="reg-tick major" x1="448" y1="380" x2="448" y2="370"/>
+<line class="reg-tick" x1="429.46" y1="377.06" x2="431" y2="372.31"/>
+<line class="reg-tick" x1="412.73" y1="368.54" x2="415.67" y2="364.5"/>
+<line class="reg-tick" x1="399.46" y1="355.27" x2="403.5" y2="352.33"/>
+<line class="reg-tick" x1="390.94" y1="338.54" x2="395.69" y2="337"/>
+<line class="reg-tick major" x1="388" y1="320" x2="398" y2="320"/>
+<line class="reg-tick" x1="390.94" y1="301.46" x2="395.69" y2="303"/>
+<line class="reg-tick" x1="399.46" y1="284.73" x2="403.5" y2="287.67"/>
+<line class="reg-tick" x1="412.73" y1="271.46" x2="415.67" y2="275.5"/>
+<line class="reg-tick" x1="429.46" y1="262.94" x2="431" y2="267.69"/>
+<text class="reg-name" x="448" y="342" text-anchor="middle">Trip delay</text>
+<text class="reg-end" x="448" y="357" text-anchor="middle">2 s</text>
+<g class="reg-hand"><line x1="448" y1="329" x2="448" y2="266"/><circle cx="448" cy="320" r="2.6"/></g>
+</g>
+<g class="register running" data-deadline="dead-time">
+<circle class="reg-ring" cx="320" cy="448" r="60"/>
+<line class="reg-tick major" x1="320" y1="388" x2="320" y2="398"/>
+<line class="reg-tick" x1="334.92" y1="389.89" x2="333.68" y2="394.73"/>
+<line class="reg-tick" x1="348.91" y1="395.42" x2="346.5" y2="399.8"/>
+<line class="reg-tick" x1="361.07" y1="404.26" x2="357.65" y2="407.91"/>
+<line class="reg-tick" x1="370.66" y1="415.85" x2="366.44" y2="418.53"/>
+<line class="reg-tick major" x1="377.06" y1="429.46" x2="367.55" y2="432.55"/>
+<line class="reg-tick" x1="379.88" y1="444.23" x2="374.89" y2="444.55"/>
+<line class="reg-tick" x1="378.94" y1="459.24" x2="374.03" y2="458.31"/>
+<line class="reg-tick" x1="374.29" y1="473.55" x2="369.77" y2="471.42"/>
+<line class="reg-tick" x1="366.23" y1="486.25" x2="362.38" y2="483.06"/>
+<line class="reg-tick major" x1="355.27" y1="496.54" x2="349.39" y2="488.45"/>
+<line class="reg-tick" x1="342.09" y1="503.79" x2="340.25" y2="499.14"/>
+<line class="reg-tick" x1="327.52" y1="507.53" x2="326.89" y2="502.57"/>
+<line class="reg-tick" x1="312.48" y1="507.53" x2="313.11" y2="502.57"/>
+<line class="reg-tick" x1="297.91" y1="503.79" x2="299.75" y2="499.14"/>
+<line class="reg-tick major" x1="284.73" y1="496.54" x2="290.61" y2="488.45"/>
+<line class="reg-tick" x1="273.77" y1="486.25" x2="277.62" y2="483.06"/>
+<line class="reg-tick" x1="265.71" y1="473.55" x2="270.23" y2="471.42"/>
+<line class="reg-tick" x1="261.06" y1="459.24" x2="265.97" y2="458.31"/>
+<line class="reg-tick" x1="260.12" y1="444.23" x2="265.11" y2="444.55"/>
+<line class="reg-tick major" x1="262.94" y1="429.46" x2="272.45" y2="432.55"/>
+<line class="reg-tick" x1="269.34" y1="415.85" x2="273.56" y2="418.53"/>
+<line class="reg-tick" x1="278.93" y1="404.26" x2="282.35" y2="407.91"/>
+<line class="reg-tick" x1="291.09" y1="395.42" x2="293.5" y2="399.8"/>
+<line class="reg-tick" x1="305.08" y1="389.89" x2="306.32" y2="394.73"/>
+<text class="reg-name" x="320" y="470" text-anchor="middle">Dead time</text>
+<text class="reg-end" x="320" y="485" text-anchor="middle">5 s</text>
+<g class="reg-hand"><line x1="320" y1="457" x2="320" y2="394"/><circle cx="320" cy="448" r="2.6"/></g>
+</g>
+<g class="register" data-deadline="reclaim">
+<circle class="reg-ring" cx="192" cy="320" r="60"/>
+<line class="reg-tick major" x1="192" y1="260" x2="192" y2="270"/>
+<line class="reg-tick" x1="210.54" y1="262.94" x2="209" y2="267.69"/>
+<line class="reg-tick" x1="227.27" y1="271.46" x2="224.33" y2="275.5"/>
+<line class="reg-tick" x1="240.54" y1="284.73" x2="236.5" y2="287.67"/>
+<line class="reg-tick" x1="249.06" y1="301.46" x2="244.31" y2="303"/>
+<line class="reg-tick major" x1="252" y1="320" x2="242" y2="320"/>
+<line class="reg-tick" x1="249.06" y1="338.54" x2="244.31" y2="337"/>
+<line class="reg-tick" x1="240.54" y1="355.27" x2="236.5" y2="352.33"/>
+<line class="reg-tick" x1="227.27" y1="368.54" x2="224.33" y2="364.5"/>
+<line class="reg-tick" x1="210.54" y1="377.06" x2="209" y2="372.31"/>
+<line class="reg-tick major" x1="192" y1="380" x2="192" y2="370"/>
+<line class="reg-tick" x1="173.46" y1="377.06" x2="175" y2="372.31"/>
+<line class="reg-tick" x1="156.73" y1="368.54" x2="159.67" y2="364.5"/>
+<line class="reg-tick" x1="143.46" y1="355.27" x2="147.5" y2="352.33"/>
+<line class="reg-tick" x1="134.94" y1="338.54" x2="139.69" y2="337"/>
+<line class="reg-tick major" x1="132" y1="320" x2="142" y2="320"/>
+<line class="reg-tick" x1="134.94" y1="301.46" x2="139.69" y2="303"/>
+<line class="reg-tick" x1="143.46" y1="284.73" x2="147.5" y2="287.67"/>
+<line class="reg-tick" x1="156.73" y1="271.46" x2="159.67" y2="275.5"/>
+<line class="reg-tick" x1="173.46" y1="262.94" x2="175" y2="267.69"/>
+<text class="reg-name" x="192" y="342" text-anchor="middle">Reclaim</text>
+<text class="reg-end" x="192" y="357" text-anchor="middle">20 s</text>
+<g class="reg-hand"><line x1="192" y1="329" x2="192" y2="266"/><circle cx="192" cy="320" r="2.6"/></g>
+</g>
+<g class="window"><rect x="290" y="124" width="60" height="26"/><text class="window-num" x="320" y="142" text-anchor="middle">0 / 1</text><text class="small-label" x="320" y="166" text-anchor="middle">recloses used</text></g>
+<text class="maker" x="320" y="216" text-anchor="middle">overcurrent-relay</text>
+<text class="maker sub" x="320" y="230" text-anchor="middle">glassbox 3 · milliseconds</text>
+</g>
+</svg>
+<!-- /DIAL2 -->
+    </div>
+  </div>
+
+  <div class="page">
+    <section id="plate" aria-labelledby="plate-h">
+      <div class="num">03</div>
+      <h2 id="plate-h">A plate from the other page</h2>
+      <figure class="plate">
+        <a class="mat" href="../stepper/"><img src="../images/line-9-poster.jpg" width="1280" height="720" alt="The Stepper at 2.000 s, event 6 of 18: line 9 taken out, and line 39’s relay drawn as a statechart, moved from Picked up to Tripped, waiting on the dead time to 7.000 s."></a>
+        <figcaption>The same moment on Grid Explorer’s <a href="../">Pythia page</a>: the Stepper at 2.000 s, line 39’s relay just tripped, its machine drawn as a statechart.</figcaption>
+      </figure>
+    </section>
+
+    <section id="checked" aria-labelledby="checked-h">
+      <div class="num">04</div>
+      <h2 id="checked-h">What gets checked</h2>
+      <p>Before a relay runs, the file is checked against the program that hosts it, and a table of its answers is kept beside it to catch any change in behaviour.</p>
+    </section>
+
+    <section id="same" aria-labelledby="same-h">
+      <div class="num">05</div>
+      <h2 id="same-h">The same everywhere</h2>
+      <p>One machine, one file, run in the browser and in Python beside pandapower, giving the same answers to the byte.</p>
+    </section>
+
+    <section id="larger" aria-labelledby="larger-h">
+      <div class="num">06</div>
+      <h2 id="larger-h">Inside a larger program</h2>
+      <p>The replay: every relay on the network stepped together, the power flow solved again each time a breaker moves.</p>
+    </section>
+
+    <section id="cannot" aria-labelledby="cannot-h">
+      <div class="num">07</div>
+      <h2 id="cannot-h">What the format cannot say yet</h2>
+      <p>A trip delay that shortens as the current rises needs arithmetic the file does not have, and a reclaim timer that survives a pick-up needs a second timer on one state.</p>
+    </section>
+
+    <p class="foot">A design mock · <a href="./">the same page on black</a></p>
+  </div>
+</div>
+
+</body>
+</html>
