@@ -62,7 +62,7 @@ import { launch, newPage } from './browser.mjs';
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const SHOTS = path.join(ROOT, 'build', 'page-screenshots');
 const CHROME = process.env.CHROME
-  ?? ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/chromium', '/usr/bin/google-chrome']
+  ?? ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium']
     .find((p) => fs.existsSync(p));
 if (!CHROME) {
   console.error('NOT RUN: no Chrome found; set CHROME to a Chrome or Chromium binary');
@@ -722,7 +722,7 @@ try {
         wide.video?.src === '../video/lab-loop.mp4' && wide.video.poster === '../images/lab-loop.jpg' && wide.video.autoplay && wide.video.loop
           && wide.video.muted && wide.video.inline && wide.video.shown && !wide.video.paused && wide.video.time > 0 && !wide.still
           && wide.caption.startsWith('A recording of the Lab') && landingHtml.includes('src="video/lab-loop.mp4" poster="images/lab-loop.jpg"'),
-        JSON.stringify(wide.video));
+        (wide.video?.h264 === '' ? `this browser cannot play H.264 (Chromium has no H.264; set CHROME to Google Chrome): ${CHROME}; ` : '') + JSON.stringify(wide.video));
       check(`${label}: its run lines are the landing page's (what you need to build it), git clone, make, make run, then /lab/ on localhost:3034`,
         wide.needs.length >= 2 && wide.needs.every((n) => landingNeeds.includes(n))
           && wide.lines.map(commandOf).every((c) => landingLines.map(commandOf).includes(c))

@@ -61,7 +61,7 @@ const PUBLIC = path.join(ROOT, 'columns/web/public');
 const SHOTS = path.join(ROOT, 'build', 'page-screenshots');
 const EXPECTED = path.join(ROOT, 'build', 'stepper-expected');
 const CHROME = process.env.CHROME
-  ?? ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/chromium', '/usr/bin/google-chrome']
+  ?? ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium']
     .find((p) => fs.existsSync(p));
 if (!CHROME) {
   console.error('NOT RUN: no Chrome found; set CHROME to a Chrome or Chromium binary');
