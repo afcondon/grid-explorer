@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Grid Explorer · Julia</title>
+<meta name="description" content="A demo of Jurist, a Julia backend for PureScript: an N-1 and protection analysis of a 30-bus power network, written in PureScript, compiled to Julia, with every power flow solved by PowerModels.jl. Julia's numerics for PureScript, PureScript where it helps for Julia.">
+<link rel="preload" href="../fonts/IBMPlexSans-SemiBold-Latin1.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../fonts/IBMPlexSans-Regular-Latin1.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../landing.css">
+</head>
+<body class="own jl">
+<div class="sheet">
+
+  <!-- The Python door's photograph, flipped, on the right: the Julia door
+       is the Python door's mirror (landing.css, "The Julia door"). -->
+  <figure class="photo">
+    <img src="../images/line-760.jpg"
+         width="760" height="2990"
+         alt="Pylons looking towards Tarrès, above Sant Bonifaci, shown mirrored: a high-voltage line runs downhill, its conductors sweeping from the top of the frame to a row of lattice pylons on a wooded slope, under a band of cloud.">
+  </figure>
+
+  <main class="page">
+    <header class="top">
+      <span>case30, PowerModels.jl from PureScript</span>
+      <nav aria-label="Pages"><a href="../">Overview</a><a href="#seam">The bridge</a><a href="#run">Run it</a><a href="../lab/">Lab</a><a href="../stepper/">The Relays</a></nav>
+    </header>
+
+    <div class="head">
+      <h1>Grid<br>Explorer</h1>
+      <hr class="rule">
+      <p class="claim">A demo of <a href="https://github.com/afcondon/Jurist">Jurist</a>, a Julia backend for PureScript. Write PureScript; use PowerModels.jl.</p>
+      <p class="held">Julia is a fine language for fast numerical work. PureScript is a fine language for typed models you can check. Here they run together, in one Julia process on your own machine: an <span class="nw">N-1</span> and protection analysis of a 30-bus power network, written in PureScript and compiled by Jurist, with every power flow solved by PowerModels.jl.</p>
+      <p class="lead-links"><a class="primary" href="#run">Run the demo</a><a class="quiet" href="#replay">or try it in your browser</a></p>
+      <!-- A recording of the Lab over the Julia API: video/jurist.json `loop`,
+           made by `node video/slideshow.mjs video/jurist.json --loop` from
+           beat j0-loop of video/jurist-beats.json. Not the Python recording. -->
+      <figure class="still loop" id="what">
+        <video src="../video/lab-loop-julia.mp4" poster="../images/lab-loop-julia.jpg" width="1280" height="630" autoplay loop muted playsinline preload="auto" aria-describedby="loop-cap"></video>
+        <img class="still-frame" src="../images/lab-loop-julia.jpg" width="1280" height="630" alt="The Lab's N-1 view: the 30-bus network drawn as buses and lines, line 9 and line 39 in red, and beside it the load factor at 0.70 and the count 2 critical, 5 warning, 34 safe.">
+        <figcaption id="loop-cap">A recording of the Lab running against PowerModels.jl. Each line of case30, a 30-bus test network, is taken out in turn: 41 outages, each a power flow solved by PowerModels and judged in PureScript. As the load factor moves from 0.70 to 0.90 and back, the count of critical outages goes from 2 to 20.</figcaption>
+      </figure>
+    </div>
+
+    <section id="both" aria-labelledby="both-h">
+      <div class="num">1</div>
+      <h2 id="both-h">Both directions</h2>
+      <div class="both">
+        <div class="way" id="way-ps">
+          <h3>PureScript, with Julia’s numerics</h3>
+          <p>A PureScript programmer gets Julia’s numerical libraries. PowerModels solves case30 in <span data-figure="solve-jl">about 0.4 ms</span>, and the analysis that asks for each solve stays in PureScript.</p>
+        </div>
+        <div class="way" id="way-jl">
+          <h3>Julia, with PureScript where it helps</h3>
+          <p>Someone working in Julia can write some parts in PureScript and keep Julia for the numerics. Here that is the typed model of the network, the relays as state machines held as checkable data with <a href="https://github.com/afcondon/purescript-glassbox">Glassbox</a>, and the API’s contract, one PureScript module shared with the web page, so the server and the page cannot drift apart. It will not appeal to everyone.</p>
+        </div>
+      </div>
+      <p>The two meet in one Julia process. The Julia that starts the demo is written by hand; it loads the compiled PureScript as a package and runs its entry point:</p>
+      <figure class="code">
+        <figcaption>columns/julia/main.jl</figcaption>
+        <pre class="src" data-source="columns/julia/main.jl"><code>using GridExplorerJulia
+<b>GridExplorerJulia.Main_.main()</b></code></pre>
+      </figure>
+      <p>The timings are hand-written Julia too. <code>bench/compare.jl</code> builds the solver, the network and the relays by calling PureScript, through a small module of entry points written for it, runs the analysis, and compares every field of its answers with the same analysis written in plain Julia:</p>
+      <figure class="code">
+        <figcaption>columns/julia/bench/compare.jl, excerpts</figcaption>
+        <pre class="src" data-source="columns/julia/bench/compare.jl"><code>using GridExplorerJulia
+const G = GridExplorerJulia
+const E = G.Check_Entry
+…
+<b>const SOLVER = E.solver(CASEDIR)()</b>
+<b>const CASEDATA = E.caseData(SOLVER)()</b>
+<b>const MACHINES = E.machines(joinpath(ROOT, "devices", "machines"))()</b></code></pre>
+      </figure>
+      <p>A PureScript function is a Julia closure, applied one argument at a time, and an effect is a closure of no arguments: the last <code>()</code> runs it. <a href="https://github.com/afcondon/Jurist#representation-choices">Jurist’s README</a> lists how each PureScript value looks in Julia.</p>
+      <p>That is all the hand-written Julia here that calls PureScript: the entry point, the build’s warm-up and the timings. No Julia programmer has yet brought something they wanted to build this way, and that is what would tell us what Jurist needs next. If you have one, please say so in <a href="https://github.com/afcondon/Jurist/issues">Jurist’s issues</a>.</p>
+    </section>
+
+    <section id="seam" aria-labelledby="seam-h">
+      <div class="num">2</div>
+      <h2 id="seam-h">Two calls into PowerModels</h2>
+      <p>The binding has two foreign calls: one reads the network, one solves a power flow. Everything around them is PureScript, including reading PowerModels’ answer the way pandapower reports one. PowerModels has no <span class="nw">N-1</span> routine, so the sweep over outages is a loop in PureScript: the intact network, then one power flow per outage.</p>
+      <figure class="code">
+        <figcaption>columns/julia/src/Grid/PowerModels.purs, excerpts</figcaption>
+        <pre class="src" data-source="columns/julia/src/Grid/PowerModels.purs"><code><b>foreign import readCaseImpl :: EffectFn1 String Json</b>
+
+<b>foreign import powerFlowImpl :: EffectFn3 String Json Number Json</b>
+…
+    sweep s = do
+      intact &lt;- flows s.base
+      outages &lt;- for s.outages \outage -&gt; do
+        row &lt;- flows (s.base { branchesOut = s.base.branchesOut &lt;&gt; [ outage ] })
+        pure { outage, row }
+      pure { intact, outages }</code></pre>
+      </figure>
+      <p>The Julia behind the two calls is <span data-figure="ffi-jl">95</span> lines. Each power flow starts from a fresh copy of the network, so no solve sees another’s changes.</p>
+    </section>
+
+    <section id="held" aria-labelledby="held-h">
+      <div class="num">3</div>
+      <h2 id="held-h">Held to a second implementation</h2>
+      <p>The same analysis is also compiled to Python, by Pythia, where pandapower solves the power flows. Three checks, all part of <code>make check</code>, hold the two to the same answers:</p>
+      <ul class="limits holds">
+        <li>The analysis, run here from pandapower’s recorded answers, gives the other’s answers byte for byte: <span data-figure="replay-chars">6,180,948</span> characters.</li>
+        <li>The relays’ conformance vectors, generated on Julia, match the committed ones byte for byte.</li>
+        <li>The two, asked the same <span data-figure="requests">313</span> requests, agree on every status, verdict, ranking, timeline and refusal. The solvers’ numbers agree to within <span data-figure="tol-rel">1e-5</span>, or <span data-figure="tol-abs">1e-6</span> apart; the largest relative difference measured is <span data-figure="worst-rel">5.1e-7</span>.</li>
+      </ul>
+      <p>The difference that is left, up to <span data-figure="pp-diff">3.3e-6</span> of a value, is pandapower stopping at its default tolerance, <span data-figure="pp-tol">1e-8 MVA</span> of mismatch. Run to <span data-figure="tight-tol">1e-13 MVA</span> instead, pandapower agrees with PowerModels to <span data-figure="tight-worst">8.2e-12</span> at worst, in the <span data-figure="tight-cases">three</span> cases tried: the two solve the same network to about <span data-figure="same-net">1e-11</span>.</p>
+    </section>
+
+    <section id="costs" aria-labelledby="costs-h">
+      <div class="num">4</div>
+      <h2 id="costs-h">What it costs, in numbers</h2>
+      <p>PowerModels is so quick that the compiled PureScript is most of each request. Against the same <span class="nw">N-1</span> and metrics written in plain Julia, it takes <span data-figure="tax-n1">3.8x</span> and <span data-figure="tax-metrics">17x</span> as long. Still, <span class="nw">N-1</span> over HTTP takes <span data-figure="n1-jl">0.12 s</span> here, against <span data-figure="n1-py">0.40 s</span> for the Python demo; <a href="../#compare">the overview</a> sets the rest side by side. The demo starts answering <span data-figure="start-jl">2.52 s</span> after it is started, once <code>make</code> has precompiled it.</p>
+      <div class="table-wrap">
+      <table class="figures" id="speed">
+        <thead><tr><th scope="col">Request</th><th scope="col">Compiled PureScript</th><th scope="col">Plain Julia</th><th scope="col">Ratio</th><th scope="col">PureScript share</th></tr></thead>
+        <tbody>
+          <tr data-jl-cost="N-1 (42 solves)"><th scope="row">N-1, 42 solves</th><td>118.9 ms</td><td>31.4 ms</td><td>3.79x</td><td>74.2 %</td></tr>
+          <tr data-jl-cost="metrics (1 solve)"><th scope="row">Metrics, 1 solve</th><td>15.3 ms</td><td>0.9 ms</td><td>17.3x</td><td>94.7 %</td></tr>
+        </tbody>
+      </table>
+      </div>
+      <p class="aside">In the same process, median of three, case30 at load factor 0.7, on a Mac Mini (M4). The plain-Julia version is <code>columns/julia/bench/native.jl</code>. Part of the PureScript’s share is work a fuller library would do itself: the <span class="nw">N-1</span> loop, and reading PowerModels’ answer in the terms the analysis uses, which are pandapower’s.</p>
+    </section>
+
+    <section id="run" aria-labelledby="run-h">
+      <div class="num">5</div>
+      <h2 id="run-h">Run the demo</h2>
+      <p>The demo is the Julia program and its page, the Lab: move the load factor, take out any line, change every relay setting, and read <span class="nw">N-1</span> over all 41 lines, every answer solved by PowerModels on your own machine. The code is public, at <a href="https://github.com/afcondon/grid-explorer">github.com/afcondon/grid-explorer</a>.</p>
+      <h3>What you need</h3>
+      <ul class="needs">
+        <li><code>spago</code>, <code>purs</code> and <code>node</code></li>
+        <li>Julia <span data-figure="julia-min">1.12</span> or later; give its path with <code>make JULIA=/path/to/julia</code> if it is not on your <code>PATH</code></li>
+        <li>a Jurist checkout with <code>purejl</code> built (<code>stack build</code> there), at or after Jurist #15; give its path with <code>make JURIST=/path/to/Jurist</code></li>
+      </ul>
+      <pre><code>git clone https://github.com/afcondon/grid-explorer
+cd grid-explorer
+make web julia   # the pages; the API (PureScript -> Julia), precompiled
+make run-julia   # API on 127.0.0.1:3035, pages on http://localhost:3036</code></pre>
+      <p>Then open <code>http://localhost:3036/lab/</code>. <code>make check</code> compares the two demos, so it needs the Python one built too: see <a href="../py/#run">its instructions</a>.</p>
+      <!-- download: a ready-to-run bundle of the Julia demo will be linked here (branch run-bundles). No link until it is published. -->
+      <p>Once both demos are built, <code>make bundles</code> packs a ready-to-run archive of each in <code>dist/</code>.</p>
+      <p class="lead-links"><a class="secondary" href="../lab/">Open the Lab</a> <span class="aside">Without the demo running, it shows a recording and how to run it.</span></p>
+    </section>
+
+    <section id="limits" aria-labelledby="limits-h">
+      <div class="num">6</div>
+      <h2 id="limits-h">What is not checked</h2>
+      <ul class="limits">
+        <li>Only case30, which has no transformers. The translation refuses a network with one, and no other network has been written out for PowerModels.</li>
+        <li>The server answers one request at a time.</li>
+        <li>pandapower and PowerModels could disagree on whether a network near collapse can be solved at all. One run in the checks fails to solve on both; nothing looks for others.</li>
+        <li>Built and checked with Julia <span data-figure="julia-version">1.13.3</span> only.</li>
+        <li>The two agreeing says the source means the same in both. It does not say the model is right.</li>
+      </ul>
+    </section>
+
+    <section id="replay" aria-labelledby="replay-h">
+      <div class="num">7</div>
+      <h2 id="replay-h">Try it in your browser</h2>
+      <p>There is also a version you can try without installing anything: a replay, on a page called The Relays. Its recorded power flows are pandapower’s, from the Python demo, not PowerModels’. The analysis you interact with is the same PureScript, compiled to JavaScript.</p>
+      <p class="lead-links"><a class="secondary" href="../stepper/">Open The Relays</a><a class="quiet" href="../stepper/#how">How the replay works</a></p>
+    </section>
+
+    <section id="credits" aria-labelledby="credits-h">
+      <div class="num">8</div>
+      <h2 id="credits-h">Credits</h2>
+      <dl class="credits">
+        <div><dt>PowerModels.jl</dt><dd>The power flows. <a href="https://github.com/lanl-ansi/PowerModels.jl">lanl-ansi/PowerModels.jl</a></dd></div>
+        <div><dt>case30</dt><dd>MATPOWER’s 30-bus case, a modified IEEE 30-bus system, as pandapower ships it. <a href="https://matpower.org/">matpower.org</a></dd></div>
+        <div><dt>Jurist</dt><dd><code>purejl</code>, PureScript to Julia. <a href="https://github.com/afcondon/Jurist">afcondon/Jurist</a></dd></div>
+        <div><dt>HTTP.jl</dt><dd>The API’s HTTP server. <a href="https://github.com/JuliaWeb/HTTP.jl">JuliaWeb/HTTP.jl</a></dd></div>
+        <div><dt>Glassbox</dt><dd>State machines as typed, checkable data, with their conformance generator. <a href="https://github.com/afcondon/purescript-glassbox">afcondon/purescript-glassbox</a></dd></div>
+        <div><dt>Pages</dt><dd>Halogen, drawn with Hylograph’s HATS.</dd></div>
+        <div><dt>Photograph</dt><dd>“Pylons looking towards Tarrès, above Sant Bonifaci”, Andrew Condon. Shown mirrored here.</dd></div>
+        <div><dt>Type</dt><dd>IBM Plex Sans and IBM Plex Mono, SIL Open Font License 1.1.</dd></div>
+      </dl>
+      <p class="foot">Grid Explorer, a Hylograph exhibit. <a href="../">Overview</a>. <a href="../py/">The Python door</a>. <a href="https://github.com/afcondon/grid-explorer">Source on GitHub</a>. <a href="https://github.com/afcondon/Jurist">Jurist on GitHub</a>.</p>
+    </section>
+  </main>
+</div>
+</body>
+</html>

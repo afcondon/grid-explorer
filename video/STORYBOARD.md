@@ -88,6 +88,20 @@ set as above:
     node video/capture.mjs --beats video/pythia-beats.json p0-loop
     node video/slideshow.mjs video/pythia.json --loop
 
+### The Julia door's loop (2026-12-03)
+
+The Julia front page (`/jl/`) has its own loop, not the Python one:
+`columns/web/public/video/lab-loop-julia.mp4` and `images/lab-loop-julia.jpg`,
+the same beat as `p0-loop` (`j0-loop` in `video/jurist-beats.json`) filmed
+against the Lab with the Julia API behind it, cut by `video/jurist.json`,
+which has a `loop` and no slides. With `make run-julia` running:
+
+    BASE=http://127.0.0.1:3036 node video/capture.mjs --beats video/jurist-beats.json j0-loop
+    BASE=http://127.0.0.1:3036 node video/slideshow.mjs video/jurist.json --loop
+
+The Lab looks the same on both; the counts it shows (2 critical at 0.70, 20
+at 0.90) are the same too, as the checks require.
+
 ## The Glassbox draft: a slideshow, with two clips (2026-12-01)
 
 This is the Glassbox door's draft. It stays as it was built; its clip of

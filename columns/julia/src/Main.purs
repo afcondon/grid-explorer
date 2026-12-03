@@ -35,7 +35,7 @@ import Grid.Transcript (describeReplayFailure, recording, replaying, transcriptC
 import Effect (Effect)
 import Effect.Console (log)
 import Effect.Exception (throw)
-import Grid.Api (contingencyPath, overcurrentRelay, underVoltageShedding, contingencyReportCodec, envelopeCodec, failure, failureCodec, loadFactorParam, metricsPath, networkMetricsCodec, networkPath, ok, protectionPath, protectionReportCodec)
+import Grid.Api (Backend, backendCodec, backendPath, contingencyPath, overcurrentRelay, underVoltageShedding, contingencyReportCodec, envelopeCodec, failure, failureCodec, loadFactorParam, metricsPath, networkMetricsCodec, networkPath, ok, protectionPath, protectionReportCodec)
 import Grid.Contingency (analyse)
 import Grid.Metrics (metrics)
 import Grid.PowerModels (makeSolver)
@@ -105,6 +105,9 @@ api = do
     serveDirectory app pages
     log ("  pages: " <> pages)
 
+  get app backendPath \_ ->
+    pure (answer "BackendResponse" backendCodec backend)
+
   get app networkPath \req -> atLoadFactor req \lf -> do
     state <- network solver caseData lf
     pure (answer "NetworkResponse" networkStateCodec state)
@@ -126,6 +129,10 @@ api = do
         Right report -> pure (answer "ProtectionResponse" protectionReportCodec report)
 
   serve app host port
+
+-- | Which backend this is, for the page to say (`Grid.Api.backendPath`).
+backend :: Backend
+backend = { language: "Julia", compiler: "Jurist", solver: "PowerModels.jl" }
 
 -- | The longest request body the API reads. A protection request that names
 -- | every branch of case30 and sets every config of both machines, on every

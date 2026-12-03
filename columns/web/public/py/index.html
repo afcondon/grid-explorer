@@ -1,0 +1,460 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Grid Explorer · Python</title>
+<meta name="description" content="A demo of Pythia, a Python backend for PureScript: N-1 analysis of a 30-bus power network written in PureScript, compiled to Python, and driving pandapower through four calls. The code that bridges the two, what it costs and what it buys.">
+<link rel="preload" href="../fonts/IBMPlexSans-SemiBold-Latin1.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../fonts/IBMPlexSans-Regular-Latin1.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../landing.css">
+</head>
+<body class="own py">
+<div class="sheet">
+
+  <!-- The photograph slot. To swap the picture: replace the file in
+       images/, the alt text, the credits and CREDITS.md. No credit is set
+       over the photograph; it is in the credits. A very tall picture moves
+       against the page (see "Variant" in landing.css); for an ordinary one
+       remove class "own" from <body> and set --photo-x and --photo-y. -->
+  <figure class="photo">
+    <img src="../images/line-760.jpg"
+         width="760" height="2990"
+         alt="Pylons looking towards Tarrès, above Sant Bonifaci: a high-voltage line runs downhill, its conductors sweeping from the top of the frame to a row of lattice pylons on a wooded slope, under a band of cloud.">
+  </figure>
+
+  <main class="page">
+    <header class="top">
+      <span>case30, pandapower from PureScript</span>
+      <nav aria-label="Pages"><a href="../">Overview</a><a href="#seam">The bridge</a><a href="#run">Run it</a><a href="../lab/">Lab</a><a href="../stepper/">The Relays</a></nav>
+    </header>
+
+    <div class="head">
+      <h1>Grid<br>Explorer</h1>
+      <hr class="rule">
+      <p class="claim">A demo of <a href="https://github.com/afcondon/Pythia">Pythia</a>, a Python backend for PureScript. Write PureScript; use pandapower.</p>
+      <p class="held">pandapower is a power-systems library with no equivalent in JavaScript. The demo runs on your own machine as one Python process: the analysis is PureScript compiled by Pythia, and every power flow is pandapower’s.</p>
+      <p class="lead-links"><a class="primary" href="#run">Run the demo</a><a class="quiet" href="#replay">or try it in your browser</a></p>
+    </div>
+
+    <section id="what" aria-labelledby="what-h">
+      <div class="num">1</div>
+      <h2 id="what-h">What it does</h2>
+      <p>A power network is buses, the points where lines meet, loads draw power and generators feed it in, joined by lines. This one is case30, a standard test network as pandapower ships it: 30 buses and 41 lines.</p>
+      <p>Take one line out and its power moves onto the others. Is another line now carried past its rating, does a bus’s voltage sag below its limit, is any load cut off? Asking that of every line in turn is N-1, a planner’s first screen: 41 outages, each an AC power flow solved by pandapower, each judged in PureScript.</p>
+      <!-- A recording of the Lab, looping like a GIF: video/pythia.json `loop`,
+           made by `node video/slideshow.mjs video/pythia.json --loop`. With
+           reduced motion the still (its first frame) is shown instead. -->
+      <figure class="still loop">
+        <video src="../video/lab-loop.mp4" poster="../images/lab-loop.jpg" width="1280" height="630" autoplay loop muted playsinline preload="auto" aria-describedby="loop-cap"></video>
+        <img class="still-frame" src="../images/lab-loop.jpg" width="1280" height="630" alt="The Lab's N-1 view: the 30-bus network drawn as buses and lines, line 9 and line 39 in red, and beside it the load factor at 0.70 and the count 2 critical, 5 warning, 34 safe.">
+        <figcaption id="loop-cap">A recording of the Lab running against pandapower. The load factor moves from 0.70 to 0.90 and back; each time pandapower solves the 41 outages again, PureScript judges them, and the network recolours: 2 critical at 0.70, 20 at 0.90.</figcaption>
+      </figure>
+    </section>
+
+    <section id="seam" aria-labelledby="seam-h">
+      <div class="num">2</div>
+      <h2 id="seam-h">Bridging PureScript analysis code to pandapower</h2>
+      <p>The analysis code never imports pandapower. It is written against this PureScript interface:</p>
+      <figure class="code">
+        <figcaption>core/src/Grid/Solver.purs</figcaption>
+        <pre class="src" data-source="core/src/Grid/Solver.purs"><code>type Solver m =
+  { describe :: CaseName -&gt; m CaseData
+  , solve :: SolveSpec -&gt; m SolveResult
+  , flows :: SolveSpec -&gt; m Flows
+  , sweep :: SweepSpec -&gt; m SweepResult
+  }</code></pre>
+      </figure>
+      <p>This record provides four operations:</p>
+      <ul class="ops">
+        <li><code>describe</code>: a case, its buses, lines, loads and generators</li>
+        <li><code>solve</code>: one operating point, described in full</li>
+        <li><code>flows</code>: the same solve, answered narrowly</li>
+        <li><code>sweep</code>: N-1 over a list of outages, in one call</li>
+      </ul>
+      <p>No mutable handle crosses, so each call stands alone.</p>
+      <p>Behind this interface are some boilerplate Pythia FFI functions, one for each operation. A single helper encodes each request with its type’s codec, makes the call, and decodes the answer, failing loudly if it does not decode:</p>
+      <figure class="code">
+        <figcaption>columns/python/src/Grid/Pandapower.purs, 44 lines, its imports left out</figcaption>
+        <pre class="src" data-source="columns/python/src/Grid/Pandapower.purs"><code>module Grid.Pandapower
+  ( solver
+  ) where
+…
+<b>foreign import describeImpl :: EffectFn1 Json Json</b>
+
+<b>foreign import solveImpl :: EffectFn1 Json Json</b>
+
+<b>foreign import flowsImpl :: EffectFn1 Json Json</b>
+
+<b>foreign import sweepImpl :: EffectFn1 Json Json</b>
+
+solver :: Solver Effect
+solver =
+  { describe: call "describe" describeImpl caseNameCodec caseDataCodec
+  , solve: call "solve" solveImpl solveSpecCodec solveResultCodec
+  , flows: call "flows" flowsImpl solveSpecCodec flowsCodec
+  , sweep: call "sweep" sweepImpl sweepSpecCodec sweepResultCodec
+  }
+
+call :: forall a b. String -&gt; EffectFn1 Json Json -&gt; CA.JsonCodec a -&gt; CA.JsonCodec b -&gt; a -&gt; Effect b
+call operation foreignCall requestCodec responseCodec request = do
+  answer &lt;- runEffectFn1 foreignCall (CA.encode requestCodec request)
+  case CA.decode responseCodec answer of
+    Left err -&gt; throw ("the solver's answer to " &lt;&gt; operation &lt;&gt; " does not decode: " &lt;&gt; CA.printJsonDecodeError err)
+    Right decoded -&gt; pure decoded</code></pre>
+      </figure>
+      <p>Those connect to the Python code: ordinary Python functions, in a file Pythia copies in beside the compiled code, that call pandapower and copy its result tables out:</p>
+      <figure class="code">
+        <figcaption>columns/python/ffi-py/Grid_Pandapower_foreign.py, excerpts</figcaption>
+        <pre class="src" data-source="columns/python/ffi-py/Grid_Pandapower_foreign.py"><code>def _runpp(net, **options):
+    """True if the power flow converged. Only non-convergence is an answer;
+    any other exception is a fault and propagates."""
+    …
+    try:
+<b>        pp.runpp(net, **options)</b>
+        return True
+    except pp.LoadflowNotConverged:
+        return False
+…
+def _sweep(sweep):
+    …
+<b>    run_contingency(net, cases, write_to_net=False,</b>
+<b>                    contingency_evaluation_function=evaluate)</b>
+…
+def _row(net, converged):
+    if not converged:
+        return {"converged": False, "busVoltagePu": [], "lineLoadingPercent": [],
+                "transformerLoadingPercent": []}
+    return {
+        "converged": True,
+        "busVoltagePu": _values(_col(net.res_bus, "vm_pu")),
+        "lineLoadingPercent": _values(_col(net.res_line, "loading_percent")),
+        "transformerLoadingPercent": _values(_col(net.res_trafo, "loading_percent")),
+    }</code></pre>
+      </figure>
+      <p>N-1 is pandapower’s own <code>run_contingency</code>, in one call; its hook for replacing <code>runpp</code> is how each outage’s row is collected. That is all the Python there is: 434 lines, a good part of them comments and the bookkeeping that keeps one solve from depending on the last.</p>
+    </section>
+
+    <section id="python" aria-labelledby="python-h">
+      <div class="num">3</div>
+      <h2 id="python-h">What stays on the Python side, and what does not</h2>
+      <p>The Python file says so in its header:</p>
+      <figure class="code">
+        <figcaption>columns/python/ffi-py/Grid_Pandapower_foreign.py, its header</figcaption>
+        <pre class="src" data-source="columns/python/ffi-py/Grid_Pandapower_foreign.py"><code># What is here is library calls and the copying of their tables into JSON.
+# What a load factor means, what a branch is called, which bus is the slack,
+# what counts as energised, what stands in for a missing result, the totals,
+# the limits and the verdict are all in PureScript (`Grid.Dispatch`,
+# `Grid.Network`, `Grid.Severity`, `Grid.Contingency`). One decision of ours
+# is still here and is the seam's contract: a result pandapower reports as
+# NaN (a bus with no source has no voltage) crosses as `null`, never as a
+# number. Everything numeric crosses as a Python float.</code></pre>
+      </figure>
+      <p>That one rule is the boundary’s contract. pandapower reports a quantity it could not compute, the voltage of a bus with no source, as NaN. NaN never crosses: it is sent as <code>null</code>,</p>
+      <figure class="code">
+        <figcaption>columns/python/ffi-py/Grid_Pandapower_foreign.py</figcaption>
+        <pre class="src" data-source="columns/python/ffi-py/Grid_Pandapower_foreign.py"><code>def _value(x):
+    """A finite float, or None. The seam's contract: no NaN crosses."""
+    try:
+        f = float(x)
+    except (TypeError, ValueError):
+        return None
+<b>    return f if np.isfinite(f) else None</b></code></pre>
+      </figure>
+      <p>and arrives in PureScript as <code>Nothing</code>, because that is what the type of the answer says:</p>
+      <figure class="code">
+        <figcaption>core/src/Grid/Solver.purs</figcaption>
+        <pre class="src" data-source="core/src/Grid/Solver.purs"><code>type Flows =
+  { converged :: Boolean
+  , busVoltagePu :: Array (Maybe Number)
+  , lineLoadingPercent :: Array (Maybe Number)
+  , transformerLoadingPercent :: Array (Maybe Number)
+  }</code></pre>
+      </figure>
+      <p>Everything here crosses as JSON, encoded and checked by one codec per type. That is a choice for this boundary, which carries whole result tables (a sweep answers about 3,000 numbers). It is not the only way Pythia calls Python: on this backend a PureScript record is a Python dict and a function is a Python callable, and a foreign file can take them as they are. The program’s second library shows it. Flask is handed a PureScript function as each route’s handler, and its app and request are held as opaque foreign types:</p>
+      <figure class="code">
+        <figcaption>columns/python/src/Server/Flask.purs</figcaption>
+        <pre class="src" data-source="columns/python/src/Server/Flask.purs"><code><b>foreign import getImpl :: Fn3 Flask String (Request -&gt; Effect Response) (Effect Unit)</b>
+
+get :: Flask -&gt; String -&gt; (Request -&gt; Effect Response) -&gt; Effect Unit
+get app path handler = runFn3 getImpl app path handler</code></pre>
+      </figure>
+      <p>So a route is PureScript from the request to the answer’s codec:</p>
+      <figure class="code">
+        <figcaption>columns/python/src/Main.purs</figcaption>
+        <pre class="src" data-source="columns/python/src/Main.purs"><code>  get app contingencyPath \req -&gt; atLoadFactor req \lf -&gt; do
+    report &lt;- analyse solver defaultLimits caseData lf
+    pure (answer "ContingencyResponse" contingencyReportCodec report)</code></pre>
+      </figure>
+      <p>The whole demo, then: one PureScript source compiled to Python, running in one process beside pandapower on your own machine. The Lab, in your browser, asks it over HTTP.</p>
+
+      <figure class="arch" aria-labelledby="demo-cap">
+        <!-- Wide: the one program, pandapower beside it, the Lab in front. -->
+        <svg class="wide" viewBox="0 0 640 452" role="img" aria-labelledby="demo-cap">
+          <defs>
+            <marker id="dw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path class="head-fill" d="M0,0 L10,5 L0,10 z"/></marker>
+          </defs>
+          <rect class="zone" x="0" y="118" width="640" height="276"/>
+          <text class="s" x="12" y="383">Your own machine</text>
+
+          <rect class="box key" x="190" y="1" width="260" height="60"/>
+          <text class="t" x="320" y="26" text-anchor="middle">PureScript source</text>
+          <text class="s" x="320" y="46" text-anchor="middle">analysis and relay simulation</text>
+
+          <path class="line" d="M320,61 L320,151" marker-end="url(#dw)"/>
+          <text class="l" x="332" y="100">Pythia (purepy)</text>
+          <text class="s" x="332" y="118">to Python</text>
+
+          <rect class="box key" x="12" y="156" width="190" height="60"/>
+          <text class="t" x="107" y="181" text-anchor="middle">Relay machines</text>
+          <text class="s" x="107" y="201" text-anchor="middle">Glassbox, 2 × JSON</text>
+          <path class="line" d="M202,186 L226,186" marker-end="url(#dw)"/>
+
+          <rect class="box" x="230" y="156" width="180" height="60"/>
+          <text class="t" x="242" y="181">API</text>
+          <text class="s" x="242" y="201">compiled to Python</text>
+
+          <rect class="box" x="438" y="156" width="190" height="60"/>
+          <text class="t" x="450" y="181">pandapower</text>
+          <text class="s" x="450" y="201">power flow, N-1 sweep</text>
+          <path class="line" d="M414,186 L434,186" marker-start="url(#dw)" marker-end="url(#dw)"/>
+
+          <rect class="box" x="230" y="296" width="180" height="60"/>
+          <text class="t" x="242" y="321">Lab</text>
+          <text class="s" x="242" y="341">in your browser</text>
+          <path class="line" d="M320,220 L320,292" marker-start="url(#dw)" marker-end="url(#dw)"/>
+          <text class="s" x="308" y="262" text-anchor="end">/api, on localhost</text>
+
+          <rect class="box" x="12" y="296" width="190" height="60"/>
+          <text class="t" x="24" y="321">Conformance vectors</text>
+          <text class="s" x="24" y="341">138, from Glassbox</text>
+          <path class="check" d="M107,296 L107,220"/>
+
+          <rect class="box" x="438" y="296" width="190" height="60"/>
+          <text class="t" x="450" y="321">Native reference</text>
+          <text class="s" x="450" y="341">Python, no PureScript</text>
+          <path class="check" d="M438,312 L392,220"/>
+
+          <path class="line" d="M12,428 L46,428" marker-end="url(#dw)"/>
+          <text class="s" x="58" y="432">builds, loads, calls</text>
+          <path class="check" d="M250,428 L290,428"/>
+          <text class="s" x="300" y="432">held equal by a check</text>
+        </svg>
+
+        <!-- Narrow: the same parts, stacked. -->
+        <svg class="narrow" viewBox="0 0 340 452" role="img" aria-labelledby="demo-cap">
+          <defs>
+            <marker id="dn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path class="head-fill" d="M0,0 L10,5 L0,10 z"/></marker>
+          </defs>
+          <rect class="zone" x="0" y="96" width="340" height="300"/>
+          <text class="s" x="10" y="386">Your own machine</text>
+          <rect class="box key" x="10" y="1" width="320" height="56"/>
+          <text class="t" x="170" y="25" text-anchor="middle">PureScript source</text>
+          <text class="s" x="170" y="45" text-anchor="middle">analysis and relay simulation</text>
+          <path class="line" d="M90,57 L90,123" marker-end="url(#dn)"/>
+          <text class="l" x="100" y="92">Pythia</text>
+
+          <rect class="box key" x="180" y="106" width="150" height="56"/>
+          <text class="t" x="192" y="130">Relay machines</text>
+          <text class="s" x="192" y="149">Glassbox JSON</text>
+          <path class="line" d="M180,148 L164,148" marker-end="url(#dn)"/>
+
+          <rect class="box" x="10" y="128" width="150" height="56"/>
+          <text class="t" x="22" y="152">API</text>
+          <text class="s" x="22" y="171">Python</text>
+
+          <path class="line" d="M60,188 L60,222" marker-start="url(#dn)" marker-end="url(#dn)"/>
+          <rect class="box" x="10" y="226" width="150" height="56"/>
+          <text class="t" x="22" y="250">pandapower</text>
+          <text class="s" x="22" y="269">power flow</text>
+
+          <path class="line" d="M164,172 C225,176 255,190 255,222" marker-start="url(#dn)" marker-end="url(#dn)"/>
+          <rect class="box" x="180" y="226" width="150" height="56"/>
+          <text class="t" x="192" y="250">Lab</text>
+          <text class="s" x="192" y="269">your browser</text>
+
+          <rect class="box" x="10" y="310" width="150" height="56"/>
+          <text class="t" x="22" y="334">Reference</text>
+          <text class="s" x="22" y="353">plain Python</text>
+          <path class="check" d="M10,338 H4 V156 H10"/>
+          <rect class="box" x="180" y="310" width="150" height="56"/>
+          <text class="t" x="192" y="334">Vectors</text>
+          <text class="s" x="192" y="353">138, Glassbox</text>
+          <path class="check" d="M330,338 H336 V134 H330"/>
+
+          <path class="line" d="M10,416 L42,416" marker-end="url(#dn)"/>
+          <text class="s" x="54" y="420">builds, loads, calls</text>
+          <path class="check" d="M10,442 L46,442"/>
+          <text class="s" x="54" y="446">held equal by a check</text>
+        </svg>
+        <figcaption id="demo-cap" class="aside" hidden>The demo: one PureScript source compiled to Python by Pythia, run as an API on your own machine beside pandapower, which it asks for every power flow. It loads two Glassbox relay machines. The Lab, in your browser, asks the API. Glassbox's conformance vectors hold the machines on Python, and a native Python reference checks the API.</figcaption>
+      </figure>
+    </section>
+
+    <section id="why" aria-labelledby="why-h">
+      <div class="num">4</div>
+      <h2 id="why-h">Why not just write it in Python?</h2>
+      <p>For most Python programmers, do. This is for a PureScript programmer who needs a Python library. Their real alternative is a small Python service beside their PureScript, and a JSON contract between the two kept by hand.</p>
+
+      <h3>What it costs</h3>
+      <ul class="notes costs">
+        <li id="cost-code"><b>More code</b><p>About five times the plain-Python reference: <span data-sum="lines">4,847</span> lines of PureScript and <span data-sum="seam">434</span> of Python, against <span data-sum="reference">1,054</span>. The reference does less, so the comparison is rough.</p>
+          <details>
+            <summary>Details</summary>
+          <div class="table-wrap">
+          <table class="figures" id="lines">
+            <thead><tr><th scope="col">What</th><th scope="col">Lines</th><th scope="col">Without blanks and comments</th></tr></thead>
+            <tbody>
+              <tr data-count="native/grid_native.py native/protection_native.py"><th scope="row">Plain Python: the reference<span>native/grid_native.py, protection_native.py</span></th><td data-kind="lines">1,054</td><td data-kind="code">829</td></tr>
+              <tr data-count="core/src devices/src"><th scope="row">PureScript: the analysis and the relays<span>core/src, devices/src</span></th><td data-kind="lines">3,568</td><td data-kind="code">2,494</td></tr>
+              <tr data-count="api/src columns/python/src"><th scope="row">PureScript: the API contract and the server<span>api/src, columns/python/src</span></th><td data-kind="lines">1,279</td><td data-kind="code">886</td></tr>
+              <tr data-count="columns/python/ffi-py/Grid_Pandapower_foreign.py"><th scope="row">Python behind the binding<span>Grid_Pandapower_foreign.py</span></th><td data-kind="lines">434</td><td data-kind="code">292</td></tr>
+            </tbody>
+          </table>
+          </div>
+          <p class="aside">Counted as <code>wc -l</code> counts, every line of every <code>.purs</code> or <code>.py</code> file named; the second figure leaves out blank lines and lines that are only a comment (Python docstrings are counted). The comparison is rough, because the reference does less: no HTTP API, no request validation, no codecs, nothing for the replay. The PureScript’s count includes 567 lines (<code>Grid.Stepper</code>, <code>Grid.Transcript</code>, <code>Grid.Scenarios</code>) that exist for the replay and for checking JavaScript against Python. Even so, the PureScript and the Python behind its binding come to about five times the reference.</p>
+          </details></li>
+        <li id="cost-time"><b>Some time</b><p>Each request takes <span data-range="whole">1.07x to 3.12x</span> the reference’s wall clock. pandapower’s own time is unchanged (<span data-range="inside">0.99x to 1.02x</span>): the extra is the compiled PureScript, not the bridge.</p>
+          <details>
+            <summary>Details</summary>
+          <div class="table-wrap">
+          <table class="figures" id="speed">
+            <thead><tr><th scope="col">Request</th><th scope="col">Whole request</th><th scope="col">Inside pandapower</th><th scope="col">PureScript share</th></tr></thead>
+            <tbody>
+              <tr data-readme="contingency (42 solves, 1 crossing)"><th scope="row">N-1, 42 solves</th><td>1.07x</td><td>1.01x</td><td>8.9 %</td></tr>
+              <tr data-readme="metrics (1 solve)"><th scope="row">Metrics, 1 solve</th><td>3.12x</td><td>0.99x</td><td>74.9 %</td></tr>
+              <tr data-readme="protection, line 9 out at 0.7 (3 solves)"><th scope="row">Protection run, line 9 out, 3 solves</th><td>1.89x</td><td>1.02x</td><td>51.8 %</td></tr>
+              <tr data-readme="protection, line 27 out at 1.0 (11 solves)"><th scope="row">Protection run, line 27 out at 1.0, 11 solves</th><td>1.72x</td><td>1.01x</td><td>42.8 %</td></tr>
+            </tbody>
+          </table>
+          </div>
+          <p class="aside">The whole request is the PureScript program’s wall clock over the reference’s (the README calls it the architecture tax). Inside pandapower is pandapower’s own time here over its time in the reference, for the same answer: near 1.00, the bridge did not change the computation. The PureScript share is the part of the request spent in compiled PureScript. The numbers move a few percent between runs; read the shape, not the third digit. Metrics’ 3x is graph arithmetic done in PureScript that the reference leaves to networkx.</p>
+          </details></li>
+        <li id="cost-toolchain"><b>A younger toolchain</b><p>Pythia is built from source, and two faults found here were the translation’s, not the program’s: a comparison with NaN that answered true under Pythia and false in JavaScript, and <code>Int</code> arithmetic that wrapped in JavaScript and not in Python. Both are fixed or fenced, and held by a check.</p></li>
+        <li id="cost-boundary"><b>A boundary to design and keep</b><p>Everything that crosses needs a type and a codec, on both sides. And the Python behind the binding is still Python you write and debug: keeping solves independent, and the lock without which two requests overwrote each other’s network and both reviewers measured wrong answers marked as successes.</p></li>
+      </ul>
+
+      <h3>What it buys</h3>
+      <ul class="notes buys">
+        <li><b>The same analysis runs in a browser</b><p>The analysis and the relays have no foreign import, so the stock compiler builds them to JavaScript unchanged. The replay on this site is that code, and <code>make check</code> holds the analysis on JavaScript to Python’s answers, byte for byte.</p></li>
+        <li><b>One contract for server and page</b><p>The routes, and every answer’s type and codec, are one module, <code>api/src/Grid/Api.purs</code>, compiled into the Python server and into the page. Before it, the page kept its own copies of the shapes. They drifted (the page read <code>data.network.buses</code> where the API sent <code>data.buses</code>) and the page sat broken until the contract was shared.</p></li>
+        <li><b>The rule at the boundary is a type</b><p>A missing result is <code>Maybe Number</code>, so no code compares it with a limit without saying what absence means. Before the rule, NaN crossed as a number: under Pythia <code>nan &gt; 100.0</code> was true and the old cascade tripped dead lines, and the page drew dead islands as healthy. The comparison with the reference found that; the type makes it hard to bring back.</p></li>
+        <li><b>A binding per library, not per program</b><p>The pandapower binding is written once against <code>Grid.Solver</code>, and anything written against that interface uses it as it is. The Flask binding knows nothing of power systems.</p></li>
+      </ul>
+
+      <h3>Example of the costs and benefits</h3>
+      <p>Here’s how this all looks in practice: the code in each language, side by side, showing which limit a loading crosses and how two levels compare.</p>
+      <div class="pair">
+        <figure class="code">
+          <figcaption>PureScript: core/src/Grid/Severity.purs</figcaption>
+          <pre class="src" data-source="core/src/Grid/Severity.purs"><code>loadingLevel :: Limits -&gt; Number -&gt; Maybe Severity
+loadingLevel limits loading
+  | loading &gt; limits.criticalLoadingPercent = Just Critical
+  | loading &gt; limits.warningLoadingPercent = Just Warning
+  | otherwise = Nothing
+…
+worse :: Maybe Severity -&gt; Maybe Severity -&gt; Boolean
+worse a b = rank a &lt; rank b
+  where
+  rank = case _ of
+    Just Critical -&gt; 0
+    Just Warning -&gt; 1
+    Just Safe -&gt; 2
+    Nothing -&gt; 2</code></pre>
+        </figure>
+        <figure class="code">
+          <figcaption>Python: native/grid_native.py</figcaption>
+          <pre class="src" data-source="native/grid_native.py"><code>def _loading_level(v):
+    if v &gt; LIMITS["criticalLoadingPercent"]:
+        return "critical"
+    if v &gt; LIMITS["warningLoadingPercent"]:
+        return "warning"
+    return None
+…
+def _worse(a, b):
+    r = {"critical": 0, "warning": 1, None: 2}
+    return r[a] &lt; r[b]</code></pre>
+        </figure>
+      </div>
+      <p>About the same size. The difference is in the types. A level in PureScript is <code>Maybe Severity</code>, a closed type, and the compiler checks every <code>case</code> over it, as in <code>rank</code>. In Python it is a string or <code>None</code>, and a misspelt level is found by a test, if one looks.</p>
+      <p>Holding the two versions to the same answers paid once more. The reference loops over the outages by hand; its answers disagreed with the summary from pandapower’s own <code>run_contingency</code>, which above load factor 1.3 can name a line’s own outage as the cause of its worst loading. That is filed as <a href="https://github.com/e2nIEE/pandapower/issues/3388">pandapower issue 3388</a>. The comparison found it, not the type system.</p>
+    </section>
+
+    <section id="others" aria-labelledby="others-h">
+      <div class="num">5</div>
+      <h2 id="others-h">The other ways to get here</h2>
+      <p>Compiling to Python is one route to a Python library from another language. These are the others we know of, for anyone choosing.</p>
+      <table class="ways">
+        <thead><tr><th scope="col">Route</th><th scope="col">How it works</th><th scope="col">What it costs</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Embed Python in your program</th><td>Load the Python interpreter into your own process and call it: <a href="https://pyo3.rs">PyO3</a> from Rust, <a href="https://hackage.haskell.org/package/inline-python">inline-python</a> from Haskell, <a href="https://juliapy.github.io/PythonCall.jl/stable/">PythonCall.jl</a> from Julia. From Node, <a href="https://github.com/extremeheat/JSPyBridge">JSPyBridge</a> runs Python as a child process and talks to it over a pipe.</td><td>The values at the edge are untyped, or typed by hand; you still ship Python.</td></tr>
+          <tr><th scope="row">A Python service</th><td>The pandapower part written in Python, behind HTTP, answering JSON.</td><td>Two languages, and a contract between them kept by hand or generated from a schema.</td></tr>
+          <tr><th scope="row">Compile your language to Python</th><td>What Pythia does for PureScript. The nearest equivalent elsewhere is <a href="https://fable.io">Fable</a>, which compiles F# to JavaScript and, in <a href="https://fable.io/docs/getting-started/python.html">beta</a>, to Python, so F# can have the same arrangement: one source, two targets.</td><td>A compiler backend that has to exist and be trusted.</td></tr>
+          <tr><th scope="row">Use a different solver</th><td>Other ecosystems have power-system libraries of their own: <a href="https://lanl-ansi.github.io/PowerModels.jl/stable/">PowerModels.jl</a> (optimisation-based power flow and OPF) and <a href="https://mcosovic.github.io/JuliaGrid.jl/stable/">JuliaGrid.jl</a> in Julia; <a href="https://www.powsybl.org">PowSyBl</a> in Java, with its <a href="https://github.com/powsybl/powsybl-open-loadflow">Open Load Flow</a>; <a href="https://power-grid-model.readthedocs.io/en/stable/">power-grid-model</a>, a C++ core with Python and C APIs.</td><td>A different library, with different coverage and different answers to check.</td></tr>
+          <tr><th scope="row">Run Python in the browser</th><td><a href="https://pyodide.org">Pyodide</a>: CPython compiled to WebAssembly, with numpy, scipy and pandas built for it.</td><td>Untested here for pandapower, which pins an older pandas than Pyodide ships; and some twenty megabytes or more to download before the first answer.</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="run" aria-labelledby="run-h">
+      <div class="num">6</div>
+      <h2 id="run-h">Run the demo</h2>
+      <p>The demo is the Python program and its page, the Lab: move the load factor, take out any line, change every relay setting, and read N-1 over all 41 lines, every answer solved by pandapower on your own machine.</p>
+      <p>The code is public, at <a href="https://github.com/afcondon/grid-explorer">github.com/afcondon/grid-explorer</a>.</p>
+      <h3>What you need</h3>
+      <ul class="needs">
+        <li><code>spago</code>, <code>purs</code>, <code>node</code> and <code>uv</code></li>
+        <li>a Pythia checkout with <code>purepy</code> built (<code>stack build</code> there); give its path with <code>make PYTHIA=/path/to/Pythia</code></li>
+        <li>Chrome, for <code>make check</code> only</li>
+      </ul>
+      <pre><code>git clone https://github.com/afcondon/grid-explorer
+cd grid-explorer
+make          # Python environment, API, JS test column, pages
+make check    # the machines; JavaScript against Python; the API
+              # against its native reference; the pages
+make run      # API on 127.0.0.1:3033, pages on http://localhost:3034</code></pre>
+      <p>Then open <code>http://localhost:3034/lab/</code>. Nothing built is committed: <code>make</code> produces the Python and the page bundles from the source every time.</p>
+      <!-- download: a ready-to-run bundle of the Python demo will be linked here (branch run-bundles). No link until it is published. -->
+      <p>After <code>make</code>, <code>make bundles</code> packs a ready-to-run archive of the demo in <code>dist/</code>.</p>
+      <p class="lead-links"><a class="secondary" href="../lab/">Open the Lab</a> <span class="aside">Without the demo running, it shows a recording and how to run it.</span></p>
+    </section>
+
+    <section id="limits" aria-labelledby="limits-h">
+      <div class="num">7</div>
+      <h2 id="limits-h">What is simplified</h2>
+      <p>This is a demo of driving pandapower from PureScript, not a study of a real network. It uses two of pandapower’s tools, its AC power flow and its contingency analysis, on one of the test networks it ships; the rest of the library would be reached the same way, through the same kind of binding. The power flows are pandapower’s, and they are the real thing; the scenario around them is kept deliberately simple.</p>
+      <ul class="limits">
+        <li>Between events the network is in steady state: there are no faults and no transients. A line is taken out, and the relays act on the overload that follows.</li>
+        <li>The relay settings are illustrative, not any utility’s.</li>
+        <li>The load factor scales every load and generator together, pro rata.</li>
+        <li>Python and JavaScript agreeing says the source means the same on both. It does not say the model is right.</li>
+      </ul>
+    </section>
+
+    <section id="replay" aria-labelledby="replay-h">
+      <div class="num">8</div>
+      <h2 id="replay-h">Try it in your browser</h2>
+      <p>There is also a version you can try without installing anything: a replay of the demo, on a page called The Relays. pandapower’s answers from the demo were recorded, so you can step through a run as if the solver were on the page. The analysis you interact with is the same PureScript, compiled to JavaScript.</p>
+      <p class="lead-links"><a class="secondary" href="../stepper/">Open The Relays</a><a class="quiet" href="../stepper/#how">How the replay works</a></p>
+    </section>
+
+    <section id="credits" aria-labelledby="credits-h">
+      <div class="num">9</div>
+      <h2 id="credits-h">Credits</h2>
+      <dl class="credits">
+        <div><dt>pandapower</dt><dd>The power flow and the N-1 sweep. <a href="https://www.pandapower.org/">pandapower.org</a></dd></div>
+        <div><dt>case30</dt><dd>MATPOWER’s 30-bus case, a modified IEEE 30-bus system, as pandapower ships it. <a href="https://matpower.org/">matpower.org</a></dd></div>
+        <div><dt>Pythia</dt><dd><code>purepy</code>, PureScript to Python. <a href="https://github.com/afcondon/Pythia">afcondon/Pythia</a></dd></div>
+        <div><dt>Flask</dt><dd>The API’s HTTP server, with waitress.</dd></div>
+        <div><dt>Glassbox</dt><dd>State machines as typed, checkable data, with their conformance generator. <a href="https://github.com/afcondon/purescript-glassbox">afcondon/purescript-glassbox</a></dd></div>
+        <div><dt>Pages</dt><dd>Halogen, drawn with Hylograph’s HATS.</dd></div>
+        <div><dt>Photograph</dt><dd>“Pylons looking towards Tarrès, above Sant Bonifaci”, Andrew Condon.</dd></div>
+        <div><dt>Type</dt><dd>IBM Plex Sans and IBM Plex Mono, SIL Open Font License 1.1.</dd></div>
+      </dl>
+      <p class="foot">Grid Explorer, a Hylograph exhibit. <a href="../">Overview</a>. <a href="../jl/">The same analysis in Julia</a>. <a href="https://github.com/afcondon/grid-explorer">Source on GitHub</a>. <a href="https://github.com/afcondon/Pythia">Pythia on GitHub</a>.</p>
+    </section>
+  </main>
+</div>
+</body>
+</html>

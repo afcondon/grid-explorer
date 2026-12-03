@@ -3,6 +3,7 @@
 module GE.Data.Loader
   ( Failure(..)
   , failureText
+  , fetchBackend
   , fetchNetwork
   , fetchContingency
   , fetchProtection
@@ -21,7 +22,7 @@ import Data.Either (Either(..))
 import Data.Maybe (Maybe(..))
 import Data.Newtype (unwrap)
 import Effect.Aff (Aff)
-import Grid.Api (ContingencyReport, ProtectionReport, ProtectionRequest, contingencyPath, contingencyReportCodec, envelopeCodec, failureCodec, loadFactorParam, networkPath, protectionPath, protectionReportCodec, protectionRequestCodec)
+import Grid.Api (Backend, ContingencyReport, backendCodec, backendPath, ProtectionReport, ProtectionRequest, contingencyPath, contingencyReportCodec, envelopeCodec, failureCodec, loadFactorParam, networkPath, protectionPath, protectionReportCodec, protectionRequestCodec)
 import Grid.Types (LoadFactor, NetworkState, networkStateCodec)
 
 -- | Why an answer did not come. The line between the first and the rest is
@@ -55,6 +56,10 @@ failureText = case _ of
   Refused why -> why
   Malformed why -> "The API's answer does not decode: " <> why
   Garbled status -> "Something answered at /api with status " <> show status <> ", but not in the API's words."
+
+-- | Which backend is answering: the page says it, in the Lab's opening lines.
+fetchBackend :: Aff (Either Failure Backend)
+fetchBackend = answer backendCodec <$> AX.get ResponseFormat.string backendPath
 
 -- | The solved network at a load factor.
 fetchNetwork :: LoadFactor -> Aff (Either Failure NetworkState)
