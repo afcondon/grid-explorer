@@ -1,0 +1,91 @@
+# Everything `make` needs, each from its ordinary installer: Node and npm
+# (purs, spago, esbuild), Python 3.12 and uv, the purepy (and purejl) built
+# by the `compilers` job at the commits compilers.env pins, and Julia where
+# asked. No Nix.
+name: Toolchain
+description: Install the tools that build and check Grid Explorer
+inputs:
+  julia:
+    description: also Julia, and purejl from Jurist
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - name: Pins
+      shell: bash
+      run: |
+        grep -v '^#' compilers.env | grep . >> "$GITHUB_ENV"
+        mkdir -p "$HOME/compilers"
+        {
+          echo "PURS_VERSION=0.15.17"
+          echo "SPAGO_VERSION=1.0.5"
+          echo "ESBUILD_VERSION=0.27.2"
+          echo "PYTHIA=$GITHUB_WORKSPACE/.compilers/pythia"
+          echo "PUREPY=$HOME/compilers/purepy"
+          echo "JURIST=$GITHUB_WORKSPACE/.compilers/jurist"
+          echo "PUREJL=$HOME/compilers/purejl"
+        } >> "$GITHUB_ENV"
+
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: "22"
+
+    - name: purs, spago and esbuild, from npm
+      shell: bash
+      run: |
+        npm install --global "purescript@$PURS_VERSION" "spago@$SPAGO_VERSION" "esbuild@$ESBUILD_VERSION"
+        purs --version; spago --version; esbuild --version
+
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: "3.12"
+
+    - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        enable-cache: true
+        cache-dependency-glob: uv.lock
+
+    - name: spago's package cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cache/spago-nodejs
+          ~/Library/Caches/spago-nodejs
+          columns/*/.spago
+          devices/.spago
+        key: spago-${{ runner.os }}-${{ hashFiles('**/spago.lock') }}
+        restore-keys: spago-${{ runner.os }}-
+
+    # The Pythia checkout is only read for its commit (PUREPY_REVISION); the
+    # binary comes from the compilers job's cache.
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        repository: ${{ env.PYTHIA_REPOSITORY }}
+        ref: ${{ env.PYTHIA_COMMIT }}
+        path: .compilers/pythia
+    - name: purepy, built by the compilers job
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/compilers/purepy
+        key: compiler-${{ runner.os }}-${{ runner.arch }}-purepy-${{ env.PYTHIA_COMMIT }}
+        fail-on-cache-miss: true
+
+    - if: inputs.julia == 'true'
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        repository: ${{ env.JURIST_REPOSITORY }}
+        ref: ${{ env.JURIST_COMMIT }}
+        path: .compilers/jurist
+    - if: inputs.julia == 'true'
+      name: purejl, built by the compilers job
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/compilers/purejl
+        key: compiler-${{ runner.os }}-${{ runner.arch }}-purejl-${{ env.JURIST_COMMIT }}
+        fail-on-cache-miss: true
+    - if: inputs.julia == 'true'
+      uses: julia-actions/setup-julia@da908477b5db94c10ffce8cfea9f2b3b9d5db687 # v3.0.3
+      with:
+        version: "1.13.3"
+    - if: inputs.julia == 'true'
+      uses: julia-actions/cache@9353db09a0f2bbbdec6f41791918c75d37391b36 # v3.5.0
