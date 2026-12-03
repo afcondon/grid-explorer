@@ -9,6 +9,9 @@
 #                 the Stepper's every recorded run replayed in JavaScript against
 #                 the Python answers, then both pages in a headless browser
 #   make run      both processes in the foreground, on the ports below
+#   make bundles  the ready-to-run archives, Python and Julia, in dist/
+#                 (README, "Run it without building it"); `make check` packs
+#                 and checks them too
 #
 # Nothing built is committed. purepy comes from a Pythia checkout: by default
 # the sibling one, built there with `stack build`.
@@ -31,8 +34,13 @@ JULIA_WEB_PORT ?= 3036
 # Julia here, or the reason the Julia column is skipped.
 JULIA_MISSING = $(shell command -v $(JULIA) >/dev/null 2>&1 || echo "no '$(JULIA)' on PATH (make JULIA=/path/to/julia)")
 SKIP_JULIA = echo "SKIP  the Julia column: $(JULIA_MISSING). Nothing else needs it."
+# The bundles' version: the git description of the commit they are built
+# from (a tag where there is one, else the short hash), `-dirty` if the
+# working tree has changes.
+VERSION  ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo unknown)
+DIST     ?= dist
 
-.PHONY: all env api node web stepper-data julia julia-build check check-devices check-js check-api check-stepper check-page check-landing check-julia-case check-julia check-julia-replay check-julia-vectors check-julia-api run run-julia clean
+.PHONY: bundles bundle-python bundle-julia check-bundles check-bundle-python check-bundle-julia all env api node web stepper-data julia julia-build check check-devices check-js check-api check-stepper check-page check-landing check-julia-case check-julia check-julia-replay check-julia-vectors check-julia-api run run-julia clean
 
 all: env api node web stepper-data julia
 
@@ -80,7 +88,7 @@ stepper-data:
 	cp devices/machines/*.json columns/web/public/stepper/data/machines/
 	.venv/bin/python check/record_stepper.py columns/web/public/stepper/data build/stepper-expected
 
-check: check-devices check-js check-api check-stepper check-page check-landing check-julia-case check-julia
+check: check-devices check-js check-api check-stepper check-page check-landing check-julia-case check-julia check-bundles
 
 # The protection devices on their own (devices/README.md): each machine's
 # conformance vectors generated on Node and on Python and compared with the
@@ -140,6 +148,32 @@ check-julia-vectors:
 check-julia-api:
 	JULIA="$(JULIA)" .venv/bin/python check/julia_api.py
 
+# The ready-to-run bundles: what `make` built, packed with the bundle's own
+# README and start script (bundle/pack.py). Nothing is rebuilt here; the
+# check below holds each archive to a fresh build of the source.
+bundles: bundle-python bundle-julia
+
+bundle-python:
+	.venv/bin/python bundle/pack.py python $(VERSION) $(DIST)
+
+bundle-julia:
+	@if [ -n "$(JULIA_MISSING)" ]; then $(SKIP_JULIA); else .venv/bin/python bundle/pack.py julia $(VERSION) $(DIST); fi
+
+# Each archive: byte for byte what the source builds now, then unpacked
+# outside the repository, set up as its README says and run on a spare port
+# (bundle/check.py). The Julia one starts from an empty Julia depot, so its
+# first run installs and precompiles everything: several minutes.
+check-bundles: check-bundle-python check-bundle-julia
+
+check-bundle-python: bundle-python
+	cd check && npm ci --silent
+	PUREPY="$(PUREPY)" .venv/bin/python bundle/check.py python $(DIST)/grid-explorer-python-$(VERSION).tar.gz
+
+check-bundle-julia:
+	@if [ -n "$(JULIA_MISSING)" ]; then $(SKIP_JULIA); else \
+	  $(MAKE) --no-print-directory bundle-julia && cd check && npm ci --silent && cd .. && \
+	  PUREJL="$(PUREJL)" JULIA="$(JULIA)" .venv/bin/python bundle/check.py julia $(DIST)/grid-explorer-julia-$(VERSION).tar.gz; fi
+
 # The landing page: static, so plain file checks.
 check-landing:
 	node check/landing.mjs
@@ -166,4 +200,4 @@ clean:
   columns/web/public/stepper/bundle.js columns/web/public/stepper/ge.css columns/web/public/stepper/data \
 	  columns/node/output columns/node/.spago check/node_modules build \
 	  devices/output devices/output-py devices/output-jl devices/.spago \
-	  columns/julia/output columns/julia/output-jl columns/julia/.spago
+	  columns/julia/output columns/julia/output-jl columns/julia/.spago $(DIST)
