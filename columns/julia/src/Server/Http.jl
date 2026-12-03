@@ -87,14 +87,11 @@ end
 serveImpl(app, host, port) = () -> begin
     Base.println("Serving on http://$host:$port")
     Base.flush(Base.stdout)
-    try
-        HTTP.serve(req -> _handle(app, req), host, port; verbose = false)
-    catch err
-        err isa Base.InterruptException || Base.rethrow()
-        Base.println("interrupted: stopping")
-        Base.exit(0)
-    end
+    HTTP.serve(req -> _handle(app, req), host, port; verbose = false)
     nothing
 end
 
-stopOnSignal = () -> (Base.exit_on_sigint(false); nothing)
+# Julia's own handling stands: SIGINT and SIGTERM end the process at once
+# (exit codes 130 and 143, not 0). Measured, and said in the README; there
+# is nothing to drain, as on Python.
+stopOnSignal = () -> nothing

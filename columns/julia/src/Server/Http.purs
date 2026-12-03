@@ -74,7 +74,7 @@ foreign import serveImpl :: Fn3 App String Int (Effect Unit)
 serve :: App -> String -> Int -> Effect Unit
 serve app host port = runFn3 serveImpl app host port
 
--- | Exit 0 on SIGINT (Ctrl-C), from now on, rather than print a stack
--- | trace. Call it first, so that a stop during the slow start-up is a clean
--- | one too. SIGTERM is Julia's default (columns/julia/README.md).
+-- | On Python, exit 0 on SIGTERM or SIGINT. Here it does nothing: Julia's
+-- | own handling ends the process at once on either, with exit code 143 or
+-- | 130 (columns/julia/README.md). Kept so `Main` reads as the Python one.
 foreign import stopOnSignal :: Effect Unit

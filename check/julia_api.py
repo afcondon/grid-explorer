@@ -220,8 +220,8 @@ def main():
               + ("" if ok else f" ({len(diff.wrong)} fields differ)"))
         return 0 if ok or report else 1
     finally:
-        for p in (py, jl):
-            p.send_signal(signal.SIGINT)
+        py.send_signal(signal.SIGINT)
+        jl.terminate()
         for p in (py, jl):
             try:
                 p.wait(timeout=15)
