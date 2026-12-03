@@ -36,7 +36,7 @@ import Data.Number.Format (fixed, toStringWith)
 import Data.String (Pattern(..), joinWith, split)
 import Data.String as String
 import Data.Tuple (Tuple(..))
-import GE.Protection.Timeline (Moment, Run, formatTime, machineFor)
+import GE.Protection.Timeline (Moment, Run, formatTime, machineFor, toCome)
 import Glassbox.Run (World, evalGuard, lookupConfig, lookupFact, setConfig, worldFrom)
 import Glassbox.Spec (CmpOp(..), CommandId, ConfigId(..), EventId(..), Expr(..), FactId(..), Guard(..), Outcome(..), Spec, StateId, Value(..), deadlineFor, labelOfCommand, labelOfEvent, labelOfState, ruleFor)
 import Grid.Api (DeviceLayout)
@@ -141,7 +141,7 @@ deviceMoved run moment move = case layoutOf run move.device >>= \layout -> map (
         cs -> [ "Entering " <> shortLabel (state move.to) <> ": " <> joinWith "; " (map (lowerFirst <<< labelOfCommand spec) cs) <> "." ]
       waiting = case move.alarm of
         Just alarm ->
-          [ "Now waiting: " <> lowerFirst (labelOfEvent spec alarm.fires) <> " at " <> formatTime alarm.due
+          [ "Now waiting: " <> toCome (labelOfEvent spec alarm.fires) <> " at " <> formatTime alarm.due
               <> " (in " <> formatTime (duration move.time alarm.due) <> ")."
           ]
         Nothing

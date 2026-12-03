@@ -776,7 +776,17 @@ placeLabels options lineHeight states initialArrow edges =
       reachOf box = foldl (\farthest points -> max farthest (foldl (\nearest p -> min nearest (distanceToBox box p)) 1.0e9 points)) 0.0 memberSamples
       cost box = toNumber (conflicts taken box) + reachOf box + 2.0 * outside box
       fallback = { x: 0.0, y: 0.0, width, height }
-      best = fromMaybe fallback (Array.head (Array.sortWith cost candidates))
+      -- The cheapest candidate, the first of equals (as a stable sort's
+      -- head would be), costing each once: `sortWith` would cost one at
+      -- every comparison, about twenty times over for 600 candidates.
+      best = maybe fallback _.box (foldl cheaper Nothing candidates)
+      cheaper kept box =
+        let
+          c = cost box
+        in
+          case kept of
+            Just k | k.cost <= c -> kept
+            _ -> Just { box, cost: c }
     in
       { box: best, text, kind, edges: group }
 

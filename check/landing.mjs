@@ -1,12 +1,14 @@
-// The static pages: the landing page (columns/web/public/index.html) and how
-// the replay works (how/index.html). Every file each names is there, neither
-// loads anything off the site or has a script. The landing page tells the
+// The static pages: the landing page (columns/web/public/index.html), the
+// static part of The Relays (stepper/index.html: the section #how, on how
+// the replay works) and how/, which only sends its visitors to that section.
+// Every file each names is there, none loads anything off the site, and only
+// The Relays has a script (its own bundle). The landing page tells the
 // Pythia story: its claim names Pythia and pandapower, it leads with running
 // the demo and points to the replay from one section near the end; its code
 // is verbatim from the files it names (so the page cannot drift from the
 // code), its line counts are recounted here and its timings are the README's;
 // its loop of the Lab is a small local MP4 that plays like a GIF, with a
-// still for reduced motion. how/ quotes the recording's own figures. (That
+// still for reduced motion. #how quotes the recording's own figures. (That
 // serve.mjs answers the loop's byte ranges is
 // checked in check/page.mjs, which runs the server.)
 //
@@ -28,10 +30,10 @@ const check = (name, ok, detail) => {
 
 // The checks every static page of the site gets: everything it loads is on
 // the site and there, and it has no script.
-const staticPage = (rel, label) => {
+const staticPage = (rel, label, { stylesheet = path.join(root, 'landing.css'), script = null, handful = 6 } = {}) => {
   const html = fs.readFileSync(path.join(root, rel), 'utf8');
   const dir = path.dirname(path.join(root, rel));
-  const css = fs.readFileSync(path.join(root, 'landing.css'), 'utf8');
+  const css = fs.readFileSync(stylesheet, 'utf8');
   const named = [
     ...[...html.matchAll(/\b(?:src|href|poster)="([^"#][^"]*)"/g)].map((m) => m[1]),
     ...[...html.matchAll(/\bsrcset="([^"]*)"/g)].flatMap((m) => m[1].split(',').map((part) => part.trim().split(/\s+/)[0])),
@@ -48,34 +50,40 @@ const staticPage = (rel, label) => {
     const file = ref.split('#')[0].endsWith('/') || ref.split('#')[0] === '' ? path.join(target, 'index.html') : target;
     return fs.existsSync(file);
   };
-  const missing = [...loaded.filter((ref) => !exists(dir, ref)), ...fromCss.filter((ref) => !exists(root, ref))];
+  // A file the build writes (a bundle, the copied stylesheet) is there once
+  // `make` has run; the stylesheet's own references resolve from the page's
+  // directory, where the copy sits.
+  const missing = [...loaded.filter((ref) => !exists(dir, ref)), ...fromCss.filter((ref) => !exists(script ? dir : root, ref))];
   check(`${label}: every file it names exists`, missing.length === 0, missing.join(' '));
-  check(`${label}: it names more than a handful of files`, loaded.length >= 6, `${loaded.length}`);
-  check(`${label}: it has no script`, !/<script\b/i.test(html));
+  check(`${label}: it names at least ${handful} files`, loaded.length >= handful, `${loaded.length}`);
+  const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)].map((m) => ({ src: (/\bsrc="([^"]*)"/.exec(m[1]) ?? [])[1] ?? null, body: m[2].trim() }));
+  if (script) check(`${label}: its one script is its own bundle, ${script}`, scripts.length === 1 && scripts[0].src === script && scripts[0].body === '', JSON.stringify(scripts));
+  else check(`${label}: it has no script`, scripts.length === 0);
   return html;
 };
 
 const html = staticPage('index.html', 'the landing page');
 const live = html.replace(/<!--[\s\S]*?-->/g, '');
 const section = (id) => (new RegExp(`<section id="${id}"[\\s\\S]*?</section>`).exec(live) ?? [''])[0];
-check('it links to the Stepper, the Lab and how the replay works, relatively',
-  html.includes('href="stepper/"') && html.includes('href="lab/"') && html.includes('href="how/"'));
+check('it links to The Relays (stepper/), the Lab and how the replay works (stepper/#how), relatively, and not to the old how/',
+  html.includes('href="stepper/"') && html.includes('href="lab/"') && html.includes('href="stepper/#how"') && !html.includes('href="how/"'));
 check('its claim names Pythia and pandapower, and the line under it says why pandapower and that the demo runs on your machine',
   /<p class="claim">A demo of Pythia, a Python backend for PureScript\. Write PureScript; use pandapower\.<\/p>/.test(html)
   && /<p class="held">pandapower is a power-systems library with no equivalent in JavaScript\. The demo runs on your own machine/.test(html));
 check('it leads with running the demo, not with the replay',
   /<div class="head">[\s\S]*?<p class="lead-links"><a class="primary" href="#run">/.test(live));
-check('the replay is pointed to from one section near the end, with the Stepper and how/',
-  section('replay').includes('href="stepper/"') && section('replay').includes('href="how/"')
-  && ['what', 'seam', 'python', 'why', 'others'].every((id) => section(id) && !section(id).includes('href="stepper/"') && !section(id).includes('href="how/"')));
-check('"Try it in your browser": short, the replay named as such, with the Stepper and how/, and no relay or Glassbox detail',
-  /<h2 id="replay-h">Try it in your browser<\/h2>/.test(section('replay')) && section('replay').includes('a replay of the demo')
-  && /<a class="secondary" href="stepper\/">Open the replay<\/a><a class="quiet" href="how\/">How the replay works<\/a>/.test(section('replay'))
-  && !/Glassbox|relay|state machine|<img/i.test(section('replay').replace(/replay/g, '')));
+check('the replay is pointed to from one section near the end, with The Relays and its #how',
+  section('replay').includes('href="stepper/"') && section('replay').includes('href="stepper/#how"')
+  && ['what', 'seam', 'python', 'why', 'others'].every((id) => section(id) && !section(id).includes('href="stepper/')));
+check('"Try it in your browser": short, the replay named as such and by its page\'s name, with The Relays and its #how, and no relay or Glassbox detail',
+  /<h2 id="replay-h">Try it in your browser<\/h2>/.test(section('replay')) && section('replay').includes('a replay of the demo, on a page called The Relays')
+  && /<a class="secondary" href="stepper\/">Open The Relays<\/a><a class="quiet" href="stepper\/#how">How the replay works<\/a>/.test(section('replay'))
+  && !/Glassbox|relay|state machine|<img/i.test(section('replay').replace(/The Relays/g, '').replace(/replay/g, '')));
 check('the two pandapower tools "What is simplified" names are the ones the foreign file calls, on a network from pandapower.networks',
   ((f) => f.includes('pp.runpp(net') && f.includes('run_contingency(net') && f.includes('import pandapower.networks as pn'))(fs.readFileSync(path.join(repo, 'columns/python/ffi-py/Grid_Pandapower_foreign.py'), 'utf8'))
   && section('limits').includes('two of pandapower’s tools, its AC power flow and its contingency analysis, on one of the test networks it ships'));
-check('the hero and the nav point to it', /<a class="quiet" href="#replay">or try it in your browser<\/a>/.test(live) && /<nav[^>]*>[\s\S]*?<a href="#replay">Try it<\/a>[\s\S]*?<\/nav>/.test(live));
+check('the hero points to it, and the nav names The Relays beside the Lab, both pages',
+  /<a class="quiet" href="#replay">or try it in your browser<\/a>/.test(live) && /<nav[^>]*>[\s\S]*?<a href="lab\/">Lab<\/a><a href="stepper\/">The Relays<\/a><\/nav>/.test(live));
 check('section 2 is "Bridging PureScript analysis code to pandapower", with the four operations as a list, and the nav calls it "The bridge"',
   /<h2 id="seam-h">Bridging PureScript analysis code to pandapower<\/h2>/.test(section('seam'))
   && ['describe', 'solve', 'flows', 'sweep'].every((op) => new RegExp(`<li><code>${op}</code>: `).test(section('seam')))
@@ -87,7 +95,17 @@ const prose = (page) => page.replace(/<!--[\s\S]*?-->/g, '').replace(/<head>[\s\
   .replace(/<(pre|code|svg|figcaption)\b[\s\S]*?<\/\1>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/\S*\b(columns|ffi-py|src)\/\S*/g, ' ');
 const jargon = (page) => [...prose(page).matchAll(/[^.]{0,40}\b(seams?|columns?)\b[^.]{0,30}/gi)].map((m) => m[0].trim());
 check('the landing page\'s prose says neither "seam" nor "column"', jargon(html).length === 0, jargon(html).join(' | '));
-check('nor does how/\'s', jargon(fs.readFileSync(path.join(root, 'how', 'index.html'), 'utf8')).length === 0, jargon(fs.readFileSync(path.join(root, 'how', 'index.html'), 'utf8')).join(' | '));
+const relaysHtml = fs.readFileSync(path.join(root, 'stepper', 'index.html'), 'utf8');
+check('nor does The Relays\' section on how the replay works', jargon(relaysHtml).length === 0, jargon(relaysHtml).join(' | '));
+// The hidden words too: a search result shows the description.
+const descriptions = [html, relaysHtml].map((page) => (/<meta name="description" content="([^"]*)"/.exec(page) ?? ['', ''])[1]);
+const describedJargon = descriptions.flatMap((d) => [...d.matchAll(/[^.]{0,40}\b(seams?|columns?)\b[^.]{0,30}/gi)].map((m) => m[0].trim()));
+check('nor do the two pages\' meta descriptions', descriptions.every((d) => d.length > 40) && describedJargon.length === 0, describedJargon.join(' | '));
+// The page is called The Relays wherever a visitor reads it: no "Stepper" in
+// the prose of either page (a module name in <code>, such as Grid.Stepper,
+// and the URL stepper/ are not prose).
+const stepperWord = (page) => [...prose(page).matchAll(/[^.]{0,30}\bStepper\b[^.]{0,30}/g)].map((m) => m[0].trim());
+check('neither page\'s prose says "Stepper"', [html, relaysHtml].every((page) => stepperWord(page).length === 0), [html, relaysHtml].flatMap(stepperWord).join(' | '));
 check('the sections run in the order of the story',
   ['what', 'seam', 'python', 'why', 'others', 'run', 'limits', 'replay', 'credits'].map((id) => live.indexOf(`<section id="${id}"`)).every((at, i, all) => at > 0 && (i === 0 || at > all[i - 1])));
 check('"Run the demo" links the public repository and starts its commands with the clone',
@@ -95,7 +113,7 @@ check('"Run the demo" links the public repository and starts its commands with t
   && /<pre><code>git clone https:\/\/github\.com\/afcondon\/grid-explorer\ncd grid-explorer\nmake /.test(section('run'))
   && fs.readFileSync(path.join(repo, 'README.md'), 'utf8').includes('git clone https://github.com/afcondon/grid-explorer\ncd grid-explorer\nmake '));
 check('Pythia is credited with a link to its repository', /<dt>Pythia<\/dt><dd>[^<]*<code>purepy<\/code>[^<]*<a href="https:\/\/github\.com\/afcondon\/Pythia">/.test(section('credits')));
-check('it never calls the Stepper the demo', !/Stepper is the demo|the demo to use/i.test(html));
+check('it never calls the replay the demo', !/Stepper is the demo|Relays are the demo|replay is the demo|the demo to use/i.test(html));
 check('"What is simplified": a friendly opening and at most four items, the last that agreement is not correctness',
   /<h2 id="limits-h">What is simplified<\/h2>/.test(section('limits')) && !/It is fair to call it/.test(section('limits'))
   && section('limits').includes('The power flows are pandapower’s, and they are the real thing')
@@ -248,11 +266,25 @@ check('its caption says it is a recording of the Lab running against pandapower'
   /<figcaption id="loop-cap">A recording of the Lab running against pandapower\./.test(section('what')));
 check('nothing on the page is the Pythia film or a "Watch" section', !/grid-explorer-pythia|id="watch"|href="#watch"/.test(live));
 
-// How the replay works (how/): the same rules, links back to both, its
-// picture there, and the recording's figures as the page quotes them.
-const how = staticPage('how/index.html', 'how the replay works');
-check('it links back to the replay and to running the demo', how.includes('href="../stepper/"') && how.includes('href="../#run"'));
-check('its picture of a state not recorded is there', how.includes('src="../images/replay-not-recorded.jpg"') && fs.existsSync(path.join(root, 'images/replay-not-recorded.jpg')));
+// How the replay works: the section #how of The Relays (stepper/index.html),
+// static HTML after the app's mount point. The same rules as the landing
+// page, but for its one script, the page's own bundle.
+const relays = staticPage('stepper/index.html', 'The Relays', { stylesheet: path.join(repo, 'columns/web/style/ge.css'), script: 'bundle.js' });
+const howSection = (/<section id="how"[\s\S]*<\/section>\s*<script/.exec(relays) ?? [''])[0];
+check('The Relays is its title, and the app mounts in #app, before the section #how',
+  /<title>The Relays · Grid Explorer<\/title>/.test(relays) && relays.indexOf('<div id="app"></div>') > 0 && relays.indexOf('<div id="app"></div>') < relays.indexOf('<section id="how"')
+  && fs.readFileSync(path.join(repo, 'columns/web/src/GE/Stepper/Main.purs'), 'utf8').includes('HA.selectElement (QuerySelector "#app")'));
+const howAnswer = (/<p class="rl-claim" id="how-answer">([\s\S]*?)<\/p>/.exec(howSection) ?? ['', ''])[1];
+check('#how opens on the reader\'s question and answers it at once: nothing installed, the relays running in the browser, pandapower\'s answers recorded from the demo',
+  /<h2 id="how-h">Where is the Python\?<\/h2>/.test(howSection)
+  && ['nothing is installed', 'running in your browser', 'same machine files', 'same PureScript simulation', 'Only pandapower\'s power-flow answers were recorded, from the demo'].every((w) => howAnswer.includes(w)), howAnswer);
+const howParts = ['how-why', 'how-compilers', 'how-recorded', 'how-held', 'how-unrecorded', 'how-cannot'];
+check('then the six parts, in order: why a replay, one source two compilers, what was recorded, what holds it to the demo, asking for something not recorded, what the replay cannot do',
+  howParts.map((id) => howSection.indexOf(`<section id="${id}"`)).every((at, i, all) => at > 0 && (i === 0 || at > all[i - 1])));
+check('the architecture is drawn there, wide and narrow, naming the page The Relays',
+  /<figure class="arch"[\s\S]*<svg class="wide"[\s\S]*<svg class="narrow"/.test(howSection) && (howSection.match(/>The Relays<\/text>/g) ?? []).length === 2);
+check('it links back to the replay and to running the demo', howSection.includes('href="#app"') && howSection.includes('href="../#run"'));
+check('its picture of a state not recorded is there', howSection.includes('src="../images/replay-not-recorded.jpg"') && fs.existsSync(path.join(root, 'images/replay-not-recorded.jpg')));
 const data = path.join(root, 'stepper', 'data');
 const recordings = fs.existsSync(data) ? fs.readdirSync(data).filter((f) => /^lf-\d{3}\.json$/.test(f)) : [];
 if (recordings.length === 0) {
@@ -261,10 +293,17 @@ if (recordings.length === 0) {
   const texts = recordings.map((f) => fs.readFileSync(path.join(data, f)));
   const calls = texts.reduce((n, t) => n + JSON.parse(t).calls.length, 0);
   const megabytes = (texts.reduce((n, t) => n + t.length, 0) / 1e6).toFixed(1);
-  check('the figures it quotes are the recording\'s: 8 files, its count of answers, its size',
-    recordings.length === 8 && how.includes(`${calls.toLocaleString('en')} recorded answers`) && how.includes(`${megabytes} MB as written`) && how.includes('2,624 runs'),
+  check('the figures #how quotes are the recording\'s: 8 files, its count of answers, its size',
+    recordings.length === 8 && howSection.includes(`${calls.toLocaleString('en')} recorded answers`) && howSection.includes(`${megabytes} MB as written`) && howSection.includes('2,624 runs'),
     `${recordings.length} files, ${calls} answers, ${megabytes} MB`);
 }
+
+// how/ moved: on a plain static host its page sends the visitor on, with a
+// link to follow by hand, and nothing else.
+const moved = staticPage('how/index.html', 'how/, moved', { handful: 1 });
+check('how/ sends its visitors to The Relays\' #how, by a meta refresh and a visible link',
+  /<meta http-equiv="refresh" content="0; url=\.\.\/stepper\/#how">/.test(moved) && /<body>[\s\S]*<a href="\.\.\/stepper\/#how">/.test(moved)
+  && !/<section\b/.test(moved));
 
 console.log(failed === 0 ? '\nlanding check: all passed' : `\nlanding check: ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

@@ -1,6 +1,7 @@
 /* Grid Explorer: the stylesheet every page shares (Stepper, Lab).
    Light, Swiss: one sans-serif from the system (no web font is fetched,
-   but for the Lab's page when no API answers: see the end), a grid,
+   but for the Lab's page when no API answers, and the Stepper's
+   introduction and its section on how the replay works: see the end), a grid,
    hierarchy by size and weight, colour kept for data. The tokens are
    custom properties, here and nowhere else, so a page that wants another
    voice (the overview, later) changes them in one place.
@@ -33,6 +34,10 @@
 
   /* Type: one family, a scale of sizes. */
   --font: "Helvetica Neue", Helvetica, Arial, system-ui, sans-serif;
+  /* IBM Plex, from the site's own fonts/: the Lab's page with no API, and
+ the Stepper's introduction and its section on how the replay works. */
+  --plex-sans: "Plex Sans", "Helvetica Neue", Arial, sans-serif;
+  --plex-mono: "Plex Mono", ui-monospace, Menlo, monospace;
   --type-xs: 11px;
   --type-s: 12px;
   --type-m: 13px;
@@ -261,9 +266,9 @@ body {
 /* The Stepper's badge: it is a replay of the demo. Present from the first
    render and only transparent, so it moves nothing when it shows. */
 .ge-badge { margin: 0; font-size: var(--type-s); line-height: 1.4; color: var(--accent); animation: ge-badge-in 0.8s ease-out 1s both; }
-.ge-badge a { color: var(--accent); text-decoration: none; }
-.ge-badge a:first-child { font-weight: 700; }
-.ge-badge a:hover { text-decoration: underline; text-underline-offset: 2px; }
+.ge-badge strong { font-weight: 700; }
+.ge-badge a { color: var(--accent); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
+.ge-badge a:hover { text-decoration-thickness: 2px; }
 @keyframes ge-badge-in { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .ge-badge { animation: none; } }
 @media (max-width: 640px) { .ge-badge { order: 3; flex-basis: 100%; } }
@@ -281,6 +286,8 @@ body {
 @font-face { font-family: "Plex Sans"; font-weight: 600; font-style: normal; font-display: swap; src: url("../fonts/IBMPlexSans-SemiBold-Latin1.woff2") format("woff2"); }
 @font-face { font-family: "Plex Mono"; font-weight: 400; font-style: normal; font-display: swap; src: url("../fonts/IBMPlexMono-Regular-Latin1.woff2") format("woff2"); }
 @font-face { font-family: "Plex Mono"; font-weight: 500; font-style: normal; font-display: swap; src: url("../fonts/IBMPlexMono-Medium-Latin1.woff2") format("woff2"); }
+@font-face { font-family: "Plex Sans"; font-weight: 200; font-style: normal; font-display: swap; src: url("../fonts/IBMPlexSans-ExtraLight-Latin1.woff2") format("woff2"); }
+@font-face { font-family: "Plex Sans"; font-weight: 300; font-style: normal; font-display: swap; src: url("../fonts/IBMPlexSans-Light-Latin1.woff2") format("woff2"); }
 
 .ge-away {
   --away-sans: "Plex Sans", var(--font);
@@ -352,50 +359,102 @@ body {
 /* =========================================================================
    The Stepper
    ========================================================================= */
-.st-intro { border-top: 4px solid var(--ink); padding-top: 14px; margin-bottom: var(--space-5); max-width: 980px; }
-.st-intro .ge-title { margin-bottom: var(--space-2); }
-
-.st-controls {
-  display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-3) var(--space-5);
-  padding: var(--space-3) 0 var(--space-4); border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); margin-bottom: var(--space-5);
+/* One thing at a time. Under the masthead, the transport bar and nothing
+   else: the time, the event count, the five steps, the scrubber; it sticks
+   to the top of the window while the rest scrolls. The run being shown is
+   one quiet line at its right-hand end, with "Change run", which opens the
+   four choices under the bar. Below it two columns: the network at this
+   event (captioned by what just happened), then every event, on the left;
+   the machine of the current event's device beside them, sticky and
+   quieter. On a phone one column, the machine after the network. */
+.st-app { --bar-h: 96px; }
+.st-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.st-about-open { font: inherit; font-size: var(--type-s); color: var(--ink-2); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
+.st-about-open:hover { color: var(--ink); text-decoration-thickness: 2px; }
+@media (max-width: 640px) {
+  .ge-masthead .ge-pages { order: 1; }
+  .st-app .ge-badge { flex-basis: auto; order: 3; }
+  .st-about-open { order: 4; }
 }
+
+/* The transport bar */
+.st-transport-bar {
+  position: sticky; top: 0; z-index: 5; background: var(--paper);
+  padding: var(--space-3) 0 var(--space-1); border-bottom: 1px solid var(--rule);
+}
+.st-transport-bar:focus { outline: none; }
+.st-transport { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; gap: var(--space-3) var(--space-6); }
+.st-clock { display: flex; flex-direction: column; gap: 0; min-width: 7.5em; }
+.st-clock .ge-clock-time { font-size: var(--type-5xl); line-height: 1.05; }
+.st-buttons { display: flex; gap: var(--space-1); }
+.st-step { font-size: var(--type-xl); min-width: 2.6em; padding: 8px 12px; }
+.st-play { min-width: 6.5em; font-size: var(--type-xl); padding: 8px 18px; }
+/* A mouse user sees no ring; a keyboard user does. */
+.st-transport-bar button:focus:not(:focus-visible) { outline: none; }
+.st-transport-bar .ge-scrubber { margin: var(--space-2) 0 var(--space-1); }
+
+/* The run, quietly, and the way to change it */
+.st-run { justify-self: end; display: flex; align-items: baseline; flex-wrap: wrap; justify-content: flex-end; gap: 2px var(--space-3); font-size: var(--type-s); color: var(--ink-3); text-align: right; }
+.st-run-summary { font-variant-numeric: tabular-nums; }
+.st-change { font: inherit; color: var(--ink-2); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
+.st-change:hover { color: var(--ink); text-decoration-thickness: 2px; }
+.st-change--invite { color: var(--ink); font-weight: 700; font-size: var(--type-base); text-decoration-thickness: 2px; }
+.st-chooser { padding: var(--space-3) 0 var(--space-2); margin-top: var(--space-2); border-top: 1px solid var(--rule-2); }
+
+.st-controls { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-3) var(--space-5); }
 .st-control { display: flex; flex-direction: column; gap: var(--space-1); }
-.st-control-name { font-size: var(--type-s); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-2); }
-.st-control select { font: inherit; font-size: var(--type-base); color: var(--ink); padding: 4px 6px; border: 1px solid var(--rule); background: var(--paper); max-width: 100%; }
+.st-control-name { font-size: var(--type-xs); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); }
+.st-control select { font: inherit; font-size: var(--type-m); color: var(--ink); padding: 3px 6px; border: 1px solid var(--rule); background: var(--paper); max-width: 100%; }
 .st-choices { margin-bottom: 0; gap: 0; flex-wrap: wrap; }
 .st-choices .ge-switch-option { margin-left: -1px; font-variant-numeric: tabular-nums; }
 .st-choices .ge-switch-option:first-child { margin-left: 0; }
 .st-back { align-self: end; }
 
-/* The stage: the timeline is the hero, with the network under it; the
-   event in words, its device's machine and the event list beside them. On a
-   narrow screen one column, in reading order: timeline, event, machine,
-   network, events. */
+/* The two columns. The machine's column is wide enough for its narrowest
+   layout (the overcurrent relay top to bottom, 423 px), so its box never
+   scrolls; the network takes the rest. */
 .st-stage {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(300px, min(660px, 48%));
-  gap: var(--space-5) var(--gutter);
+  grid-template-columns: minmax(0, 1fr) 432px;
+  gap: var(--space-5) var(--space-6);
   align-items: start;
+  margin-top: var(--space-4);
 }
-.st-main, .st-side { display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; }
-.st-figure { border-top: 1px solid var(--rule); padding-top: var(--space-3); }
-.st-events { border-top: 1px solid var(--rule); padding-top: var(--space-3); }
+.st-main { display: flex; flex-direction: column; gap: 72px; min-width: 0; }
+.st-side { position: sticky; top: calc(var(--bar-h) + var(--space-4)); min-width: 0; }
 @media (max-width: 1100px) {
-  .st-stage { grid-template-columns: minmax(0, 1fr); }
+  .st-stage { grid-template-columns: minmax(0, 1fr); gap: 56px; }
   .st-main, .st-side { display: contents; }
-  .st-hero { order: 1; }
-  .st-now { order: 2; }
-  .st-machine { order: 3; }
-  .st-figure { order: 4; }
-  .st-events { order: 5; }
+  .st-figure { order: 1; }
+  .st-machine { order: 2; }
+  .st-every { order: 3; }
+}
+@media (max-width: 640px) {
+  .st-transport { grid-template-columns: auto minmax(0, 1fr); gap: var(--space-2) var(--space-3); }
+  .st-clock .ge-clock-time { font-size: var(--type-4xl); }
+  .st-buttons { justify-self: end; }
+  .st-step { font-size: var(--type-l); min-width: 2.3em; padding: 7px 8px; }
+  .st-play { min-width: 5.2em; font-size: var(--type-l); padding: 7px 10px; }
+  .st-run { grid-column: 1 / -1; justify-self: start; justify-content: flex-start; text-align: left; }
 }
 
-.st-transport { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
-.st-clock { display: flex; align-items: baseline; gap: var(--space-3); }
-.st-clock .ge-clock-time { font-size: var(--type-title); }
-.st-buttons { display: flex; gap: var(--space-1); }
-.st-step { font-size: var(--type-base); min-width: 2.6em; padding: 6px 10px; }
-.st-play { min-width: 7em; }
+/* The network, captioned by what just happened, its totals under it. It
+   fills its column where the window is tall enough, else it is as wide as
+   the height left under the masthead, the bar, the caption and the totals
+   (about 280 px at 1440 x 900) allows: the drawing is 1040 x 720. */
+.st-now-headline { font-size: var(--type-xl); font-weight: 500; line-height: 1.3; margin-bottom: var(--space-2); min-height: 1.3em; }
+.st-figure .ge-diagram { width: min(100%, max(520px, calc((100svh - 290px) * 1.4444))); margin: 0 auto 0 0; }
+.st-totals { font-size: var(--type-s); color: var(--ink-3); font-variant-numeric: tabular-nums; margin-top: var(--space-1); }
+.st-figure-note { margin-top: var(--space-2); }
+
+/* Disclosures: the network's key; the machine's key and how it is drawn. */
+.st-more { margin-top: var(--space-3); }
+.st-more > summary { cursor: pointer; font-size: var(--type-s); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-3); width: fit-content; }
+.st-more > summary:hover { color: var(--ink); }
+.st-more[open] > summary { margin-bottom: var(--space-2); }
+.st-more .ge-legend-box { margin-top: 0; }
+
+/* Every event: the lanes, then the list, the current event opened out. */
 .st-lanes-box { width: 100%; margin-top: var(--space-1); }
 .st-lanes { display: block; width: 100%; height: auto; }
 .st-lanes-key { margin-top: var(--space-2); }
@@ -419,24 +478,133 @@ body {
 .st-future { fill: var(--paper); fill-opacity: 0.6; pointer-events: none; }
 .st-cursor { stroke: var(--ink); stroke-width: 1.5; pointer-events: none; }
 .st-current-ring { fill: var(--paper); stroke: var(--ink); stroke-width: 2.5; pointer-events: none; }
-
-.st-now { border-top: 2px solid var(--ink); padding-top: var(--space-3); }
-.st-now-headline { font-size: var(--type-xl); font-weight: 700; line-height: 1.3; margin-bottom: var(--space-2); }
-.st-now-reasons { list-style: none; display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--type-base); color: var(--ink-2); }
+.st-events-list { max-height: none; overflow: visible; margin-top: var(--space-5); }
+.st-events-list .ge-event { scroll-margin-top: calc(var(--bar-h) + var(--space-4)); }
+.st-events-list .ge-event.is-current { font-weight: 400; padding-top: var(--space-2); padding-bottom: var(--space-3); }
+.st-events-list .ge-event.is-current .ge-event-text { font-weight: 700; font-size: var(--type-base); }
+.st-now-reasons { grid-column: 2; list-style: none; display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--type-m); color: var(--ink-2); margin-top: var(--space-1); }
 .st-now-reasons li { padding-left: var(--space-3); border-left: 2px solid var(--rule); }
+.st-now-reasons .st-ending { color: var(--ink); border-left-color: var(--ink); }
 
+/* The machine: beside the network, quieter (its greys a step lighter,
+   `quietStyle`), drawn at its own size, never scaled: its labels are 12 or
+   13 px and its state names 14 or 15 px. Where the box is narrower than the
+   drawing (a phone), the box scrolls sideways. */
 .st-machine { border-top: 1px solid var(--rule); padding-top: var(--space-3); }
-/* The machine drawing is shown at its own size, never scaled: its labels
-   are set at 13 px and its state names at 15 px, and stay so. Where the box
-   is narrower than the drawing (a phone), the box scrolls sideways. */
-.st-machine-box { width: 100%; margin: var(--space-2) 0; overflow-x: auto; }
+.st-machine .ge-block-title { color: var(--ink-2); margin-bottom: var(--space-1); }
+.st-machine-mode { font-size: var(--type-s); }
+.st-machine-box { width: 100%; margin: var(--space-3) 0 var(--space-2); }
+/* Only where the column is narrower than the drawing (one column, under
+   1100 px) may the box scroll sideways. */
+@media (max-width: 1100px) { .st-machine-box { overflow-x: auto; } }
 .gbm-machine { display: block; max-width: none; margin: 0 auto; }
-.st-machine-now { font-size: var(--type-base); }
-.st-machine-key { width: 100%; margin: var(--space-3) 0 var(--space-2); }
+.st-machine-now { font-size: var(--type-m); color: var(--ink-2); }
+.st-machine-key { width: 100%; margin: var(--space-2) 0; }
 .gbm-key { display: block; }
 
-.st-events .ge-events { max-height: 420px; }
-.st-events-title { margin-top: var(--space-5); }
+/* The opening panel: a native <dialog>, in the light voice of #how. */
+.st-panel {
+  width: min(600px, calc(100vw - 2 * var(--gutter))); max-height: calc(100svh - 48px);
+  margin: auto; padding: 0; border: 0; background: var(--paper); color: var(--ink);
+  box-shadow: 0 24px 64px rgba(20, 22, 26, 0.22);
+}
+.st-panel::backdrop { background: rgba(246, 247, 248, 0.82); }
+.st-panel-body { position: relative; padding: 40px 44px 32px; border-top: 4px solid var(--ink); }
+.st-panel-close {
+  position: absolute; top: 10px; right: 12px; width: 40px; height: 40px;
+  font: 300 28px/1 var(--plex-sans); color: var(--ink-2); background: none; border: 0; cursor: pointer;
+}
+.st-panel-close:hover { color: var(--ink); }
+.st-panel-close:focus-visible, .st-panel-start:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.st-panel-name { font: 500 13px/20px var(--plex-sans); letter-spacing: 0.22em; text-transform: uppercase; margin-bottom: var(--space-4); }
+.st-about { font: 300 20px/30px var(--plex-sans); margin-bottom: var(--space-4); }
+.st-panel-vary { font: 400 15px/23px var(--plex-sans); color: var(--ink-2); }
+.st-panel-foot { margin-top: var(--space-6); min-height: 48px; display: flex; align-items: center; }
+.st-panel-loading { font: 400 15px/24px var(--plex-sans); color: var(--ink-3); animation: st-pulse 1.4s ease-in-out infinite; }
+@keyframes st-pulse { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .st-panel-loading { animation: none; } }
+.st-panel-start { font: 500 18px/1 var(--plex-sans); padding: 14px 40px; }
+@media (max-width: 640px) {
+  .st-panel-body { padding: 32px 22px 24px; }
+  .st-about { font-size: 18px; line-height: 27px; }
+}
 
 .st-absent { border-top: 4px solid var(--ink); padding-top: var(--space-3); max-width: 60em; display: flex; flex-direction: column; gap: var(--space-3); font-size: var(--type-l); }
 .st-absent-title { font-size: var(--type-3xl); font-weight: 700; }
+
+/* =========================================================================
+   The Stepper's section on how the replay works (`#how`, static HTML after
+   the app in stepper/index.html). The light voice of the Glassbox mock:
+   IBM Plex Sans Light on white, small tracked capitals for the headings,
+   numbers in Plex Mono, hairlines; red only for the one link that leaves
+   for the demo. Everything is scoped to `.rl-how`, so the app above it and
+   the Lab, which load this file too, are untouched. The architecture
+   drawing keeps the landing page's marks (`.arch`, as in landing.css).
+   ========================================================================= */
+.rl-how {
+  --b: 7px;
+  --rl-hair: #d6d6d3;
+  --rl-grey: #5c5c5c;
+  --rl-wash: #f3f3f1;
+  max-width: 1480px; margin: calc(var(--b) * 10) auto 0; padding: 0 var(--gutter) calc(var(--b) * 12);
+  font: 300 17px/calc(var(--b) * 4) var(--plex-sans); font-kerning: normal; color: #111111;
+}
+.rl-how a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.rl-how a:hover { text-decoration-thickness: 2px; }
+.rl-how a:focus-visible { outline: 1px solid var(--ink); outline-offset: 3px; }
+.rl-how p { margin: 0 0 calc(var(--b) * 3); max-width: 38em; }
+.rl-how code { font-family: var(--plex-mono); font-size: 0.86em; font-weight: 400; }
+.rl-how b { font-weight: 500; }
+
+.rl-head { border-top: 4px solid var(--ink); padding-top: calc(var(--b) * 3); }
+.rl-over { font: 400 12px/calc(var(--b) * 3) var(--plex-sans); letter-spacing: 0.22em; text-transform: uppercase; color: var(--rl-grey); margin-bottom: calc(var(--b) * 2) !important; }
+.rl-how h2 { font-weight: 200; font-size: clamp(40px, 6vw, 64px); line-height: 1.05; letter-spacing: 0.005em; margin: 0 0 calc(var(--b) * 4) -0.03em; }
+.rl-claim { font-size: clamp(19px, 1.7vw, 23px); line-height: 1.45; font-weight: 300; max-width: 30em !important; }
+.rl-links { display: flex; flex-wrap: wrap; gap: var(--b) calc(var(--b) * 4); align-items: baseline; font-weight: 400; }
+.rl-links a:first-child { color: var(--accent); }
+
+.rl-how section { display: grid; grid-template-columns: minmax(0, 1fr); padding-top: calc(var(--b) * 9); }
+.rl-num { font: 300 12px/calc(var(--b) * 3) var(--plex-mono); letter-spacing: 0.1em; color: var(--rl-grey); padding-top: calc(var(--b) * 2); border-top: 1px solid var(--rl-hair); }
+.rl-how h3 { margin: 0 0 calc(var(--b) * 3); padding-top: calc(var(--b) * 2); border-top: 1px solid var(--rl-hair); font: 500 13px/calc(var(--b) * 3) var(--plex-sans); letter-spacing: 0.2em; text-transform: uppercase; }
+@media (min-width: 640px) {
+  .rl-how section { grid-template-columns: calc(var(--b) * 9) minmax(0, 1fr); max-width: calc(var(--b) * 9 + 960px); }
+  .rl-num { grid-row: 1 / span 30; }
+  .rl-how section > :not(.rl-num) { grid-column: 2; }
+}
+@media (max-width: 639px) {
+  .rl-how { font-size: 16px; }
+  .rl-num { border-top: 0; padding-top: 0; }
+  .rl-how h3 { border-top: 0; padding-top: 0; }
+  .rl-how section { border-top: 1px solid var(--rl-hair); margin-top: calc(var(--b) * 6); padding-top: calc(var(--b) * 2); }
+}
+
+.rl-list { margin: 0 0 calc(var(--b) * 3); padding: 0 0 0 1.1em; max-width: 38em; }
+.rl-notes { margin: 0 0 calc(var(--b) * 3); padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(15em, 1fr)); gap: 0 calc(var(--b) * 4); }
+.rl-notes li { padding: calc(var(--b) * 2) 0 var(--b); border-top: 1px solid var(--rl-hair); }
+.rl-notes b { display: block; }
+.rl-notes p { margin: 0; font-size: 15px; line-height: calc(var(--b) * 3); }
+.rl-aside { color: var(--rl-grey); font-size: 15px; line-height: calc(var(--b) * 3); }
+.rl-still { margin: var(--b) 0 calc(var(--b) * 3); max-width: 600px; }
+.rl-still img { display: block; width: 100%; height: auto; border: 1px solid var(--rl-hair); }
+.rl-how figcaption { margin-top: calc(var(--b) * 2); font-size: 15px; line-height: calc(var(--b) * 3); color: var(--rl-grey); max-width: 38em; }
+.rl-foot { margin-top: calc(var(--b) * 6) !important; padding-top: calc(var(--b) * 2); border-top: 1px solid var(--rl-hair); font: 400 11px/21px var(--plex-sans); letter-spacing: 0.16em; text-transform: uppercase; color: var(--rl-grey); max-width: none !important; }
+
+/* the architecture drawing: the landing page's marks, at the light weights */
+.rl-how .arch { container-type: inline-size; margin: calc(var(--b) * 2) 0 calc(var(--b) * 3); }
+.rl-how .arch svg { display: block; width: 100%; height: auto; }
+.rl-how .arch .narrow { max-width: 420px; }
+.rl-how .arch .wide { display: none; }
+@container (min-width: 580px) {
+  .rl-how .arch .wide { display: block; }
+  .rl-how .arch .narrow { display: none; }
+}
+.rl-how .arch text { font-family: var(--plex-sans); fill: #111111; }
+.rl-how .arch .t { font-size: 15px; font-weight: 500; }
+.rl-how .arch .s { font-family: var(--plex-mono); font-size: 12.5px; fill: var(--rl-grey); }
+.rl-how .arch .l { font-family: var(--plex-mono); font-size: 12.5px; font-weight: 500; }
+.rl-how .arch .zone { fill: var(--rl-wash); }
+.rl-how .arch .box { fill: #ffffff; stroke: #111111; stroke-width: 1; }
+.rl-how .arch .box.key { stroke-width: 2; }
+.rl-how .arch .line { fill: none; stroke: #111111; stroke-width: 1; }
+.rl-how .arch .check { fill: none; stroke: #111111; stroke-width: 1; stroke-dasharray: 5 4; }
+.rl-how .arch .head-fill { fill: #111111; }

@@ -1,15 +1,215 @@
-<!DOCTYPE html>
-<html lang="en">
+<!doctype html>
+<html lang="en-GB">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Grid Explorer: Stepper</title>
-  <meta name="description" content="Protection relays on case30, stepped event by event in your browser, against recorded pandapower power flows.">
-  <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="ge.css">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Relays · Grid Explorer</title>
+<meta name="description" content="Protection relays on a 30-bus power grid, stepped event by event in your browser: the demo's own PureScript compiled to JavaScript, answering from pandapower's recorded power flows. Below the replay, how it works with nothing installed.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="ge.css">
 </head>
 <body>
-  <div id="app"></div>
-  <script type="module" src="bundle.js"></script>
+<div id="app"></div>
+
+<!-- How the replay works: static HTML, no script. It was its own page,
+     /how/, which now sends its visitors here. Styled by ge.css under
+     .rl-how, in the light IBM Plex voice; check/landing.mjs holds its
+     figures to the recording and check/stepper.mjs reads it in a browser. -->
+<section id="how" class="rl-how" aria-labelledby="how-h">
+  <div class="rl-head">
+    <p class="rl-over">How the replay works</p>
+    <h2 id="how-h">Where is the Python?</h2>
+    <p class="rl-claim" id="how-answer">There is none here, and nothing is installed. The relays you are stepping through are running in your browser, from the same machine files and the same PureScript simulation that run in Python beside pandapower in the demo. Only pandapower's power-flow answers were recorded, from the demo, and this page replays them.</p>
+    <p class="rl-links"><a href="../#run">Run the demo yourself</a><a href="#app">Back to the replay</a></p>
+  </div>
+
+  <section id="how-why" aria-labelledby="how-why-h">
+    <div class="rl-num">1</div>
+    <h3 id="how-why-h">Why a replay</h3>
+    <p>The demo is a Python program: protection relays written in PureScript, compiled by Pythia to Python, running beside pandapower. A static website cannot run a Python process or a numerical library. We do not expect everyone who is curious to install and build the full project, so we made this.</p>
+    <p>It is not a canned demo, and it is not all running in your browser either. The Python side is canned: pandapower's answers were recorded. The PureScript side runs here for real: the analysis, the protection simulation and the relays themselves.</p>
+  </section>
+
+  <section id="how-compilers" aria-labelledby="how-compilers-h">
+    <div class="rl-num">2</div>
+    <h3 id="how-compilers-h">One source, two compilers</h3>
+    <p>The same PureScript source is compiled twice: by Pythia (<code>purepy</code>) to Python, for the demo, and by <code>purs</code>, the standard compiler, to JavaScript, for this page. Both run the same protection simulation, <code>Grid.Protection.protect</code>, from the same two relay machine files.</p>
+    <p>The simulation never calls pandapower itself. It asks a solver: an interface in the source with a few operations, describe the network and solve its power flow among them. In the demo the solver is pandapower. In the replay it is a recording (<code>Grid.Transcript.replaying</code>) that answers each question with the answer pandapower gave when it was asked the same question.</p>
+        <figure class="arch" aria-labelledby="arch-cap">
+          <!-- Wide: the demo on the left, the replay on the right, what they share between them. -->
+          <svg class="wide" viewBox="0 0 640 545" role="img" aria-labelledby="arch-cap">
+            <defs>
+              <marker id="aw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path class="head-fill" d="M0,0 L10,5 L0,10 z"/></marker>
+            </defs>
+            <rect class="zone" x="0" y="132" width="222" height="262"/>
+            <rect class="zone" x="418" y="132" width="222" height="262"/>
+            <text class="s" x="12" y="383">The demo, in Python</text>
+            <text class="s" x="430" y="383">The replay, in your browser</text>
+
+            <rect class="box key" x="180" y="1" width="280" height="60"/>
+            <text class="t" x="320" y="26" text-anchor="middle">PureScript source</text>
+            <text class="s" x="320" y="46" text-anchor="middle">analysis and relay simulation</text>
+
+            <path class="line" d="M230,61 L115,152" marker-end="url(#aw)"/>
+            <path class="line" d="M410,61 L525,152" marker-end="url(#aw)"/>
+            <text class="l" x="148" y="98" text-anchor="end">Pythia (purepy)</text>
+            <text class="s" x="148" y="116" text-anchor="end">to Python</text>
+            <text class="l" x="492" y="98">purs</text>
+            <text class="s" x="492" y="116">to JavaScript</text>
+
+            <rect class="box" x="12" y="156" width="198" height="60"/>
+            <text class="t" x="24" y="181">API</text>
+            <text class="s" x="24" y="201">compiled to Python</text>
+
+            <rect class="box" x="430" y="156" width="198" height="60"/>
+            <text class="t" x="442" y="181">The Relays</text>
+            <text class="s" x="442" y="201">compiled to JavaScript</text>
+
+            <rect class="box key" x="236" y="156" width="168" height="60"/>
+            <text class="t" x="320" y="181" text-anchor="middle">Relay machines</text>
+            <text class="s" x="320" y="201" text-anchor="middle">Glassbox, 2 × JSON</text>
+            <path class="line" d="M236,186 L214,186" marker-end="url(#aw)"/>
+            <path class="line" d="M404,186 L426,186" marker-end="url(#aw)"/>
+
+            <rect class="box" x="236" y="240" width="168" height="60"/>
+            <text class="t" x="320" y="265" text-anchor="middle">Conformance vectors</text>
+            <text class="s" x="320" y="285" text-anchor="middle">138, Node + Python</text>
+            <path class="check" d="M236,258 L200,218"/>
+
+            <rect class="box" x="12" y="296" width="198" height="60"/>
+            <text class="t" x="24" y="321">pandapower</text>
+            <text class="s" x="24" y="341">power flow, N-1 sweep</text>
+            <path class="line" d="M60,221 L60,291" marker-start="url(#aw)" marker-end="url(#aw)"/>
+            <text class="s" x="72" y="252">describe, solve,</text>
+            <text class="s" x="72" y="270">flows, sweep</text>
+
+            <rect class="box" x="430" y="296" width="198" height="60"/>
+            <text class="t" x="442" y="321">Recorded answers</text>
+            <text class="s" x="442" y="341">pandapower's, as JSON</text>
+            <path class="line" d="M525,296 L525,221" marker-end="url(#aw)"/>
+            <text class="s" x="537" y="262">replayed</text>
+
+            <path class="line" d="M210,326 L425,326" marker-end="url(#aw)"/>
+            <text class="s" x="320" y="318" text-anchor="middle">recorded offline</text>
+
+            <rect class="box" x="12" y="420" width="198" height="60"/>
+            <text class="t" x="24" y="445">Native reference</text>
+            <text class="s" x="24" y="465">Python, no PureScript</text>
+            <path class="check" d="M12,450 H4 V186 H12"/>
+            <text class="s" x="12" y="500">diffed with the API, to 1e-9</text>
+
+            <rect class="box" x="430" y="420" width="198" height="60"/>
+            <text class="t" x="442" y="445">Replay check</text>
+            <text class="s" x="442" y="465">JavaScript = Python</text>
+            <path class="check" d="M628,450 H636 V186 H628"/>
+            <text class="s" x="430" y="500">every recorded run, as text</text>
+
+            <path class="line" d="M12,532 L46,532" marker-end="url(#aw)"/>
+            <text class="s" x="58" y="536">builds, loads, calls</text>
+            <path class="check" d="M250,532 L290,532"/>
+            <text class="s" x="300" y="536">held equal by a check</text>
+          </svg>
+
+          <!-- Narrow: the same parts, stacked; the vectors are left out (the wide drawing and the notes say what they hold). -->
+          <svg class="narrow" viewBox="0 0 340 462" role="img" aria-labelledby="arch-cap">
+            <defs>
+              <marker id="an" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path class="head-fill" d="M0,0 L10,5 L0,10 z"/></marker>
+            </defs>
+            <rect class="box key" x="10" y="1" width="320" height="56"/>
+            <text class="t" x="170" y="25" text-anchor="middle">PureScript source</text>
+            <text class="s" x="170" y="45" text-anchor="middle">analysis and relay simulation</text>
+
+            <path class="line" d="M40,57 L40,151" marker-end="url(#an)"/>
+            <path class="line" d="M300,57 L300,151" marker-end="url(#an)"/>
+            <text class="l" x="50" y="100">Pythia</text>
+            <text class="l" x="290" y="100" text-anchor="end">purs</text>
+
+            <rect class="box key" x="106" y="76" width="128" height="62"/>
+            <text class="t" x="170" y="103" text-anchor="middle">Relay machines</text>
+            <text class="s" x="170" y="122" text-anchor="middle">Glassbox JSON</text>
+            <path class="line" d="M140,138 L118,152" marker-end="url(#an)"/>
+            <path class="line" d="M200,138 L222,152" marker-end="url(#an)"/>
+
+            <rect class="box" x="10" y="156" width="150" height="56"/>
+            <text class="t" x="22" y="180">API</text>
+            <text class="s" x="22" y="199">Python</text>
+            <rect class="box" x="180" y="156" width="150" height="56"/>
+            <text class="t" x="192" y="180">The Relays</text>
+            <text class="s" x="192" y="199">JavaScript</text>
+
+            <path class="line" d="M60,216 L60,242" marker-start="url(#an)" marker-end="url(#an)"/>
+            <rect class="box" x="10" y="246" width="150" height="56"/>
+            <text class="t" x="22" y="270">pandapower</text>
+            <text class="s" x="22" y="289">power flow</text>
+
+            <path class="line" d="M160,274 L176,274" marker-end="url(#an)"/>
+            <rect class="box" x="180" y="246" width="150" height="56"/>
+            <text class="t" x="192" y="270">Recording</text>
+            <text class="s" x="192" y="289">of pandapower</text>
+            <path class="line" d="M255,246 L255,216" marker-end="url(#an)"/>
+
+            <rect class="box" x="10" y="336" width="150" height="56"/>
+            <text class="t" x="22" y="360">Reference</text>
+            <text class="s" x="22" y="379">plain Python</text>
+            <path class="check" d="M10,364 H4 V184 H10"/>
+            <rect class="box" x="180" y="336" width="150" height="56"/>
+            <text class="t" x="192" y="360">Replay check</text>
+            <text class="s" x="192" y="379">byte for byte</text>
+            <path class="check" d="M330,364 H336 V184 H330"/>
+
+            <path class="line" d="M10,424 L42,424" marker-end="url(#an)"/>
+            <text class="s" x="54" y="428">builds, loads, calls</text>
+            <path class="check" d="M10,450 L46,450"/>
+            <text class="s" x="54" y="454">held equal by a check</text>
+          </svg>
+          <figcaption id="arch-cap">Both programs: one PureScript source compiled to Python by Pythia, where it runs beside pandapower, and to JavaScript by purs for the replay, this page. Both load the same two Glassbox relay machines. The conformance vectors hold the machines' JavaScript and Python builds, at default settings. The replay answers from a recording of pandapower. A native Python reference checks the demo; the replay check holds the JavaScript to Python's answers.</figcaption>
+        </figure>
+  </section>
+
+  <section id="how-recorded" aria-labelledby="how-recorded-h">
+    <div class="rl-num">3</div>
+    <h3 id="how-recorded-h">What was recorded</h3>
+    <p><code>check/record_stepper.py</code> runs every run this page offers through the demo's own generated Python, against pandapower, and writes down every question the simulation asks and every answer it gets. The space is fixed in one place in the source (<code>Grid.Stepper</code>), which the recorder, the page and the check all read:</p>
+    <ul class="rl-list">
+      <li>each of the 41 lines out alone,</li>
+      <li>at eight load factors, 0.70, 0.80, 0.90, 0.95, 1.00, 1.05, 1.10 and 1.20,</li>
+      <li>with under-voltage shedding off and on,</li>
+      <li>under four relay settings: the defaults, no reclose, three recloses, a 4 s trip delay.</li>
+    </ul>
+    <p>That is 2,624 runs, and they are what the choices above the replay offer. A question many runs ask, such as the intact network at a load factor, is kept once: 3,064 recorded answers in all, in one file per load factor, 9.2 MB as written or about 1.6 MB gzipped. The page loads only the file for the load factor it shows, so a first visit is about 140 KB gzipped, the page's code included.</p>
+  </section>
+
+  <section id="how-held" aria-labelledby="how-held-h">
+    <div class="rl-num">4</div>
+    <h3 id="how-held-h">What holds it to the demo</h3>
+    <ul class="rl-notes">
+      <li><b>The replay check</b><p>For every one of the 2,624 runs, the page's own compiled JavaScript replays the recording and must give the answer the demo gave in Python, as text, byte for byte. It also checks that the page's two relay files are the demo's, unchanged. <code>check/stepper-replay.mjs</code>, part of <code>make check</code>.</p></li>
+      <li><b>The relays are data</b><p>An overcurrent relay with trip, reclose and lockout, and an under-voltage relay that sheds load: two Glassbox files. The replay and the demo read the same two.</p></li>
+      <li><b>Conformance vectors</b><p>Glassbox generates a table of each machine's behaviour. Node and Python each generate it again, and both must match the committed copy byte for byte. The vectors cover the default settings only, and the page's own bundle is not run against them: the replay check holds it.</p></li>
+      <li><b>The page in a browser</b><p>This page is driven in a headless browser, served by a plain static file server with no API: the run on the page must be the demo's, event by event.</p></li>
+    </ul>
+    <p class="rl-aside">Python and JavaScript agreeing says the source means the same on both. It does not say the model is right; <a href="../#limits">what the model is not</a> is on the front page.</p>
+  </section>
+
+  <section id="how-unrecorded" aria-labelledby="how-unrecorded-h">
+    <div class="rl-num">5</div>
+    <h3 id="how-unrecorded-h">Asking for something not recorded</h3>
+    <p>The choices above cover exactly what was recorded, but the page's address can ask for more: two lines out, say. The replay looks for the answer in its recording, does not find it, and says so in words: which power flow it needed, and that the demo can answer it.</p>
+    <figure class="rl-still">
+      <img src="../images/replay-not-recorded.jpg" width="1280" height="960" loading="lazy" alt="The replay asked for lines 9 and 35 out at load factor 0.70: under the heading 'This state was not recorded' it says the run asks for a power flow with line 9, 35 out that was not recorded, and that the replay answers only from pandapower's recorded power flows.">
+      <figcaption>The replay asked for lines 9 and 35 out together. The words are the page's own, built from the question the recording could not answer.</figcaption>
+    </figure>
+  </section>
+
+  <section id="how-cannot" aria-labelledby="how-cannot-h">
+    <div class="rl-num">6</div>
+    <h3 id="how-cannot-h">What the replay cannot do</h3>
+    <p>Anything outside the recorded choices: a load factor of your own, two lines out, a relay setting of your own, the N-1 sweep over all 41 lines. Each needs pandapower, asked live, and that is the demo.</p>
+    <p class="rl-links"><a href="../#run">Run the demo yourself</a><a href="#app">Back to the replay</a></p>
+    <p class="rl-foot">Grid Explorer, a Hylograph exhibit. <a href="../">The front page</a>.</p>
+  </section>
+</section>
+
+<script type="module" src="bundle.js"></script>
 </body>
 </html>

@@ -9,9 +9,13 @@ read is typed against `api/` and `devices/`.
 |---|---|---|
 | `public/stepper/` | `GE.Stepper.Main` | nothing but static files: `data/` (built by `make stepper-data`) |
 | `public/lab/` | `GE.Main` | the API behind `/api` (`serve.mjs`) |
-| `public/index.html` | | a redirect to `stepper/` until the overview page exists |
+| `public/index.html` | | nothing: the landing page, static HTML and `landing.css` |
+| `public/how/` | | nothing: a page that sends its visitors to `stepper/#how` |
 
-Both carry `GE.Shell.masthead` (Overview, Stepper, Lab) and one stylesheet,
+Visitors read the Stepper as **The Relays**: its title, its heading and its
+tab say so. The module, the URL, the files and the checks keep "Stepper".
+
+Both carry `GE.Shell.masthead` (Overview, The Relays, Lab) and one stylesheet,
 `style/ge.css`, whose colours, type scale and spacing are custom properties;
 `make web` copies it beside each page so each directory is complete alone.
 
@@ -23,20 +27,33 @@ The libraries: `hylograph-selection` and `hylograph-components` are taken
 from GitHub, pinned by commit at the head of their fix branches
 (`spago.yaml`), **temporarily, until both release 0.8.0**.
 
-## The Stepper
+## The Stepper ("The Relays")
 
-`GE.Stepper.App`. Loads the two device artifacts and the recording for the
-load factor shown (`GE.Stepper.Data`), runs the scenario with
-`Grid.Stepper.runFrom`, and draws: the timeline lanes (`GE.Stepper.Lanes`,
-drawn at the measured width of their box, so the text is real size), the
-event in words (`GE.Stepper.Narrative`: the guard that held is evaluated by
-`Glassbox.Run.evalGuard` on the device's world at that moment), the
-machine of the current event's device or a kept one (laid out for the
-measured width of its box by `Glassbox.Draw.Machine.fittedLayout`: left to
-right if it fits, else top to bottom, shown at its own size), the single-line
-diagram (`GE.Diagram.*`, shared with the Lab) and the event list. The state
-is in the URL fragment. A state not in the recording shows
-`#not-recorded`. Keys: arrows step, Home and End, space plays.
+`stepper/index.html` holds two things: `#app`, where `GE.Stepper.Main`
+mounts the app, and below it `#how`, static HTML with no script: how the
+replay works (it was its own page, `how/`, until December 2026). `#how` is
+styled in `ge.css` under `.rl-how`, in the light voice of the Glassbox mock
+(IBM Plex Sans Light and ExtraLight, small tracked capitals, hairlines), so
+nothing else on either page is touched by it. The masthead's badge says
+"A replay: no Python is running here." and links once, to `#how`.
+
+`GE.Stepper.App`. A cold visit opens the panel (`#about-panel`, a native
+`<dialog>` opened with `showModal` through `Web.HTML.HTMLDialogElement`;
+dismissal is kept in `localStorage` through `Effect.Exception.try`). Then
+the sticky transport bar (`#transport`: the clock, the steps, the
+scrubber, and the run as one line, `#story-title`, with `#change-run`, which
+opens `#chooser`), and two columns: the network (`#network`: captioned by
+`#now-headline`, the single-line diagram, `GE.Diagram.*`, shared with the
+Lab, `#moment-totals` under it, its legends under a "Key" disclosure) and every event
+(`#every-event`: the lanes, `GE.Stepper.Lanes`, drawn at the measured width
+of their box, and the list, whose current row carries `#now-reasons` from
+`GE.Stepper.Narrative`), beside the machine (`.st-side`, sticky, 432 px: one layout, top to
+bottom at 14 and 12 px, which fits it, drawn in `quietStyle`, the package's style with its greys a step
+lighter; its key and caption in a disclosure). Loads the two device
+artifacts and the recording for the load factor shown
+(`GE.Stepper.Data`) and runs the scenario with `Grid.Stepper.runFrom`. The
+state is in the URL fragment. A state not in the recording shows
+`#not-recorded`. Keys: arrows step, Home and End, space plays, except in a field, in `#how`, or while `#how` is being read (its top above the middle of the window).
 
 # The Lab
 

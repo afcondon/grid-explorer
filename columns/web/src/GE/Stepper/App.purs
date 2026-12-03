@@ -1,4 +1,9 @@
 -- | The Stepper: a protection run, one event at a time, in the browser.
+-- | Visitors read it as "The Relays", a teaching page that leads through
+-- | one thing at a time: a panel over the page on a cold visit (what the
+-- | page is, then Start), the run chooser, the transport bar (sticky), the
+-- | network, every event, and the machine beside them. How the replay works
+-- | is static HTML below the app (`stepper/index.html`, `#how`).
 -- |
 -- | Nothing here asks a server. The relays run in the page: the device
 -- | artifacts (`data/machines/`), decoded and run by the same PureScript
@@ -8,12 +13,14 @@
 -- | loaded when that load factor is first shown). A state whose power flows
 -- | were not recorded says so, and points at the Lab.
 -- |
--- | **What it shows.** The timeline (`GE.Stepper.Lanes`) is the hero: one
--- | lane per device that moves, stepped event by event. Beside it, the event
--- | in words (`GE.Stepper.Narrative`) and the state machine of one device
--- | (`Glassbox.Draw.Machine`): the device of the current event, unless a
--- | lane is clicked to keep one. Below, the single-line diagram as the
--- | network was at that event (`GE.Diagram.*`, shared with the Lab).
+-- | **What it shows.** The steps are the thing to press, in a bar that
+-- | stays at the top with one line on what just happened. Under it the
+-- | single-line diagram as the network was at that event (`GE.Diagram.*`,
+-- | shared with the Lab), then every event: the lanes (`GE.Stepper.Lanes`)
+-- | and the list, the current row opened out with the event in words
+-- | (`GE.Stepper.Narrative`). Beside them, quieter, the state machine of one
+-- | device (`Glassbox.Draw.Machine`): the device of the current event,
+-- | unless a lane is clicked to keep one.
 -- |
 -- | **What it opens on.** Line 9 out at load factor 0.70, shedding off, the
 -- | relays at their defaults: the Lab's opening run. At the default
@@ -35,8 +42,8 @@ import Data.Argonaut.Core (Json)
 import Data.Array (filter, find, length, mapMaybe, mapWithIndex, null)
 import Data.Array as Array
 import Data.Codec.Argonaut as CA
-import Data.Either (Either(..), hush)
-import Data.Foldable (for_)
+import Data.Either (Either(..), either, hush)
+import Data.Foldable (for_, traverse_)
 import Data.Int (toNumber)
 import Data.Int as Int
 import Data.Map (Map)
@@ -52,15 +59,16 @@ import Effect (Effect)
 import Effect.Aff (Milliseconds(..), delay)
 import Effect.Aff.Class (class MonadAff, liftAff)
 import Effect.Class (liftEffect)
+import Effect.Exception (try)
 import Foreign (unsafeToForeign)
 import GE.Diagram.Draw (LegendMode(..), diagramTree, legendTrees)
 import GE.Diagram.Scene (Focus(..), protectionScene)
 import GE.Protection.Timeline (Moment, Run, describeEntry, endingText, entryCount, formatTime, machineFor, momentAt, runOf)
-import GE.Shell (Page(..), labInstallUrl, masthead)
+import GE.Shell (Page(..), labInstallUrl, mastheadWith)
 import GE.Stepper.Data (fetchMachines, fetchRecording)
 import GE.Stepper.Lanes (Lane, lanesOf, lanesTree)
 import GE.Stepper.Narrative (configuredWorld, deviceName, shortLabel, storyAt, subjectAt)
-import Glassbox.Draw.Machine (Direction(..), Highlight, Laid, LayoutOptions, configured, defaultLayoutOptions, defaultStyle, fittedLayout, machineKey, machineTree)
+import Glassbox.Draw.Machine (Direction(..), Highlight, Laid, LayoutOptions, Style, configured, defaultLayoutOptions, defaultStyle, fittedLayout, machineKey, machineTree)
 import Glassbox.Spec (ConfigId(..), Spec, Value(..), deadlineFor)
 import Grid.Api (DeviceLayout, ProtectionRequest, underVoltageShedding, machineIdOf)
 import Grid.Devices.Types (DeviceId(..), Entry(..), Milliseconds(..)) as Devices
@@ -78,18 +86,23 @@ import Halogen.HTML.Properties as HP
 import Halogen.Query.Event (eventListener)
 import Hylograph.HATS.InterpreterTick (rerender)
 import Web.DOM.Element as Element
+import Web.DOM.Node as Node
 import Web.DOM.ParentNode (QuerySelector(..), querySelector)
 import Web.Event.Event (Event, EventType(..))
 import Web.Event.Event as Event
 import Web.HTML (window)
+import Web.HTML.HTMLDialogElement (HTMLDialogElement)
+import Web.HTML.HTMLDialogElement as Dialog
 import Web.HTML.HTMLDocument as HTMLDocument
 import Web.HTML.HTMLElement as HTMLElement
 import Web.HTML.History (DocumentTitle(..), URL(..), replaceState)
 import Web.HTML.Location (hash)
 import Web.HTML.Window (document, history, location)
 import Web.HTML.Window as Window
+import Web.Storage.Storage as Storage
 import Web.UIEvent.KeyboardEvent as KeyboardEvent
 import Web.UIEvent.MouseEvent as MouseEvent
+import Web.UIEvent.UIEvent as UIEvent
 
 -- =============================================================================
 -- State
@@ -127,6 +140,8 @@ type State =
   , playing :: Maybe H.ForkId
   , hovered :: Maybe Focus
   , laidOut :: Map String Laid
+  , panel :: Boolean
+  , choosing :: Boolean
   }
 
 data Action
@@ -147,6 +162,13 @@ data Action
   | DiagramLeave
   | DiagramClick Event
   | Resized
+  | OpenPanel
+  | ClosePanel
+  | PanelClosed
+  | PanelClick Event
+  | StartReplay MouseEvent.MouseEvent
+  | ToggleChooser
+  | HashChanged
 
 -- | Line 9 out at 0.70, shedding off, defaults: see the module header.
 opening :: Scenario
@@ -164,6 +186,8 @@ component = H.mkComponent
       , playing: Nothing
       , hovered: Nothing
       , laidOut: Map.empty
+      , panel: false
+      , choosing: false
       }
   , render
   , eval: H.mkEval $ H.defaultEval { handleAction = handleAction, initialize = Just Initialize }
@@ -179,28 +203,14 @@ cls = HP.class_ <<< H.ClassName
 render :: forall m. State -> H.ComponentHTML Action () m
 render state =
   HH.div [ cls "ge-app st-app" ]
-    [ masthead Stepper
-    , HH.header [ cls "st-intro" ]
-        [ HH.h1 [ cls "ge-title", HP.id "story-title" ] [ HH.text (titleOf state.scenario) ]
-        , HH.p [ cls "ge-lede", HP.id "claim" ]
-            [ HH.text "The relays you are stepping through are running in your browser, from the same machine files and the same PureScript simulation that run in Python beside pandapower. Only pandapower's power-flow answers were recorded." ]
-        , HH.p [ cls "ge-model", HP.id "recorded-space" ]
-            [ HH.text
-                ( "Recorded: each of the 41 lines out alone, at load factors "
-                    <> joinWith ", " (map showLoadFactor stepperLoadFactors)
-                    <> ", with under-voltage shedding off and on, under "
-                    <> show (length presets)
-                    <> " settings ("
-                    <> joinWith ", " (map (String.toLower <<< presetTitle) presets)
-                    <> "): "
-                    <> show (41 * length stepperLoadFactors * 2 * length presets)
-                    <> " runs. Anything else needs the real solver: the demo's "
-                )
-            , HH.a [ HP.href "../lab/" ] [ HH.text "Lab" ]
-            , HH.text ", on your own machine."
-            ]
+    [ mastheadWith Stepper
+        [ HH.button
+            [ HP.id "about-open", HP.type_ HP.ButtonButton, cls "st-about-open", HE.onClick \_ -> OpenPanel ]
+            [ HH.text "About" ]
         ]
-    , renderControls state
+    , renderPanel state
+    , HH.h1 [ cls "st-hidden" ] [ HH.text "The Relays" ]
+    , renderBar state
     , case state.showing of
         Waiting words -> HH.p [ cls "ge-waiting", HP.id "status" ] [ HH.text words ]
         Broken why -> HH.p [ cls "ge-problem", HP.id "broken" ] [ HH.text why ]
@@ -208,10 +218,150 @@ render state =
         Shows shown -> renderShown state shown
     ]
 
+-- | The opening panel: the page's name and what it is, for someone who has
+-- | not met a relay, over the page while the replay loads. A native
+-- | `<dialog>`, opened with `showModal` (so the page behind is inert, focus
+-- | is held inside it and Escape closes it), and closed by its ×, by a click
+-- | outside it, or by Start, which appears once the replay is in.
+renderPanel :: forall m. State -> H.ComponentHTML Action () m
+renderPanel state =
+  HH.dialog
+    [ HP.ref panelRef
+    , HP.id "about-panel"
+    , cls "st-panel"
+    , HP.attr (HH.AttrName "aria-labelledby") "about-title"
+    , HP.attr (HH.AttrName "aria-describedby") "about"
+    , HE.handler (EventType "close") (const PanelClosed)
+    , HE.onClick (PanelClick <<< MouseEvent.toEvent)
+    ]
+    [ HH.div [ cls "st-panel-body" ]
+        [ HH.button
+            [ HP.id "about-close", HP.type_ HP.ButtonButton, cls "st-panel-close", HP.attr (HH.AttrName "aria-label") "Close", HE.onClick \_ -> ClosePanel ]
+            [ HH.text "×" ]
+        , HH.h2 [ HP.id "about-title", cls "st-panel-name" ] [ HH.text "The Relays" ]
+        , HH.p [ HP.id "about", cls "st-about" ]
+            [ HH.text "A small power grid: 30 buses (the points where lines meet; think of substations) joined by 41 lines. Take one line out and the other lines must carry its power, and some may be overloaded. A relay on each line trips it if the overload lasts too long, may try to reclose it, and locks it out if the overload is still there." ]
+        , HH.p [ HP.id "about-vary", cls "st-panel-vary" ]
+            [ HH.text
+                ( "You choose the line that goes out, how heavily the grid is loaded, whether low voltage may shed load, and the relays' settings: the "
+                    <> showCount (41 * length stepperLoadFactors * 2 * length presets)
+                    <> " runs that were recorded. Then step through what happens, one event at a time."
+                )
+            ]
+        , HH.div [ cls "st-panel-foot" ]
+            [ case state.showing of
+                Waiting _ -> HH.p [ HP.id "about-loading", cls "st-panel-loading", HP.attr (HH.AttrName "role") "status" ] [ HH.text "Loading the replay…" ]
+                _ ->
+                  HH.button
+                    [ HP.id "about-start", HP.type_ HP.ButtonButton, cls "ge-button st-panel-start", HE.onClick StartReplay ]
+                    [ HH.text "Start" ]
+            ]
+        ]
+    ]
+
+panelRef :: H.RefLabel
+panelRef = H.RefLabel "about-panel"
+
+-- | A count as the pages write one, with a thousands comma: 2,624.
+showCount :: Int -> String
+showCount n
+  | n >= 1000 = show (n / 1000) <> "," <> String.drop 1 (show (1000 + n `mod` 1000))
+  | otherwise = show n
+
+-- | The top of the page is the transport and nothing else: the time, the
+-- | event count, the five steps and the scrubber. The run being shown is one
+-- | quiet line at the right-hand end, with "Change run", which opens the four
+-- | choices under the bar (choosing one closes them). At the last event the
+-- | invitation reads "Try another run", and is a little louder.
+renderBar :: forall m. State -> H.ComponentHTML Action () m
+renderBar state =
+  HH.section
+    [ cls "st-transport-bar"
+    , HP.id "transport"
+    , HP.tabIndex (-1)
+    , HP.attr (HH.AttrName "aria-label") "Step through the run"
+    ]
+    ( [ HH.div [ cls "st-transport" ]
+          ( ( case state.showing of
+                Shows shown -> transportControls state shown
+                _ -> []
+            )
+              <> [ runLine ]
+          )
+      ]
+        <> ( case state.showing of
+              Shows shown -> [ scrubber state shown ]
+              _ -> []
+          )
+        <> (if state.choosing then [ HH.div [ HP.id "chooser", cls "st-chooser" ] [ renderControls state ] ] else [])
+    )
+  where
+  atEnd = case state.showing of
+    Shows shown -> state.cursor >= entryCount shown.run - 1
+    _ -> false
+  runLine =
+    HH.div [ cls "st-run" ]
+      [ HH.p [ HP.id "story-title", cls "st-run-summary" ] [ HH.text (titleOf state.scenario) ]
+      , HH.button
+          [ HP.id "change-run"
+          , HP.type_ HP.ButtonButton
+          , cls (if atEnd && not state.choosing then "st-change st-change--invite" else "st-change")
+          , HP.attr (HH.AttrName "aria-expanded") (if state.choosing then "true" else "false")
+          , HP.attr (HH.AttrName "aria-controls") "chooser"
+          , HE.onClick \_ -> ToggleChooser
+          ]
+          [ HH.text (if state.choosing then "Close" else if atEnd then "Try another run" else "Change run") ]
+      ]
+
+transportControls :: forall m. State -> Shown -> Array (H.ComponentHTML Action () m)
+transportControls state shown =
+  [ HH.div [ cls "st-clock" ]
+      [ HH.span [ HP.id "clock", cls "ge-clock-time" ] [ HH.text (formatTime moment.time) ]
+      , HH.span [ HP.id "event-count", cls "ge-clock-entry" ] [ HH.text ("event " <> show (state.cursor + 1) <> " of " <> show total) ]
+      ]
+  , HH.div [ cls "st-buttons" ]
+      [ stepButton "step-first" "First event" "⏮" (SetCursor 0)
+      , stepButton "step-back" "Previous event" "◀" (Step (-1))
+      , HH.button
+          [ HP.id "play", cls "ge-button st-play", HP.title (if playing then "Pause" else "Play"), HE.onClick \_ -> TogglePlay ]
+          [ HH.text (if playing then "❚❚ Pause" else "▶ Play") ]
+      , stepButton "step-forward" "Next event" "▶" (Step 1)
+      , stepButton "step-last" "Last event" "⏭" StepToEnd
+      ]
+  ]
+  where
+  total = entryCount shown.run
+  moment = momentAt shown.run state.cursor
+  playing = isJust state.playing
+  stepButton id title glyph action =
+    HH.button [ HP.id id, cls "ge-button ge-button--quiet st-step", HP.title title, HP.attr (HH.AttrName "aria-label") title, HE.onClick \_ -> action ] [ HH.text glyph ]
+
+scrubber :: forall m. State -> Shown -> H.ComponentHTML Action () m
+scrubber state shown =
+  HH.input
+    [ HP.type_ HP.InputRange
+    , HP.id "scrubber"
+    , cls "ge-scrubber"
+    , HP.min 0.0
+    , HP.max (toNumber (entryCount shown.run - 1))
+    , HP.step (HP.Step 1.0)
+    , HP.value (show state.cursor)
+    , HP.attr (HH.AttrName "aria-label") "Event"
+    , HE.onValueInput \raw -> SetCursor (fromMaybe state.cursor (Int.fromString raw))
+    ]
+
+-- | The run, as one line: "Line 9 out · load factor 0.70 · shedding off ·
+-- | default settings".
 titleOf :: Scenario -> String
 titleOf scenario =
-  "Line " <> joinWith " and " (map (show <<< unwrap) scenario.forcedOut) <> " out at load factor " <> showLoadFactor scenario.loadFactor
-    <> ", shedding " <> (if scenario.shedding then "on" else "off")
+  joinWith " · "
+    [ (if Array.length scenario.forcedOut == 1 then "Line " else "Lines ") <> joinWith " and " (map (show <<< unwrap) scenario.forcedOut) <> " out"
+    , "load factor " <> showLoadFactor scenario.loadFactor
+    , "shedding " <> (if scenario.shedding then "on" else "off")
+    , case scenario.preset of
+        Defaults -> "default settings"
+        preset -> String.toLower (presetTitle preset)
+    ]
 
 showLoadFactor :: LoadFactor -> String
 showLoadFactor (LoadFactor lf) = toStringWith (fixed 2) lf
@@ -282,50 +432,56 @@ renderNotRecorded why =
         ]
     ]
 
+-- | The replay, one thing at a time: the transport bar (sticky: the time,
+-- | the steps, the scrubber and one line on what just happened), then the
+-- | network at this event and every event (the lanes, and the list with the
+-- | current event opened out), with the machine of the current event's
+-- | device kept beside them.
 renderShown :: forall m. State -> Shown -> H.ComponentHTML Action () m
 renderShown state shown =
-  HH.div [ cls "st-stage" ]
-    [ HH.div [ cls "st-main" ] [ hero, figure ]
-    , HH.div [ cls "st-side" ] [ now, machine, events ]
+  HH.div [ cls "st-replay" ]
+    [ HH.div [ cls "st-stage" ]
+        [ HH.div [ cls "st-main" ] [ figure, everyEvent ]
+        , HH.div [ cls "st-side" ] [ machine ]
+        ]
     ]
   where
-  hero =
-    HH.section [ cls "st-hero", HP.attr (HH.AttrName "aria-label") "Timeline" ]
-        [ HH.div [ cls "st-transport" ]
-            [ HH.div [ cls "st-clock" ]
-                [ HH.span [ HP.id "clock", cls "ge-clock-time" ] [ HH.text (formatTime moment.time) ]
-                , HH.span [ HP.id "event-count", cls "ge-clock-entry" ] [ HH.text ("event " <> show (state.cursor + 1) <> " of " <> show total) ]
-                ]
-            , HH.div [ cls "st-buttons" ]
-                [ stepButton "step-first" "First event" "⏮" (SetCursor 0)
-                , stepButton "step-back" "Previous event" "◀" (Step (-1))
-                , HH.button
-                    [ HP.id "play", cls "ge-button st-play", HP.title (if playing then "Pause" else "Play"), HE.onClick \_ -> TogglePlay ]
-                    [ HH.text (if playing then "❚❚ Pause" else "▶ Play") ]
-                , stepButton "step-forward" "Next event" "▶" (Step 1)
-                , stepButton "step-last" "Last event" "⏭" StepToEnd
+  figure =
+    HH.section [ cls "st-figure", HP.id "network", HP.attr (HH.AttrName "aria-labelledby") "now-headline" ]
+        [ HH.h2 [ cls "st-now-headline", HP.id "now-headline", HP.attr (HH.AttrName "aria-live") "polite" ] [ HH.text story.headline ]
+        , HH.div
+            [ HP.id "diagram"
+            , cls "ge-diagram-box st-diagram-box"
+            , HE.onMouseOver (DiagramPointer <<< MouseEvent.toEvent)
+            , HE.onMouseLeave (const DiagramLeave)
+            , HE.onClick (DiagramClick <<< MouseEvent.toEvent)
+            ]
+            []
+        , HH.p [ HP.id "moment-totals", cls "st-totals" ]
+            [ HH.text case moment.frame of
+                Just frame -> megawatts frame.servedMw <> " served · " <> megawatts frame.shedMw <> " shed · " <> megawatts frame.lostMw <> " lost"
+                Nothing -> "No power flow yet"
+            ]
+        , HH.p [ cls "ge-note st-figure-note" ]
+            [ HH.text "Click a line to take it out first instead. Numbers are pandapower's, from 0: MATPOWER's bus n is bus n − 1 here." ]
+        , HH.details [ cls "st-more", HP.id "diagram-key" ]
+            [ HH.summary_ [ HH.text "Key" ]
+            , HH.div [ HP.id "legend", cls "ge-legend-box" ]
+                [ HH.div [ HP.id "legend-loading" ] []
+                , HH.div [ HP.id "legend-lines" ] []
+                , HH.div [ HP.id "legend-voltage" ] []
+                , HH.div [ HP.id "legend-limits" ] []
+                , HH.div [ HP.id "legend-symbols" ] []
                 ]
             ]
-        , HH.input
-            [ HP.type_ HP.InputRange
-            , HP.id "scrubber"
-            , cls "ge-scrubber"
-            , HP.min 0.0
-            , HP.max (toNumber (total - 1))
-            , HP.step (HP.Step 1.0)
-            , HP.value (show state.cursor)
-            , HP.attr (HH.AttrName "aria-label") "Event"
-            , HE.onValueInput \raw -> SetCursor (fromMaybe state.cursor (Int.fromString raw))
-            ]
+        ]
+  everyEvent =
+    HH.section [ cls "st-every", HP.id "every-event", HP.attr (HH.AttrName "aria-labelledby") "every-title" ]
+        [ HH.h2 [ cls "ge-block-title", HP.id "every-title" ] [ HH.text "Every event" ]
         , HH.div [ HP.id "lanes", cls "st-lanes-box", HE.onClick (LanesClick <<< MouseEvent.toEvent) ] []
         , HH.p [ cls "ge-note st-lanes-key" ]
             [ HH.text "A lane per relay that moves. A thin rule: resting in its first state; light: waiting on a deadline; dark: final. A tick is a move; the ring is the move on the cursor; what is still to come is pale. Click a lane to keep its machine in view; click again to follow the events." ]
-        ]
-  now =
-    HH.section [ cls "st-now", HP.attr (HH.AttrName "aria-label") "This event" ]
-        [ HH.h2 [ cls "ge-block-title" ] [ HH.text "This event" ]
-        , HH.p [ HP.id "now-headline", cls "st-now-headline" ] [ HH.text story.headline ]
-        , HH.ul [ HP.id "now-reasons", cls "st-now-reasons" ] (map (\r -> HH.li_ [ HH.text r ]) story.reasons)
+        , HH.ol [ HP.id "events", cls "ge-events st-events-list" ] (mapWithIndex eventRow shown.run.answer.timeline.entries)
         ]
   machine =
     HH.section [ cls "st-machine", HP.attr (HH.AttrName "aria-label") "The device's state machine" ]
@@ -333,7 +489,7 @@ renderShown state shown =
             Nothing -> [ HH.p [ cls "ge-quiet" ] [ HH.text "No device has moved yet." ] ]
             Just device ->
               [ HH.h2 [ cls "ge-block-title", HP.id "machine-title" ] [ HH.text (deviceName device) ]
-              , HH.p [ cls "ge-quiet", HP.id "machine-mode" ]
+              , HH.p [ cls "ge-quiet st-machine-mode", HP.id "machine-mode" ]
                   [ HH.text
                       ( maybe "" (\spec -> spec.title <> ". ") (machineFor shown.run device)
                           <> if isJust state.pinned then "Kept: click its lane again to follow the events." else "The device of the current event."
@@ -341,62 +497,40 @@ renderShown state shown =
                   ]
               , HH.div [ HP.id "machine", cls "st-machine-box" ] []
               , HH.p [ cls "st-machine-now", HP.id "machine-now" ] [ HH.text (machineNowText shown device moment) ]
-              , HH.div [ HP.id "machine-key", cls "st-machine-key" ] []
-              , HH.p [ cls "ge-note", HP.id "machine-caption" ]
-                  [ HH.text "Drawn from the artifact: every transition Glassbox finds by resolving each state and event under the device's settings, laid out as the tree a run follows from its first state. An edge is named by its events' ids, as the machine's rules name them; one name serves an edge and its reverse, or the edges a deadline can take from one state. The disturbance's edges are not named: it can strike from any state." ]
+              , HH.details [ cls "st-more", HP.id "machine-more", HE.handler (EventType "toggle") (const Resized) ]
+                  [ HH.summary_ [ HH.text "Key, and how it is drawn" ]
+                  , HH.div [ HP.id "machine-key", cls "st-machine-key" ] []
+                  , HH.p [ cls "ge-note", HP.id "machine-caption" ]
+                      [ HH.text "Drawn from the artifact: every transition Glassbox finds by resolving each state and event under the device's settings, laid out as the tree a run follows from its first state. An edge is named by its events' ids, as the machine's rules name them; one name serves an edge and its reverse, or the edges a deadline can take from one state. The disturbance's edges are not named: it can strike from any state." ]
+                  ]
               ]
         )
-  figure =
-    HH.section [ cls "st-figure", HP.attr (HH.AttrName "aria-label") "The network at this event" ]
-        [ HH.h2 [ cls "ge-block-title" ] [ HH.text "The network at this event" ]
-        , HH.div
-            [ HP.id "diagram"
-            , cls "ge-diagram-box"
-            , HE.onMouseOver (DiagramPointer <<< MouseEvent.toEvent)
-            , HE.onMouseLeave (const DiagramLeave)
-            , HE.onClick (DiagramClick <<< MouseEvent.toEvent)
-            ]
-            []
-        , HH.div [ HP.id "legend", cls "ge-legend-box" ]
-            [ HH.div [ HP.id "legend-loading" ] []
-            , HH.div [ HP.id "legend-lines" ] []
-            , HH.div [ HP.id "legend-voltage" ] []
-            , HH.div [ HP.id "legend-limits" ] []
-            , HH.div [ HP.id "legend-symbols" ] []
-            ]
-        , HH.p [ cls "ge-note" ]
-            [ HH.text "Click a line to take it out first instead. Numbers are pandapower's, from 0: MATPOWER's bus n is bus n − 1 here." ]
-        ]
-  events =
-    HH.section [ cls "st-events" ]
-        [ HH.div [ cls "ge-ending", HP.id "ending" ]
-            [ HH.h3 [ cls "ge-subtitle" ] [ HH.text "How the run ends" ]
-            , HH.p [ HP.id "termination" ] [ HH.text (endingText shown.run.answer.timeline) ]
-            , case Array.last shown.run.answer.timeline.frames of
-                Nothing -> HH.text ""
-                Just frame ->
-                  HH.p [ HP.id "ending-totals", cls "ge-quiet" ]
-                    [ HH.text ("In the end " <> megawatts frame.servedMw <> " served, " <> megawatts frame.shedMw <> " shed, " <> megawatts frame.lostMw <> " lost.") ]
-            ]
-        , HH.h2 [ cls "ge-block-title st-events-title" ] [ HH.text "Every event" ]
-        , HH.ol [ HP.id "events", cls "ge-events" ] (mapWithIndex eventRow shown.run.answer.timeline.entries)
-        ]
   total = entryCount shown.run
   moment = momentAt shown.run state.cursor
   story = storyAt shown.run moment
-  playing = isJust state.playing
   subject = subjectDevice state shown
-  stepButton id title glyph action =
-    HH.button [ HP.id id, cls "ge-button ge-button--quiet st-step", HP.title title, HP.attr (HH.AttrName "aria-label") title, HE.onClick \_ -> action ] [ HH.text glyph ]
+  -- The current event's row is opened out: what "This event" said, the
+  -- reasons under the headline; at the last event, how the run ends.
   eventRow index entry =
     HH.li
-      [ cls ("ge-event" <> (if index == state.cursor then " is-current" else "") <> (if index > state.cursor then " is-future" else ""))
-      , HP.attr (HH.AttrName "data-entry") (show index)
-      , HE.onClick \_ -> SetCursor index
-      ]
-      [ HH.span [ cls "ge-event-time" ] [ HH.text (formatTime (entryTime entry)) ]
-      , HH.span [ cls "ge-event-text" ] [ HH.text (describeEntry shown.run entry) ]
-      ]
+      ( [ cls ("ge-event" <> (if index == state.cursor then " is-current" else "") <> (if index > state.cursor then " is-future" else ""))
+        , HP.attr (HH.AttrName "data-entry") (show index)
+        , HE.onClick \_ -> SetCursor index
+        ]
+          <> (if index == state.cursor then [ HP.attr (HH.AttrName "aria-current") "step" ] else [])
+      )
+      ( [ HH.span [ cls "ge-event-time" ] [ HH.text (formatTime (entryTime entry)) ]
+        , HH.span [ cls "ge-event-text" ] [ HH.text (describeEntry shown.run entry) ]
+        ]
+          <>
+            if index /= state.cursor then []
+            else
+              [ HH.ul [ HP.id "now-reasons", cls "st-now-reasons" ]
+                  ( map (\r -> HH.li_ [ HH.text r ]) story.reasons
+                      <> (if index == total - 1 then [ HH.li [ HP.id "termination", cls "st-ending" ] [ HH.text (endingText shown.run.answer.timeline) ] ] else [])
+                  )
+              ]
+      )
 
 -- | The device the machine view shows: the kept one, or the current
 -- | event's, or the first to move.
@@ -410,7 +544,7 @@ machineNowText shown device moment = case find (\d -> d.device.id == device.id) 
   Just now, Just spec ->
     "In " <> shortLabel now.stateLabel <> " since " <> formatTime now.since <> "."
       <> case now.timer of
-        Just timer -> " Waiting: " <> lowerFirst timer.fires <> " at " <> formatTime timer.dueAt <> "."
+        Just timer -> " Waiting: " <> timer.toCome <> " at " <> formatTime timer.dueAt <> "."
         Nothing
           | isFinal spec now.state -> " Final."
           | otherwise -> ""
@@ -428,9 +562,15 @@ handleAction = case _ of
     w <- liftEffect window
     void $ H.subscribe $ eventListener (EventType "keydown") (Window.toEventTarget w) (KeyboardEvent.fromEvent >=> (Just <<< KeyPressed))
     void $ H.subscribe $ eventListener (EventType "resize") (Window.toEventTarget w) (const (Just Resized))
+    void $ H.subscribe $ eventListener (EventType "hashchange") (Window.toEventTarget w) (const (Just HashChanged))
     fragment <- liftEffect (location w >>= hash)
     let scenario = fromMaybe opening (scenarioFromFragment fragment)
     H.modify_ _ { scenario = scenario }
+    -- The opening panel, on a cold visit only: not when the address names a
+    -- run or a part of the page (a shared link goes straight to it), and
+    -- not once it has been dismissed in this browser.
+    seen <- liftEffect introSeen
+    when (Array.elem fragment [ "", "#" ] && not seen) openPanel
     liftAff fetchMachines >>= case _ of
       Left why -> H.modify_ _ { showing = Broken ("The relays' machine files did not load: " <> why) }
       Right machines -> do
@@ -438,8 +578,9 @@ handleAction = case _ of
         showScenario scenario
 
   KeyPressed event -> do
-    typing <- liftEffect (isTyping (KeyboardEvent.toEvent event))
-    unless typing case KeyboardEvent.key event of
+    panel <- H.gets _.panel
+    elsewhere <- liftEffect (keysBelongElsewhere (KeyboardEvent.toEvent event))
+    unless (panel || elsewhere) case KeyboardEvent.key event of
       "ArrowRight" -> prevent event *> handleAction (Step 1)
       "ArrowLeft" -> prevent event *> handleAction (Step (-1))
       "Home" -> prevent event *> handleAction (SetCursor 0)
@@ -508,7 +649,57 @@ handleAction = case _ of
 
   Resized -> redraw
 
+  OpenPanel -> openPanel
+
+  ClosePanel -> withPanel (Dialog.close Nothing)
+
+  -- However it closed (the ×, Escape, a click outside, Start), it is not
+  -- shown again on its own in this browser.
+  PanelClosed -> do
+    H.modify_ _ { panel = false }
+    liftEffect markIntroSeen
+
+  PanelClick event -> do
+    -- The dialog's body fills it, so a click whose target is the dialog
+    -- itself landed on the backdrop, outside the panel.
+    onBackdrop <- liftEffect case Event.target event >>= Element.fromEventTarget of
+      Just element -> (_ == "about-panel") <$> Element.id element
+      Nothing -> pure false
+    when onBackdrop (withPanel (Dialog.close Nothing))
+
+  -- From the keyboard, the focus goes to the next-event button, ringed, so
+  -- Enter steps. From a mouse (a click has a click count, `detail`), to the
+  -- bar itself, which draws no ring: the steps are in plain view, and Tab
+  -- reaches them first.
+  StartReplay event -> do
+    withPanel (Dialog.close Nothing)
+    let pointer = UIEvent.detail (MouseEvent.toUIEvent event) > 0
+    liftEffect (focusOn (if pointer then "#transport" else "#step-forward"))
+
+  ToggleChooser -> H.modify_ \s -> s { choosing = not s.choosing }
+
+  -- A link within the page (the badge's "How this works", #how's "Back to
+  -- the replay") moves the fragment off the run. Put the run back without
+  -- moving the page, so a reload still opens on it; a fragment that names
+  -- another run is followed.
+  HashChanged -> do
+    fragment <- liftEffect (window >>= location >>= hash)
+    current <- H.gets _.scenario
+    case scenarioFromFragment fragment of
+      Just scenario | scenario /= current -> change (const scenario)
+      Just _ -> pure unit
+      Nothing -> liftEffect (writeFragment current)
+
   where
+  openPanel = do
+    H.modify_ _ { panel = true }
+    withPanel \dialog -> do
+      already <- Dialog.open dialog
+      unless already (Dialog.showModal dialog)
+
+  withPanel :: (HTMLDialogElement -> Effect Unit) -> H.HalogenM State Action () o m Unit
+  withPanel f = H.getHTMLElementRef panelRef >>= traverse_ \element -> for_ (Dialog.fromHTMLElement element) (liftEffect <<< f)
+
   top = 1000000
   prevent event = liftEffect (Event.preventDefault (KeyboardEvent.toEvent event))
 
@@ -516,7 +707,7 @@ handleAction = case _ of
   change f = do
     stopPlaying
     scenario <- H.gets (f <<< _.scenario)
-    H.modify_ _ { scenario = scenario, pinned = Nothing, cursor = 0, hovered = Nothing }
+    H.modify_ _ { scenario = scenario, pinned = Nothing, cursor = 0, hovered = Nothing, choosing = false }
     liftEffect (writeFragment scenario)
     showScenario scenario
 
@@ -564,6 +755,10 @@ showScenario scenario = do
         when (current == scenario) do
           H.modify_ _ { showing = shownFor machines scenario recording }
           redraw
+          -- The panel's "Loading the replay…" has become Start: take the
+          -- focus there, so Enter starts.
+          panel <- H.gets _.panel
+          when panel (liftEffect (focusOn "#about-start"))
 
 shownFor :: Machines -> Scenario -> Either String Recording -> Showing
 shownFor machines scenario = case _ of
@@ -675,22 +870,28 @@ drawShown state shown laid = do
       for_ subject \device ->
         for_ (find (\v -> v.key == viewKey device) shown.machineViews) \view ->
           for_ laid \l -> do
-            void $ rerender "#machine" (machineTree defaultStyle view.spec (highlightFor shown moment device view.spec) l)
+            void $ rerender "#machine" (machineTree quietStyle view.spec (highlightFor shown moment device view.spec) l)
             keepCurrentInView
       keyWidth <- boxWidth "#machine-key"
       when (keyWidth > 0.0) do
         void $ rerender "#machine-key" (machineKey defaultStyle 13.0 keyWidth)
 
--- | The machine drawing's layouts, in order of preference: depth left to
--- | right, which reads as the story does, where the box is wide enough;
--- | else top to bottom, which is narrower. Either is drawn at its own size,
--- | so every label is at least 13 px; at phone width a drawing wider than
--- | its box scrolls inside it.
+-- | The machine beside the network supports it and must not compete: the
+-- | package's own style, its greys a step lighter, so only the state the
+-- | device is in and the move it just made stay in full ink.
+quietStyle :: Style
+quietStyle = defaultStyle { muted = "#7b818b", faint = "#b3b8bf" }
+
+-- | The machine drawing's layout: top to bottom, at 14 px for state names
+-- | and 12 px for edge labels, the smallest the page allows. It is the one
+-- | that fits the machine's column (432 px; the overcurrent relay is 423 px
+-- | wide this way), so it is the only one tried: laying out a wider one
+-- | first, to see that it does not fit, was a third of the time the page
+-- | took to open. Drawn at its own size; where a one-column window is
+-- | narrower than the drawing (a phone), its box scrolls sideways.
 machineLayouts :: Array LayoutOptions
 machineLayouts =
-  [ defaultLayoutOptions { stateText = shortLabel, layerGap = 48.0, siblingGap = 56.0, backEdgeBow = 0.0 }
-  , defaultLayoutOptions { direction = TopToBottom, stateText = shortLabel, layerGap = 70.0, siblingGap = 90.0, backEdgeBow = 0.3 }
-  , defaultLayoutOptions { direction = TopToBottom, stateText = shortLabel, stateFontSize = 14.0, edgeFontSize = 12.0, statePaddingX = 10.0, layerGap = 64.0, siblingGap = 24.0, backEdgeBow = 0.25 }
+  [ defaultLayoutOptions { direction = TopToBottom, stateText = shortLabel, stateFontSize = 14.0, edgeFontSize = 12.0, statePaddingX = 10.0, layerGap = 64.0, siblingGap = 24.0, backEdgeBow = 0.25 }
   ]
 
 -- | What the run says about a device's machine at the cursor: its state, the
@@ -796,15 +997,51 @@ attributeUnder selector name event = case Event.target event >>= Element.fromEve
     Nothing -> pure Nothing
     Just found -> Element.getAttribute name found
 
+-- | Whether the page's keys (arrows, Home, End, space) should be left to
+-- | the browser. They step the replay unless the key is pressed in a field
+-- | (a select, a slider), or in the section on how the replay works, or
+-- | while that section is being read: its top edge is above the middle of
+-- | the window. Then Home, End and space scroll, as on any page.
+keysBelongElsewhere :: Event -> Effect Boolean
+keysBelongElsewhere event = do
+  typing <- isTyping event
+  w <- window
+  d <- document w
+  how <- querySelector (QuerySelector "#how") (HTMLDocument.toParentNode d)
+  case how of
+    Nothing -> pure typing
+    Just section -> do
+      inside <- case Event.target event >>= Node.fromEventTarget of
+        Just node -> Node.contains (Element.toNode section) node
+        Nothing -> pure false
+      top <- _.top <$> Element.getBoundingClientRect section
+      height <- Window.innerHeight w
+      pure (typing || inside || top < toNumber height / 2.0)
+
+-- | The opening panel has been dismissed in this browser. Storage may be
+-- | missing or refuse (a private window, blocked site data): then the panel
+-- | is shown again next time, and nothing else changes.
+introSeen :: Effect Boolean
+introSeen = either (const false) (_ == Just "dismissed") <$> try (window >>= Window.localStorage >>= Storage.getItem introKey)
+
+markIntroSeen :: Effect Unit
+markIntroSeen = void (try (window >>= Window.localStorage >>= Storage.setItem introKey "dismissed"))
+
+introKey :: String
+introKey = "grid-explorer.relays.opening-panel"
+
+focusOn :: String -> Effect Unit
+focusOn selector = do
+  d <- window >>= document
+  found <- querySelector (QuerySelector selector) (HTMLDocument.toParentNode d)
+  for_ (found >>= HTMLElement.fromElement) HTMLElement.focus
+
 -- | Whether a key press belongs to a field (a select, a slider) rather than
 -- | to the page.
 isTyping :: Event -> Effect Boolean
 isTyping event = case Event.target event >>= HTMLElement.fromEventTarget of
   Nothing -> pure false
   Just element -> pure (Array.elem (String.toUpper (Element.tagName (HTMLElement.toElement element))) [ "INPUT", "SELECT", "TEXTAREA" ])
-
-lowerFirst :: String -> String
-lowerFirst s = String.toLower (String.take 1 s) <> String.drop 1 s
 
 megawatts :: Number -> String
 megawatts mw = toStringWith (fixed 2) mw <> " MW"

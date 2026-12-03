@@ -13,5 +13,5 @@ on 30 November 2026 and are in the branch's history.
 
 ## Type
 
-IBM Plex Sans and IBM Plex Mono, SIL Open Font License 1.1
-(`fonts/OFL.txt`).
+IBM Plex Sans (ExtraLight, Light, Regular, Medium, SemiBold) and IBM Plex
+Mono, SIL Open Font License 1.1 (`fonts/OFL.txt`).
