@@ -131,6 +131,7 @@ jobs:
       - uses: ./.github/actions/toolchain
         with:
           julia: "true"
+      - uses: julia-actions/cache@9353db09a0f2bbbdec6f41791918c75d37391b36 # v3.5.0
       - name: make env api julia
         run: make env api julia
       - name: the Julia checks
@@ -146,6 +147,7 @@ jobs:
       - uses: ./.github/actions/toolchain
         with:
           julia: "true"
+      - uses: julia-actions/cache@9353db09a0f2bbbdec6f41791918c75d37391b36 # v3.5.0
       - name: make
         run: make
       - name: make bundles

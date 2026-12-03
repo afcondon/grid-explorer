@@ -33,7 +33,11 @@ runs:
     - name: purs, spago and esbuild, from npm
       shell: bash
       run: |
-        npm install --global "purescript@$PURS_VERSION" "spago@$SPAGO_VERSION" "esbuild@$ESBUILD_VERSION"
+        # Three tries: the registry has timed out on a runner (EIDLETIMEOUT).
+        for try in 1 2 3; do
+          npm install --global --fetch-timeout=120000 "purescript@$PURS_VERSION" "spago@$SPAGO_VERSION" "esbuild@$ESBUILD_VERSION" && break
+          [ "$try" = 3 ] && exit 1; sleep 20
+        done
         purs --version; spago --version; esbuild --version
 
     - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -87,5 +91,5 @@ runs:
       uses: julia-actions/setup-julia@da908477b5db94c10ffce8cfea9f2b3b9d5db687 # v3.0.3
       with:
         version: "1.13.3"
-    - if: inputs.julia == 'true'
-      uses: julia-actions/cache@9353db09a0f2bbbdec6f41791918c75d37391b36 # v3.5.0
+    # julia-actions/cache is in the workflow's jobs, not here: inside a
+    # composite action its post step looks for its script in this directory.

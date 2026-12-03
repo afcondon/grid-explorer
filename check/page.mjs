@@ -57,7 +57,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import puppeteer from 'puppeteer-core';
+import { launch } from './browser.mjs';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const SHOTS = path.join(ROOT, 'build', 'page-screenshots');
@@ -128,7 +128,7 @@ try {
   console.log(`checking ${pageUrl}`);
   fs.mkdirSync(SHOTS, { recursive: true });
 
-  browser = await puppeteer.launch({ executablePath: CHROME, headless: true });
+  browser = await launch(CHROME);
   const page = await browser.newPage();
   await page.setViewport({ width: 1440, height: 1000 });
   const errors = [];

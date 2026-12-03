@@ -54,7 +54,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
-import puppeteer from 'puppeteer-core';
+import { launch } from './browser.mjs';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const PUBLIC = path.join(ROOT, 'columns/web/public');
@@ -116,7 +116,7 @@ try {
   console.log(`checking ${site.url}/stepper/ (python3 -m http.server, no API)`);
   fs.mkdirSync(SHOTS, { recursive: true });
 
-  browser = await puppeteer.launch({ executablePath: CHROME, headless: true });
+  browser = await launch(CHROME);
   const page = await browser.newPage();
   const errors = [];
   const asked = [];

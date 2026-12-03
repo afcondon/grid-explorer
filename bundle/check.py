@@ -305,6 +305,8 @@ def standalone(column, archive, held, top, scratch):
         failed = [l for l in lines if l.startswith("FAIL")]
         check(f"check/page.mjs drives the Lab against the bundle: {passed} passed, {len(failed)} failed",
               page.returncode == 0 and passed > 0, " | ".join(failed[:5]) or page.stderr[-500:])
+        if page.returncode != 0:
+            print(page.stdout[-3000:] + page.stderr[-2000:])
     finally:
         server.stop()
         if repository:

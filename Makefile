@@ -139,6 +139,7 @@ check-julia:
 	@if [ -n "$(JULIA_MISSING)" ]; then $(SKIP_JULIA); else $(MAKE) --no-print-directory julia-build check-julia-replay check-julia-vectors check-julia-api; fi
 
 check-julia-replay:
+	@mkdir -p build
 	@test -f build/transcript.json || .venv/bin/python check/record.py build/transcript.json
 	$(JULIA) --project=columns/julia columns/julia/main.jl replay build/transcript.json devices/machines
 
