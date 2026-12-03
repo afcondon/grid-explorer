@@ -790,7 +790,7 @@ protectionReadout moment = case _ of
     Nothing -> " No device."
     Just device ->
       " " <> unwrapDevice device.device.id <> ": " <> device.stateLabel
-        <> maybe "" (\timer -> "; its timer falls due at " <> formatTime timer.dueAt <> " (" <> lowerFirst timer.fires <> ")") device.timer
+        <> maybe "" (\timer -> "; " <> timer.toCome <> " at " <> formatTime timer.dueAt) device.timer
         <> "."
   unwrapDevice (Devices.DeviceId d) = d
 

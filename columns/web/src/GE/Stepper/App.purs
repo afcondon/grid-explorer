@@ -102,6 +102,7 @@ import Web.HTML.Window as Window
 import Web.Storage.Storage as Storage
 import Web.UIEvent.KeyboardEvent as KeyboardEvent
 import Web.UIEvent.MouseEvent as MouseEvent
+import Web.UIEvent.UIEvent as UIEvent
 
 -- =============================================================================
 -- State
@@ -140,6 +141,7 @@ type State =
   , hovered :: Maybe Focus
   , laidOut :: Map String Laid
   , panel :: Boolean
+  , choosing :: Boolean
   }
 
 data Action
@@ -164,7 +166,8 @@ data Action
   | ClosePanel
   | PanelClosed
   | PanelClick Event
-  | StartReplay
+  | StartReplay MouseEvent.MouseEvent
+  | ToggleChooser
   | HashChanged
 
 -- | Line 9 out at 0.70, shedding off, defaults: see the module header.
@@ -184,6 +187,7 @@ component = H.mkComponent
       , hovered: Nothing
       , laidOut: Map.empty
       , panel: false
+      , choosing: false
       }
   , render
   , eval: H.mkEval $ H.defaultEval { handleAction = handleAction, initialize = Just Initialize }
@@ -205,10 +209,8 @@ render state =
             [ HH.text "About" ]
         ]
     , renderPanel state
-    , HH.section [ cls "st-chooser", HP.attr (HH.AttrName "aria-labelledby") "story-title" ]
-        [ HH.h1 [ cls "st-run-title", HP.id "story-title" ] [ HH.text (titleOf state.scenario) ]
-        , renderControls state
-        ]
+    , HH.h1 [ cls "st-hidden" ] [ HH.text "The Relays" ]
+    , renderBar state
     , case state.showing of
         Waiting words -> HH.p [ cls "ge-waiting", HP.id "status" ] [ HH.text words ]
         Broken why -> HH.p [ cls "ge-problem", HP.id "broken" ] [ HH.text why ]
@@ -251,7 +253,7 @@ renderPanel state =
                 Waiting _ -> HH.p [ HP.id "about-loading", cls "st-panel-loading", HP.attr (HH.AttrName "role") "status" ] [ HH.text "Loading the replay…" ]
                 _ ->
                   HH.button
-                    [ HP.id "about-start", HP.type_ HP.ButtonButton, cls "ge-button st-panel-start", HE.onClick \_ -> StartReplay ]
+                    [ HP.id "about-start", HP.type_ HP.ButtonButton, cls "ge-button st-panel-start", HE.onClick StartReplay ]
                     [ HH.text "Start" ]
             ]
         ]
@@ -266,10 +268,100 @@ showCount n
   | n >= 1000 = show (n / 1000) <> "," <> String.drop 1 (show (1000 + n `mod` 1000))
   | otherwise = show n
 
+-- | The top of the page is the transport and nothing else: the time, the
+-- | event count, the five steps and the scrubber. The run being shown is one
+-- | quiet line at the right-hand end, with "Change run", which opens the four
+-- | choices under the bar (choosing one closes them). At the last event the
+-- | invitation reads "Try another run", and is a little louder.
+renderBar :: forall m. State -> H.ComponentHTML Action () m
+renderBar state =
+  HH.section
+    [ cls "st-transport-bar"
+    , HP.id "transport"
+    , HP.tabIndex (-1)
+    , HP.attr (HH.AttrName "aria-label") "Step through the run"
+    ]
+    ( [ HH.div [ cls "st-transport" ]
+          ( ( case state.showing of
+                Shows shown -> transportControls state shown
+                _ -> []
+            )
+              <> [ runLine ]
+          )
+      ]
+        <> ( case state.showing of
+              Shows shown -> [ scrubber state shown ]
+              _ -> []
+          )
+        <> (if state.choosing then [ HH.div [ HP.id "chooser", cls "st-chooser" ] [ renderControls state ] ] else [])
+    )
+  where
+  atEnd = case state.showing of
+    Shows shown -> state.cursor >= entryCount shown.run - 1
+    _ -> false
+  runLine =
+    HH.div [ cls "st-run" ]
+      [ HH.p [ HP.id "story-title", cls "st-run-summary" ] [ HH.text (titleOf state.scenario) ]
+      , HH.button
+          [ HP.id "change-run"
+          , HP.type_ HP.ButtonButton
+          , cls (if atEnd && not state.choosing then "st-change st-change--invite" else "st-change")
+          , HP.attr (HH.AttrName "aria-expanded") (if state.choosing then "true" else "false")
+          , HP.attr (HH.AttrName "aria-controls") "chooser"
+          , HE.onClick \_ -> ToggleChooser
+          ]
+          [ HH.text (if state.choosing then "Close" else if atEnd then "Try another run" else "Change run") ]
+      ]
+
+transportControls :: forall m. State -> Shown -> Array (H.ComponentHTML Action () m)
+transportControls state shown =
+  [ HH.div [ cls "st-clock" ]
+      [ HH.span [ HP.id "clock", cls "ge-clock-time" ] [ HH.text (formatTime moment.time) ]
+      , HH.span [ HP.id "event-count", cls "ge-clock-entry" ] [ HH.text ("event " <> show (state.cursor + 1) <> " of " <> show total) ]
+      ]
+  , HH.div [ cls "st-buttons" ]
+      [ stepButton "step-first" "First event" "⏮" (SetCursor 0)
+      , stepButton "step-back" "Previous event" "◀" (Step (-1))
+      , HH.button
+          [ HP.id "play", cls "ge-button st-play", HP.title (if playing then "Pause" else "Play"), HE.onClick \_ -> TogglePlay ]
+          [ HH.text (if playing then "❚❚ Pause" else "▶ Play") ]
+      , stepButton "step-forward" "Next event" "▶" (Step 1)
+      , stepButton "step-last" "Last event" "⏭" StepToEnd
+      ]
+  ]
+  where
+  total = entryCount shown.run
+  moment = momentAt shown.run state.cursor
+  playing = isJust state.playing
+  stepButton id title glyph action =
+    HH.button [ HP.id id, cls "ge-button ge-button--quiet st-step", HP.title title, HP.attr (HH.AttrName "aria-label") title, HE.onClick \_ -> action ] [ HH.text glyph ]
+
+scrubber :: forall m. State -> Shown -> H.ComponentHTML Action () m
+scrubber state shown =
+  HH.input
+    [ HP.type_ HP.InputRange
+    , HP.id "scrubber"
+    , cls "ge-scrubber"
+    , HP.min 0.0
+    , HP.max (toNumber (entryCount shown.run - 1))
+    , HP.step (HP.Step 1.0)
+    , HP.value (show state.cursor)
+    , HP.attr (HH.AttrName "aria-label") "Event"
+    , HE.onValueInput \raw -> SetCursor (fromMaybe state.cursor (Int.fromString raw))
+    ]
+
+-- | The run, as one line: "Line 9 out · load factor 0.70 · shedding off ·
+-- | default settings".
 titleOf :: Scenario -> String
 titleOf scenario =
-  "Line " <> joinWith " and " (map (show <<< unwrap) scenario.forcedOut) <> " out at load factor " <> showLoadFactor scenario.loadFactor
-    <> ", shedding " <> (if scenario.shedding then "on" else "off")
+  joinWith " · "
+    [ (if Array.length scenario.forcedOut == 1 then "Line " else "Lines ") <> joinWith " and " (map (show <<< unwrap) scenario.forcedOut) <> " out"
+    , "load factor " <> showLoadFactor scenario.loadFactor
+    , "shedding " <> (if scenario.shedding then "on" else "off")
+    , case scenario.preset of
+        Defaults -> "default settings"
+        preset -> String.toLower (presetTitle preset)
+    ]
 
 showLoadFactor :: LoadFactor -> String
 showLoadFactor (LoadFactor lf) = toStringWith (fixed 2) lf
@@ -348,53 +440,15 @@ renderNotRecorded why =
 renderShown :: forall m. State -> Shown -> H.ComponentHTML Action () m
 renderShown state shown =
   HH.div [ cls "st-replay" ]
-    [ transport
-    , HH.div [ cls "st-stage" ]
+    [ HH.div [ cls "st-stage" ]
         [ HH.div [ cls "st-main" ] [ figure, everyEvent ]
         , HH.div [ cls "st-side" ] [ machine ]
         ]
     ]
   where
-  transport =
-    HH.section [ cls "st-transport-bar", HP.id "transport", HP.attr (HH.AttrName "aria-label") "Step through the run" ]
-        [ HH.div [ cls "st-transport" ]
-            [ HH.div [ cls "st-clock" ]
-                [ HH.span [ HP.id "clock", cls "ge-clock-time" ] [ HH.text (formatTime moment.time) ]
-                , HH.span [ HP.id "event-count", cls "ge-clock-entry" ] [ HH.text ("event " <> show (state.cursor + 1) <> " of " <> show total) ]
-                ]
-            , HH.div [ cls "st-buttons" ]
-                [ stepButton "step-first" "First event" "⏮" (SetCursor 0)
-                , stepButton "step-back" "Previous event" "◀" (Step (-1))
-                , HH.button
-                    [ HP.id "play", cls "ge-button st-play", HP.title (if playing then "Pause" else "Play"), HE.onClick \_ -> TogglePlay ]
-                    [ HH.text (if playing then "❚❚ Pause" else "▶ Play") ]
-                , stepButton "step-forward" "Next event" "▶" (Step 1)
-                , stepButton "step-last" "Last event" "⏭" StepToEnd
-                ]
-            , HH.div [ cls "st-now-line", HP.attr (HH.AttrName "aria-live") "polite" ]
-                [ HH.p [ HP.id "now-headline", cls "st-now-headline" ] [ HH.text story.headline ]
-                , HH.p [ HP.id "moment-totals", cls "st-totals" ]
-                    [ HH.text case moment.frame of
-                        Just frame -> megawatts frame.servedMw <> " served · " <> megawatts frame.shedMw <> " shed · " <> megawatts frame.lostMw <> " lost"
-                        Nothing -> "No power flow yet"
-                    ]
-                ]
-            ]
-        , HH.input
-            [ HP.type_ HP.InputRange
-            , HP.id "scrubber"
-            , cls "ge-scrubber"
-            , HP.min 0.0
-            , HP.max (toNumber (total - 1))
-            , HP.step (HP.Step 1.0)
-            , HP.value (show state.cursor)
-            , HP.attr (HH.AttrName "aria-label") "Event"
-            , HE.onValueInput \raw -> SetCursor (fromMaybe state.cursor (Int.fromString raw))
-            ]
-        ]
   figure =
-    HH.section [ cls "st-figure", HP.id "network", HP.attr (HH.AttrName "aria-labelledby") "network-title" ]
-        [ HH.h2 [ cls "ge-block-title", HP.id "network-title" ] [ HH.text "The network at this event" ]
+    HH.section [ cls "st-figure", HP.id "network", HP.attr (HH.AttrName "aria-labelledby") "now-headline" ]
+        [ HH.h2 [ cls "st-now-headline", HP.id "now-headline", HP.attr (HH.AttrName "aria-live") "polite" ] [ HH.text story.headline ]
         , HH.div
             [ HP.id "diagram"
             , cls "ge-diagram-box st-diagram-box"
@@ -403,6 +457,11 @@ renderShown state shown =
             , HE.onClick (DiagramClick <<< MouseEvent.toEvent)
             ]
             []
+        , HH.p [ HP.id "moment-totals", cls "st-totals" ]
+            [ HH.text case moment.frame of
+                Just frame -> megawatts frame.servedMw <> " served · " <> megawatts frame.shedMw <> " shed · " <> megawatts frame.lostMw <> " lost"
+                Nothing -> "No power flow yet"
+            ]
         , HH.p [ cls "ge-note st-figure-note" ]
             [ HH.text "Click a line to take it out first instead. Numbers are pandapower's, from 0: MATPOWER's bus n is bus n − 1 here." ]
         , HH.details [ cls "st-more", HP.id "diagram-key" ]
@@ -449,10 +508,7 @@ renderShown state shown =
   total = entryCount shown.run
   moment = momentAt shown.run state.cursor
   story = storyAt shown.run moment
-  playing = isJust state.playing
   subject = subjectDevice state shown
-  stepButton id title glyph action =
-    HH.button [ HP.id id, cls "ge-button ge-button--quiet st-step", HP.title title, HP.attr (HH.AttrName "aria-label") title, HE.onClick \_ -> action ] [ HH.text glyph ]
   -- The current event's row is opened out: what "This event" said, the
   -- reasons under the headline; at the last event, how the run ends.
   eventRow index entry =
@@ -488,7 +544,7 @@ machineNowText shown device moment = case find (\d -> d.device.id == device.id) 
   Just now, Just spec ->
     "In " <> shortLabel now.stateLabel <> " since " <> formatTime now.since <> "."
       <> case now.timer of
-        Just timer -> " Waiting: " <> lowerFirst timer.fires <> " at " <> formatTime timer.dueAt <> "."
+        Just timer -> " Waiting: " <> timer.toCome <> " at " <> formatTime timer.dueAt <> "."
         Nothing
           | isFinal spec now.state -> " Final."
           | otherwise -> ""
@@ -611,9 +667,16 @@ handleAction = case _ of
       Nothing -> pure false
     when onBackdrop (withPanel (Dialog.close Nothing))
 
-  StartReplay -> do
+  -- From the keyboard, the focus goes to the next-event button, ringed, so
+  -- Enter steps. From a mouse (a click has a click count, `detail`), to the
+  -- bar itself, which draws no ring: the steps are in plain view, and Tab
+  -- reaches them first.
+  StartReplay event -> do
     withPanel (Dialog.close Nothing)
-    liftEffect (focusOn "#step-forward")
+    let pointer = UIEvent.detail (MouseEvent.toUIEvent event) > 0
+    liftEffect (focusOn (if pointer then "#transport" else "#step-forward"))
+
+  ToggleChooser -> H.modify_ \s -> s { choosing = not s.choosing }
 
   -- A link within the page (the badge's "How this works", #how's "Back to
   -- the replay") moves the fragment off the run. Put the run back without
@@ -644,7 +707,7 @@ handleAction = case _ of
   change f = do
     stopPlaying
     scenario <- H.gets (f <<< _.scenario)
-    H.modify_ _ { scenario = scenario, pinned = Nothing, cursor = 0, hovered = Nothing }
+    H.modify_ _ { scenario = scenario, pinned = Nothing, cursor = 0, hovered = Nothing, choosing = false }
     liftEffect (writeFragment scenario)
     showScenario scenario
 
@@ -819,16 +882,16 @@ drawShown state shown laid = do
 quietStyle :: Style
 quietStyle = defaultStyle { muted = "#7b818b", faint = "#b3b8bf" }
 
--- | The machine drawing's layouts, in order of preference: depth left to
--- | right, which reads as the story does, where the box is wide enough;
--- | else top to bottom, which is narrower. Either is drawn at its own size,
--- | so every label is at least 13 px; at phone width a drawing wider than
--- | its box scrolls inside it.
+-- | The machine drawing's layout: top to bottom, at 14 px for state names
+-- | and 12 px for edge labels, the smallest the page allows. It is the one
+-- | that fits the machine's column (432 px; the overcurrent relay is 423 px
+-- | wide this way), so it is the only one tried: laying out a wider one
+-- | first, to see that it does not fit, was a third of the time the page
+-- | took to open. Drawn at its own size; where a one-column window is
+-- | narrower than the drawing (a phone), its box scrolls sideways.
 machineLayouts :: Array LayoutOptions
 machineLayouts =
-  [ defaultLayoutOptions { stateText = shortLabel, layerGap = 48.0, siblingGap = 56.0, backEdgeBow = 0.0 }
-  , defaultLayoutOptions { direction = TopToBottom, stateText = shortLabel, layerGap = 70.0, siblingGap = 90.0, backEdgeBow = 0.3 }
-  , defaultLayoutOptions { direction = TopToBottom, stateText = shortLabel, stateFontSize = 14.0, edgeFontSize = 12.0, statePaddingX = 10.0, layerGap = 64.0, siblingGap = 24.0, backEdgeBow = 0.25 }
+  [ defaultLayoutOptions { direction = TopToBottom, stateText = shortLabel, stateFontSize = 14.0, edgeFontSize = 12.0, statePaddingX = 10.0, layerGap = 64.0, siblingGap = 24.0, backEdgeBow = 0.25 }
   ]
 
 -- | What the run says about a device's machine at the cursor: its state, the
@@ -979,9 +1042,6 @@ isTyping :: Event -> Effect Boolean
 isTyping event = case Event.target event >>= HTMLElement.fromEventTarget of
   Nothing -> pure false
   Just element -> pure (Array.elem (String.toUpper (Element.tagName (HTMLElement.toElement element))) [ "INPUT", "SELECT", "TEXTAREA" ])
-
-lowerFirst :: String -> String
-lowerFirst s = String.toLower (String.take 1 s) <> String.drop 1 s
 
 megawatts :: Number -> String
 megawatts mw = toStringWith (fixed 2) mw <> " MW"

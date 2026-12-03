@@ -40,15 +40,15 @@ nothing else on either page is touched by it. The masthead's badge says
 `GE.Stepper.App`. A cold visit opens the panel (`#about-panel`, a native
 `<dialog>` opened with `showModal` through `Web.HTML.HTMLDialogElement`;
 dismissal is kept in `localStorage` through `Effect.Exception.try`). Then
-the chooser, the sticky transport bar (`#transport`: the clock, the steps,
-the scrubber, `#now-headline` and `#moment-totals`), and two columns: the
-network (`#network`: the single-line diagram, `GE.Diagram.*`, shared with
-the Lab, its legends under a "Key" disclosure) and every event
+the sticky transport bar (`#transport`: the clock, the steps, the
+scrubber, and the run as one line, `#story-title`, with `#change-run`, which
+opens `#chooser`), and two columns: the network (`#network`: captioned by
+`#now-headline`, the single-line diagram, `GE.Diagram.*`, shared with the
+Lab, `#moment-totals` under it, its legends under a "Key" disclosure) and every event
 (`#every-event`: the lanes, `GE.Stepper.Lanes`, drawn at the measured width
 of their box, and the list, whose current row carries `#now-reasons` from
-`GE.Stepper.Narrative`), beside the machine (`.st-side`, sticky: laid out
-for the measured width of its box by `Glassbox.Draw.Machine.fittedLayout`
-and drawn in `quietStyle`, the package's style with its greys a step
+`GE.Stepper.Narrative`), beside the machine (`.st-side`, sticky, 432 px: one layout, top to
+bottom at 14 and 12 px, which fits it, drawn in `quietStyle`, the package's style with its greys a step
 lighter; its key and caption in a disclosure). Loads the two device
 artifacts and the recording for the load factor shown
 (`GE.Stepper.Data`) and runs the scenario with `Grid.Stepper.runFrom`. The

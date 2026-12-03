@@ -173,19 +173,27 @@ does not open when the address names a run or `#how`, nor again in a
 browser that has dismissed it (`localStorage`, read and written in `try`;
 without storage it simply shows each time); the masthead's "About" opens
 it again. Measured on the Mini, cold cache, from `serve.mjs` (which does
-not gzip): Start appears about 0.93 s after the request, of which about
-0.9 s is the page computing the run and drawing it (the files are in by
-45 ms); at 9 Mbit/s and 60 ms it is about 2.0 s, at 1.6 Mbit/s and 150 ms
-about 5.6 s, with the panel itself up at 0.7 s and 3.3 s (it is drawn by
-the bundle, so it cannot come before the bundle).
+not gzip), 3 December 2026: Start appears 0.13 s after the request (0.49 s
+with the CPU slowed 4x); at 9 Mbit/s and 60 ms about 1.4 s, at 1.6 Mbit/s
+and 150 ms about 5.0 s, where the panel itself is up at 0.7 s and 3.3 s (it
+is drawn by the bundle, so it cannot come before the bundle). It was 0.93 s
+(3.7 s at 4x): 80 % of that was the machine drawing placing its edge
+labels, which ranked 600 candidate places by a sort that costed each one
+at every comparison (`Glassbox.Draw.Machine`, now costed once each), and
+laying out two layouts that could not fit the column before the one that
+does. With the wait that short the panel keeps a pulsing line rather than a
+progress bar, which would only flash.
 
-Under the masthead, the run chooser: the run's title and the four choices.
-Then the transport bar, which sticks to the top of the window: the time,
-"event n of N", first, back, Play, forward, last, the scrubber, and one line
-on what just happened (the current event's headline) with the served, shed
-and lost totals at that moment. Below it two columns at laptop width. On
-the left, the network at this event, as large as a 1440 x 900 first screen
-leaves room for (its key folded under it), then every event: the timeline
+Under the masthead, the transport bar and nothing else: the time, "event n
+of N", first, back, Play, forward, last and the scrubber. It sticks to the
+top of the window. The run being shown is one quiet line at its right-hand
+end ("Line 9 out · load factor 0.70 · shedding off · default settings") with
+"Change run", which opens the four choices under the bar; choosing one
+closes them. At the last event it reads "Try another run", in bold. Below
+the bar two columns at laptop width. On the left, the network at this
+event, captioned by what just happened (the current event's headline),
+filling its column and whole in a 1440 x 900 first screen, with the served,
+shed and lost totals under it and its key folded; then every event: the timeline
 lanes and the list, the current event's row opened out with what the event
 did and why (and, at the last event, how the run ends). On the right,
 sticky beside both, the machine of the current event's device, in a quieter
@@ -249,10 +257,13 @@ a kept one: click its lane) is drawn from its artifact by
 `Glassbox.Draw.Machine`, with the state it is in filled, the move just
 taken heavy, a running deadline dark with its due time under its name, and
 the disturbance's edges dotted, faint and unnamed; its key names each mark.
-The drawing is shown at its own size, never scaled, so its labels are at
-least 12 px and its state names at least 14 px; in the 420 px column it is
-laid out top to bottom, and on a phone it scrolls sideways inside its box,
-keeping the state the machine is in in view. Choose the first outage from
+The drawing is shown at its own size, never scaled, laid out top to
+bottom with 12 px labels and 14 px state names; the column is 432 px, wide
+enough for the overcurrent relay (423 px), so its box never scrolls. On a
+phone, one column narrower than that, it scrolls sideways inside its box,
+keeping the state the machine is in in view. A deadline still running is
+said as one to come ("Waiting: the dead time runs out at 7.000 s"):
+`GE.Protection.Timeline.toCome`, from the artifact's past-tense label. Choose the first outage from
 the list or by clicking a line, the load factor, shedding and preset. The
 URL fragment holds the state; following a link down the page (`#how`) puts
 the run back in it, so a reload opens on the same run. The keys (arrows,
@@ -280,13 +291,20 @@ every one of its 18 events (clock, count, list, the machine view's device,
 lit state and marked move, against Python's timeline), the trip's and the
 pick-up's explanations; the opening panel (modal on a cold visit, its
 words, "Loading the replay…" pulsing and no Start while the recording is
-held back, Start once it is in, focus, ×, Escape, a click outside, About,
-not again once dismissed, not on a link to a run or to `#how`, no pulse
-under reduced motion, and the page working where storage throws); the
-order of the page (chooser, bar, network, every event, `#how`), the bar
-sticky with the machine stuck beside it, no "How the run ends" box, only
-the current row opened out, the network and the machine whole in the first
-900 px and the network more than twice the machine's area; the badge's one
+held back, Start once it is in, focus (clicked: on the bar, with no ring;
+from the keyboard: on the next-event button, ringed), ×, Escape, a click
+outside, About, not again once dismissed, not on a link to a run or to
+`#how`, no pulse under reduced motion, and the page working where storage
+throws); the order of the page (bar, network, every event, `#how`); the
+bar holding only the transport and the run's one line, "Change run"
+opening the choices and choosing closing them, "Try another run" at the
+last event; the bar sticky with the machine stuck beside it; the event's
+headline captioning the network and the totals under it; no "How the run
+ends" box; only the current row opened out; the headline, the network and
+the machine whole in the first 900 px, the network filling its column and
+more than twice the machine's area, and the machine's box never scrolling
+at any event of three runs; the machine's status never putting a deadline
+still running in the past; the badge's one
 link to `#how` (followed, keeping the run in the address through a reload,
 and `/stepper/#how` opened cold); the keys left to the browser while `#how`
 is read; a kept lane, play, an outage clicked on the diagram,

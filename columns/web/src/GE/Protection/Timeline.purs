@@ -14,6 +14,7 @@ module GE.Protection.Timeline
   , momentAt
   , Timer
   , describeEntry
+  , toCome
   , Instant
   , instants
   , formatTime
@@ -32,7 +33,8 @@ import Data.Maybe (Maybe(..), fromMaybe, maybe)
 import Data.Number.Format (fixed, toStringWith)
 import Data.Set (Set)
 import Data.Set as Set
-import Data.String (joinWith)
+import Data.String (Pattern(..), joinWith)
+import Data.String as String
 import Glassbox.Spec (EventId(..), Spec, StateId(..), labelOfEvent, labelOfState)
 import Grid.Api (DeviceLayout, ProtectionReport, ProtectionRequest, machineIdOf)
 import Grid.Devices.Types (BranchId(..), BusId(..), Cause(..), DeviceId(..), Entry(..), Frame, Milliseconds(..), PendingAlarm, Termination(..), Timeline, entryTime)
@@ -65,8 +67,11 @@ type DeviceNow =
   , timer :: Maybe Timer
   }
 
--- | A running deadline: when it falls due, and what it will do.
-type Timer = { dueAt :: Milliseconds, fires :: String }
+-- | A running deadline: when it falls due, and what it will do. `fires` is
+-- | the event's label, which the artifacts write in the past tense, for
+-- | when it has happened ("The dead time ran out"); `toCome` says the same
+-- | of a deadline still ahead ("the dead time runs out").
+type Timer = { dueAt :: Milliseconds, fires :: String, toCome :: String }
 
 -- | The network and its devices just after entry `cursor`.
 type Moment =
@@ -134,11 +139,29 @@ momentAt run cursor =
       -- An alarm is running until it falls due; one already past has fired.
       , timer: case now.alarm of
           Just alarm | alarm.due >= time ->
-            Just { dueAt: alarm.due, fires: maybe (unwrapEvent alarm.fires) (\spec -> labelOfEvent spec alarm.fires) machine }
+            let
+              fires = maybe (unwrapEvent alarm.fires) (\spec -> labelOfEvent spec alarm.fires) machine
+            in
+              Just { dueAt: alarm.due, fires, toCome: toCome fires }
           _ -> Nothing
       }
 
   unwrapEvent (EventId e) = e
+
+-- | A deadline's event, said of a deadline still to come. Every runtime
+-- | event the two artifacts declare is a deadline running out, labelled
+-- | "The trip delay ran out", "The dead time ran out", "The reclaim time
+-- | ran out", "The shed delay ran out": the same words in the present tense
+-- | say it is to come. A label of another shape (an artifact this page has
+-- | not met) is quoted, with "is due", rather than put in a wrong tense.
+-- | Glassbox's format has no tense of its own for an event's label
+-- | (`upstream/glassbox-format-gaps.md` is where that would be raised).
+toCome :: String -> String
+toCome label = case String.stripSuffix (Pattern " ran out") label of
+  Just subject -> lowerFirst subject <> " runs out"
+  Nothing -> "“" <> label <> "” is due"
+  where
+  lowerFirst s = String.toLower (String.take 1 s) <> String.drop 1 s
 
 unwrapState :: StateId -> String
 unwrapState (StateId s) = s

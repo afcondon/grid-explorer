@@ -167,6 +167,10 @@ try {
       const pill = box(g.querySelector('.gbm-pill:last-of-type'));
       if (name.x < pill.x || name.x + name.w > pill.x + pill.w) clashes.push(`state name ${g.getAttribute('data-state')} outside its pill`);
     });
+    const holder = document.querySelector('#machine');
+    // In two columns the box never scrolls; on a phone (one column, under
+    // 1100 px) it may scroll sideways, as designed.
+    if (window.innerWidth > 1100 && (holder.scrollWidth > holder.clientWidth || holder.scrollHeight > holder.clientHeight)) clashes.push(`the box scrolls: ${holder.scrollWidth}x${holder.scrollHeight} in ${holder.clientWidth}x${holder.clientHeight}`);
     return {
       machine: svg.getAttribute('data-machine'),
       direction: svg.getAttribute('data-direction'),
@@ -227,22 +231,46 @@ try {
   await page.click('#about-start');
   await settle();
   const started = await panelNow();
-  check('Start closes it and puts the focus on the next-event button', !started.open && started.focus === 'step-forward', JSON.stringify(started));
+  const ring = await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle);
+  check('Start, clicked, closes it and puts the focus on the transport bar, with no ring', !started.open && started.focus === 'transport' && ring === 'none', `${JSON.stringify(started)} ${ring}`);
   check('... and the browser remembers it was dismissed', (await page.evaluate(() => localStorage.getItem('grid-explorer.relays.opening-panel'))) === 'dismissed');
   const opening = pythonAnswer('out=9&lf=070&shedding=off&preset=defaults');
   const entries = opening.timeline.entries;
-  check('the page opens on line 9 out at 0.70, shedding off', (await text('#story-title')) === 'Line 9 out at load factor 0.70, shedding off', await text('#story-title'));
+  check('the page opens on line 9 out at 0.70, shedding off, default settings: one quiet line', (await text('#story-title')) === 'Line 9 out · load factor 0.70 · shedding off · default settings', await text('#story-title'));
+  await page.click('#change-run'); await settle();
   check('... with the relays at their defaults', await page.$eval('#preset-defaults', (el) => el.getAttribute('aria-pressed') === 'true'));
+  await page.click('#change-run'); await settle();
+  check('... and "Change run" folds the choices away again', (await page.$('#chooser')) === null);
   check('... at its first event, of as many as Python\'s run has', (await text('#event-count')) === `event 1 of ${entries.length}`, await text('#event-count'));
   check('the page is called The Relays: its title and its tab',
     (await page.title()) === 'The Relays · Grid Explorer' && (await text('#tab-stepper')) === 'The Relays' && (await page.$eval('#tab-stepper', (el) => el.getAttribute('aria-current'))) === 'page',
     `${await page.title()} | ${await text('#tab-stepper')}`);
   const order = await page.evaluate(() => {
     const top = (sel) => document.querySelector(sel)?.getBoundingClientRect().top ?? null;
-    return { chooser: top('.st-controls'), bar: top('#transport'), network: top('#network'), every: top('#every-event'), machine: top('#machine'), how: top('#how') };
+    return { bar: top('#transport'), network: top('#network'), every: top('#every-event'), machine: top('#machine'), how: top('#how') };
   });
-  check('in order: the chooser, the transport bar, the network, every event, then #how; the machine beside the network',
-    order.chooser < order.bar && order.bar < order.network && order.network < order.every && order.every < order.how && order.machine < order.every, JSON.stringify(order));
+  check('in order: the transport bar, the network, every event, then #how; the machine beside the network',
+    order.bar < order.network && order.network < order.every && order.every < order.how && order.machine < order.every, JSON.stringify(order));
+  const bar = await page.evaluate(() => {
+    const t = document.querySelector('#transport');
+    return {
+      first: t.getBoundingClientRect().top < document.querySelector('#network').getBoundingClientRect().top && !document.querySelector('.st-intro, .st-run-title'),
+      buttons: [...t.querySelectorAll('button')].map((b) => b.id),
+      parts: ['#clock', '#event-count', '#scrubber', '#story-title'].every((sel) => t.querySelector(sel)),
+      headline: t.querySelector('#now-headline') !== null || t.querySelector('#moment-totals') !== null,
+      chooser: document.querySelector('#chooser') !== null || document.querySelector('#lf-070') !== null,
+      summary: getComputedStyle(t.querySelector('#story-title')).fontSize,
+    };
+  });
+  check('the bar holds only the transport (time, count, five steps, scrubber) and the run as one small line with "Change run"; the choices are folded away',
+    same(bar.buttons, ['step-first', 'step-back', 'play', 'step-forward', 'step-last', 'change-run']) && bar.parts && !bar.headline && !bar.chooser && parseFloat(bar.summary) <= 13,
+    JSON.stringify(bar));
+  const caption = await page.evaluate(() => ({
+    inNetwork: document.querySelector('#network #now-headline') !== null && document.querySelector('#network #moment-totals') !== null,
+    before: document.querySelector('#now-headline').getBoundingClientRect().bottom <= document.querySelector('#diagram svg').getBoundingClientRect().top + 1,
+    after: document.querySelector('#moment-totals').getBoundingClientRect().top >= document.querySelector('#diagram svg').getBoundingClientRect().bottom - 1,
+  }));
+  check('the event\'s headline captions the network, and the served, shed and lost figures sit under it', caption.inNetwork && caption.before && caption.after, JSON.stringify(caption));
   const claim = await text('#how-answer');
   check('#how says the relays run in the browser, from the same machine files and simulation, and that only the power flows were recorded, from the demo',
     claim.includes('nothing is installed') && claim.includes('running in your browser') && claim.includes('same machine files') && claim.includes('PureScript simulation') && claim.includes('Only pandapower\'s power-flow answers were recorded, from the demo'), claim);
@@ -264,6 +292,8 @@ try {
   // 1. step through the whole run
   const mismatches = [];
   let tripText = null;
+  let tripStatus = null;
+  const pastWhileWaiting = [];
   let pendingSeen = null;
   for (let k = 0; k < entries.length; k++) {
     if (k > 0) { await page.click('#step-forward'); await settle(); }
@@ -271,6 +301,8 @@ try {
     const clock = await text('#clock');
     if (clock !== seconds(e.time)) mismatches.push(`event ${k + 1}: clock ${clock}, want ${seconds(e.time)}`);
     if ((await text('#event-count')) !== `event ${k + 1} of ${entries.length}`) mismatches.push(`event ${k + 1}: count ${await text('#event-count')}`);
+    const status = (await page.$('#machine-now')) ? await text('#machine-now') : '';
+    if (/Waiting: .*ran out/.test(status)) pastWhileWaiting.push(`event ${k + 1}: ${status}`);
     const current = await page.$eval('#events .is-current', (el) => el.getAttribute('data-entry'));
     if (current !== String(k)) mismatches.push(`event ${k + 1}: list marks ${current}`);
     if (e.type === 'device-moved') {
@@ -283,6 +315,7 @@ try {
       if (e.device === 'oc-39' && e.to === 'tripped' && e.time === 2000) {
         tripText = (await text('#now-headline')) + ' | ' + (await text('#now-reasons'));
         pendingSeen = m.pending;
+        tripStatus = await text('#machine-now');
       }
     }
     }
@@ -295,8 +328,14 @@ try {
   check('at the end the drawing has line 39 locked out', (await page.$eval('#diagram [data-branch="39"]', (el) => el.getAttribute('data-tag'))).startsWith('Locked out'));
   check('the trip is explained: the trip delay ran out, set at 0.000 s, 2.000 s long; the guard held with its values; the breaker opens; the dead time is pending',
     tripText !== null && tripText.includes('The trip delay ran out') && tripText.includes('set at 0.000 s') && tripText.includes('2.000 s long')
-      && tripText.includes('Held: reclose-attempts-used 0 < reclose-attempts 1') && tripText.includes('open the breaker') && tripText.includes('at 7.000 s'), tripText);
+      && tripText.includes('Held: reclose-attempts-used 0 < reclose-attempts 1') && tripText.includes('open the breaker') && tripText.includes('Now waiting: the dead time runs out at 7.000 s'), tripText);
   check('the machine drawing labels the pending deadline with its due time', pendingSeen?.includes('due 7.000 s'), pendingSeen);
+  check('the machine\'s status says a deadline to come as to come: "Waiting: the dead time runs out at 7.000 s."',
+    tripStatus === 'In Tripped since 2.000 s. Waiting: the dead time runs out at 7.000 s.', tripStatus);
+  check('... and at no event of the run does it put a deadline still running in the past', pastWhileWaiting.length === 0, pastWhileWaiting.join('; '));
+  const invite = await page.evaluate(() => ({ text: document.querySelector('#change-run').textContent, invite: document.querySelector('#change-run').classList.contains('st-change--invite'), weight: getComputedStyle(document.querySelector('#change-run')).fontWeight }));
+  check('at the last event the run line invites another: "Try another run", louder', invite.text === 'Try another run' && invite.invite && Number(invite.weight) >= 600, JSON.stringify(invite));
+  await shot('stepper-last-1440.png');
   await page.click('#step-back'); await settle();
   check('stepping back returns one event', (await text('#event-count')) === `event ${entries.length - 1} of ${entries.length}`);
   await page.click('#step-first'); await settle();
@@ -331,6 +370,11 @@ try {
   const r27 = pythonAnswer('out=27&lf=070&shedding=off&preset=defaults');
   check('a line clicked on the diagram becomes the outage: line 27 at 0.70, Python\'s run', (await text('#event-count')) === `event 1 of ${r27.timeline.entries.length}`, await text('#event-count'));
   check('... and the fragment names it', (await page.evaluate(() => location.hash)) === '#out=27&lf=070&shedding=off&preset=defaults', await page.evaluate(() => location.hash));
+  await page.click('#change-run');
+  await settle();
+  const opened = await page.evaluate(() => ({ expanded: document.querySelector('#change-run').getAttribute('aria-expanded'), controls: ['#outage', '#lf-100', '#shedding-on', '#preset-no-reclose'].every((sel) => document.querySelector(`#chooser ${sel}`)) }));
+  check('"Change run" opens the four choices under the bar', opened.expanded === 'true' && opened.controls, JSON.stringify(opened));
+  await shot('stepper-chooser-1440.png');
   await page.click('#lf-100');
   await page.waitForFunction(() => document.querySelector('#story-title')?.textContent.includes('1.00'));
   await page.waitForSelector('#lanes svg');
@@ -343,7 +387,10 @@ try {
   const lanes = await page.$$eval('#lanes [data-device]', (els) => els.length);
   const movers = new Set(r27at1.timeline.entries.filter((e) => e.type === 'device-moved').map((e) => e.device));
   check('one lane per device that moves', lanes === movers.size, `${lanes} lanes, ${movers.size} devices`);
+  check('... and choosing a run closes them again', (await page.$('#chooser')) === null && (await page.$eval('#change-run', (el) => el.getAttribute('aria-expanded'))) === 'false');
+  await page.click('#change-run'); await settle();
   await page.click('#shedding-on'); await settle();
+  await page.click('#change-run'); await settle();
   await page.click('#preset-three-recloses');
   await page.waitForFunction(() => location.hash.includes('three-recloses'));
   await settle();
@@ -390,14 +437,14 @@ try {
       await new Promise((r) => setTimeout(r, 400));
       const after = await fresh.evaluate(() => ({ how: Math.round(document.querySelector('#how').getBoundingClientRect().top), count: document.querySelector('#event-count').textContent, title: document.querySelector('#story-title').textContent }));
       check('... a click on it brings #how into view and leaves the run as it was',
-        after.how >= -1 && after.how < 200 && after.count === before && after.title === 'Line 9 out at load factor 0.70, shedding off', JSON.stringify(after));
+        after.how >= -1 && after.how < 200 && after.count === before && after.title === 'Line 9 out · load factor 0.70 · shedding off · default settings', JSON.stringify(after));
       await fresh.goto('about:blank');
       await fresh.goto(`${site.url}/stepper/#how`, { waitUntil: 'networkidle0' });
       await fresh.waitForSelector('#lanes svg');
       await new Promise((r) => setTimeout(r, 400));
       const landed = await fresh.evaluate(() => ({ how: Math.round(document.querySelector('#how').getBoundingClientRect().top), title: document.querySelector('#story-title').textContent }));
       check('/stepper/#how (where /how/ sends) opens on the opening run, with #how in view',
-        landed.title === 'Line 9 out at load factor 0.70, shedding off' && landed.how >= -1 && landed.how < 200, JSON.stringify(landed));
+        landed.title === 'Line 9 out · load factor 0.70 · shedding off · default settings' && landed.how >= -1 && landed.how < 200, JSON.stringify(landed));
       await fresh.goto(`${site.url}/stepper/`);
       await fresh.waitForSelector('#replay-badge');
       await new Promise((r) => setTimeout(r, 2500));
@@ -507,6 +554,16 @@ try {
     release();
     await context.close();
   }
+  {
+    const { p, context } = await coldPage('');
+    await p.waitForSelector('#about-start');
+    await new Promise((r) => setTimeout(r, 200));
+    await p.keyboard.press('Enter');
+    await new Promise((r) => setTimeout(r, 200));
+    const k = await p.evaluate(() => ({ open: document.querySelector('#about-panel').open, focus: document.activeElement?.id, visible: document.activeElement?.matches(':focus-visible') }));
+    check('Start from the keyboard closes the panel and puts a visible focus on the next-event button', !k.open && k.focus === 'step-forward' && k.visible, JSON.stringify(k));
+    await context.close();
+  }
   for (const fragment of ['#out=27&lf=100&shedding=off&preset=defaults', '#how']) {
     const { p, context } = await coldPage(fragment);
     await p.waitForSelector('#lanes svg');
@@ -543,7 +600,7 @@ try {
   check('an unrecorded load factor says so', (await text('#not-recorded-why')).includes('Load factor 0.75 was not recorded'), await text('#not-recorded-why'));
   await page.click('#back-to-opening-absent');
   await page.waitForSelector('#lanes svg');
-  check('... and goes back to the opening run', (await text('#story-title')) === 'Line 9 out at load factor 0.70, shedding off');
+  check('... and goes back to the opening run', (await text('#story-title')) === 'Line 9 out · load factor 0.70 · shedding off · default settings');
 
   // 7. the machine drawing reads, at 1440 (the viewport a film is made at)
   await page.setViewport({ width: 1440, height: 900 });
@@ -551,6 +608,8 @@ try {
   // After the panel, a laptop's first screen is the chooser, the bar, the
   // network whole and the machine whole beside it; the list is below.
   const fold = async () => ({
+    headline: await bottomOf('#now-headline'),
+    totals: await bottomOf('#moment-totals'),
     bar: await bottomOf('#transport'),
     network: await bottomOf('#diagram svg'),
     machine: await bottomOf('#machine'),
@@ -558,7 +617,9 @@ try {
   });
   const openingFold = await fold();
   check('at 1440x900 the opening shows the transport bar, the whole network and the whole machine without scrolling',
-    openingFold.bar <= 900 && openingFold.network <= 900 && openingFold.machineNow <= 900, JSON.stringify(openingFold));
+    openingFold.bar <= 900 && openingFold.headline <= 900 && openingFold.network <= 900 && openingFold.machineNow <= 900, JSON.stringify(openingFold));
+  const filled = await page.evaluate(() => ({ drawing: Math.round(document.querySelector('#diagram svg').getBoundingClientRect().width), column: Math.round(document.querySelector('#network').getBoundingClientRect().width) }));
+  check('... the network fills its column (at least 95 % of its width), with no empty band before the machine', filled.drawing >= 0.95 * filled.column, JSON.stringify(filled));
   const sizes = await page.evaluate(() => {
     const d = document.querySelector('#diagram svg').getBoundingClientRect();
     const m = document.querySelector('#machine svg').getBoundingClientRect();
@@ -575,14 +636,14 @@ try {
   await page.$eval('#machine-more summary', (el) => el.click());
   await settle();
   const story1440 = await machineAtEveryEvent(entries.length);
-  check(`every event of the opening story at 1440: edge labels at least 12 px, state names at least 14, no label touching a label, a state or an edge`,
+  check(`every event of the opening story at 1440: edge labels at least 12 px, state names at least 14, no label touching a label, a state or an edge, and the machine's box never scrolls`,
     story1440.failed.length === 0, story1440.failed.length ? story1440.failed.slice(0, 4).join('; ') : `labels ${story1440.edgeLabel.toFixed(1)} px, names ${story1440.stateName.toFixed(1)} px`);
   await page.click('#step-first');
   for (let k = 0; k < 6; k++) await page.click('#step-forward');
   await settle();
   const midFold = await fold();
   check('... and at event 7 the bar, the network and the machine are still in the first 900 px',
-    midFold.bar <= 900 && midFold.network <= 900 && midFold.machineNow <= 900, JSON.stringify(midFold));
+    midFold.bar <= 900 && midFold.headline <= 900 && midFold.network <= 900 && midFold.machineNow <= 900, JSON.stringify(midFold));
   await shot('stepper-mid-1440.png');
 
   await open('#out=27&lf=100&shedding=off&preset=defaults');

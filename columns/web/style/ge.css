@@ -359,14 +359,16 @@ body {
 /* =========================================================================
    The Stepper
    ========================================================================= */
-/* One thing at a time. Under the masthead the run chooser (the run's title
-   and the four choices); then the transport bar, which sticks to the top
-   of the window while the rest scrolls: the time, the steps (the thing to
-   press) and one line on what just happened. Below it two columns: the
-   network at this event, then every event, on the left; the machine of
-   the current event's device beside them, sticky, smaller and quieter.
-   On a phone one column, the machine after the network. */
-.st-app { --bar-h: 112px; }
+/* One thing at a time. Under the masthead, the transport bar and nothing
+   else: the time, the event count, the five steps, the scrubber; it sticks
+   to the top of the window while the rest scrolls. The run being shown is
+   one quiet line at its right-hand end, with "Change run", which opens the
+   four choices under the bar. Below it two columns: the network at this
+   event (captioned by what just happened), then every event, on the left;
+   the machine of the current event's device beside them, sticky and
+   quieter. On a phone one column, the machine after the network. */
+.st-app { --bar-h: 96px; }
+.st-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .st-about-open { font: inherit; font-size: var(--type-s); color: var(--ink-2); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
 .st-about-open:hover { color: var(--ink); text-decoration-thickness: 2px; }
 @media (max-width: 640px) {
@@ -375,13 +377,31 @@ body {
   .st-about-open { order: 4; }
 }
 
-.st-chooser { margin-bottom: var(--space-4); }
-.st-run-title { font-size: var(--type-2xl); font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; margin-bottom: var(--space-3); }
-
-.st-controls {
-  display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-3) var(--space-5);
-  padding: 0 0 var(--space-4); border-bottom: 1px solid var(--rule);
+/* The transport bar */
+.st-transport-bar {
+  position: sticky; top: 0; z-index: 5; background: var(--paper);
+  padding: var(--space-3) 0 var(--space-1); border-bottom: 1px solid var(--rule);
 }
+.st-transport-bar:focus { outline: none; }
+.st-transport { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; gap: var(--space-3) var(--space-6); }
+.st-clock { display: flex; flex-direction: column; gap: 0; min-width: 7.5em; }
+.st-clock .ge-clock-time { font-size: var(--type-5xl); line-height: 1.05; }
+.st-buttons { display: flex; gap: var(--space-1); }
+.st-step { font-size: var(--type-xl); min-width: 2.6em; padding: 8px 12px; }
+.st-play { min-width: 6.5em; font-size: var(--type-xl); padding: 8px 18px; }
+/* A mouse user sees no ring; a keyboard user does. */
+.st-transport-bar button:focus:not(:focus-visible) { outline: none; }
+.st-transport-bar .ge-scrubber { margin: var(--space-2) 0 var(--space-1); }
+
+/* The run, quietly, and the way to change it */
+.st-run { justify-self: end; display: flex; align-items: baseline; flex-wrap: wrap; justify-content: flex-end; gap: 2px var(--space-3); font-size: var(--type-s); color: var(--ink-3); text-align: right; }
+.st-run-summary { font-variant-numeric: tabular-nums; }
+.st-change { font: inherit; color: var(--ink-2); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
+.st-change:hover { color: var(--ink); text-decoration-thickness: 2px; }
+.st-change--invite { color: var(--ink); font-weight: 700; font-size: var(--type-base); text-decoration-thickness: 2px; }
+.st-chooser { padding: var(--space-3) 0 var(--space-2); margin-top: var(--space-2); border-top: 1px solid var(--rule-2); }
+
+.st-controls { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-3) var(--space-5); }
 .st-control { display: flex; flex-direction: column; gap: var(--space-1); }
 .st-control-name { font-size: var(--type-xs); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); }
 .st-control select { font: inherit; font-size: var(--type-m); color: var(--ink); padding: 3px 6px; border: 1px solid var(--rule); background: var(--paper); max-width: 100%; }
@@ -390,32 +410,18 @@ body {
 .st-choices .ge-switch-option:first-child { margin-left: 0; }
 .st-back { align-self: end; }
 
-/* The transport bar */
-.st-transport-bar {
-  position: sticky; top: 0; z-index: 5; background: var(--paper);
-  padding: var(--space-3) 0 var(--space-1); border-bottom: 1px solid var(--rule);
-}
-.st-transport { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; gap: var(--space-3) var(--space-6); }
-.st-clock { display: flex; flex-direction: column; gap: 0; min-width: 7.5em; }
-.st-clock .ge-clock-time { font-size: var(--type-5xl); line-height: 1.05; }
-.st-buttons { display: flex; gap: var(--space-1); }
-.st-step { font-size: var(--type-xl); min-width: 2.6em; padding: 8px 12px; }
-.st-play { min-width: 6.5em; font-size: var(--type-xl); padding: 8px 18px; }
-.st-now-line { min-width: 0; padding-left: var(--space-5); border-left: 2px solid var(--ink); }
-.st-now-headline { font-size: var(--type-xl); font-weight: 700; line-height: 1.3; }
-.st-totals { font-size: var(--type-s); color: var(--ink-3); font-variant-numeric: tabular-nums; margin-top: 2px; }
-.st-transport-bar .ge-scrubber { margin: var(--space-2) 0 var(--space-1); }
-
-/* The two columns */
+/* The two columns. The machine's column is wide enough for its narrowest
+   layout (the overcurrent relay top to bottom, 423 px), so its box never
+   scrolls; the network takes the rest. */
 .st-stage {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(300px, 420px);
-  gap: var(--space-5) 56px;
+  grid-template-columns: minmax(0, 1fr) 432px;
+  gap: var(--space-5) var(--space-6);
   align-items: start;
-  margin-top: var(--space-6);
+  margin-top: var(--space-4);
 }
 .st-main { display: flex; flex-direction: column; gap: 72px; min-width: 0; }
-.st-side { position: sticky; top: calc(var(--bar-h) + var(--space-5)); min-width: 0; }
+.st-side { position: sticky; top: calc(var(--bar-h) + var(--space-4)); min-width: 0; }
 @media (max-width: 1100px) {
   .st-stage { grid-template-columns: minmax(0, 1fr); gap: 56px; }
   .st-main, .st-side { display: contents; }
@@ -429,15 +435,16 @@ body {
   .st-buttons { justify-self: end; }
   .st-step { font-size: var(--type-l); min-width: 2.3em; padding: 7px 8px; }
   .st-play { min-width: 5.2em; font-size: var(--type-l); padding: 7px 10px; }
-  .st-now-line { grid-column: 1 / -1; padding-left: var(--space-3); }
-  .st-now-headline { font-size: var(--type-l); }
+  .st-run { grid-column: 1 / -1; justify-self: start; justify-content: flex-start; text-align: left; }
 }
 
-/* The network, as large as the column and the window allow: the drawing
-   is 1040 x 720, so its width is the height it may have times 1040/720,
-   and the height is what a laptop's first screen leaves under the
-   masthead, the chooser, the bar and the heading (about 390 px). */
-.st-figure .ge-diagram { width: min(100%, max(520px, calc((100svh - 400px) * 1.4444))); margin: 0 auto 0 0; }
+/* The network, captioned by what just happened, its totals under it. It
+   fills its column where the window is tall enough, else it is as wide as
+   the height left under the masthead, the bar, the caption and the totals
+   (about 280 px at 1440 x 900) allows: the drawing is 1040 x 720. */
+.st-now-headline { font-size: var(--type-xl); font-weight: 500; line-height: 1.3; margin-bottom: var(--space-2); min-height: 1.3em; }
+.st-figure .ge-diagram { width: min(100%, max(520px, calc((100svh - 290px) * 1.4444))); margin: 0 auto 0 0; }
+.st-totals { font-size: var(--type-s); color: var(--ink-3); font-variant-numeric: tabular-nums; margin-top: var(--space-1); }
 .st-figure-note { margin-top: var(--space-2); }
 
 /* Disclosures: the network's key; the machine's key and how it is drawn. */
@@ -486,7 +493,10 @@ body {
 .st-machine { border-top: 1px solid var(--rule); padding-top: var(--space-3); }
 .st-machine .ge-block-title { color: var(--ink-2); margin-bottom: var(--space-1); }
 .st-machine-mode { font-size: var(--type-s); }
-.st-machine-box { width: 100%; margin: var(--space-3) 0 var(--space-2); overflow-x: auto; }
+.st-machine-box { width: 100%; margin: var(--space-3) 0 var(--space-2); }
+/* Only where the column is narrower than the drawing (one column, under
+   1100 px) may the box scroll sideways. */
+@media (max-width: 1100px) { .st-machine-box { overflow-x: auto; } }
 .gbm-machine { display: block; max-width: none; margin: 0 auto; }
 .st-machine-now { font-size: var(--type-m); color: var(--ink-2); }
 .st-machine-key { width: 100%; margin: var(--space-2) 0; }
