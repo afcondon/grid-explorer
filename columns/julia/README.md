@@ -23,9 +23,9 @@ make check-julia      # the three checks below (all part of `make check`)
 `JULIA=/path/to/julia` if it is not on your `PATH`; on Nix,
 `nix build nixpkgs#julia-bin` gives one (Julia 1.13.3 is what was used).
 `JURIST=/path/to/Jurist` for the checkout, built there with `stack build`.
-**Until afcondon/Jurist#15 is merged, that checkout must be on its
-`psobject-dict-access` branch:** the column's foreign file reads a JSON
-object, which `main` cannot give a foreign file (the pull request says why).
+It needs Jurist at or after afcondon/Jurist#15 (merged 3 December 2026):
+the column's foreign file reads a JSON object, which earlier versions could
+not give a foreign file.
 `columns/julia/output-jl/PUREJL_REVISION` records which checkout and branch
 built it.
 

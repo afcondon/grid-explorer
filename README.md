@@ -51,8 +51,7 @@ the binary is on your `PATH`. `make check` also needs Chrome.
 Where `julia` runs, `make` also builds the Julia column and `make check`
 checks it; elsewhere both say `SKIP` for it and carry on. It needs a
 [Jurist](https://github.com/afcondon/Jurist) checkout (`make
-JURIST=/path/to/Jurist`; until afcondon/Jurist#15 is merged, on its
-`psobject-dict-access` branch) and `JULIA=/path/to/julia` if that is not on
+JURIST=/path/to/Jurist`, at or after afcondon/Jurist#15) and `JULIA=/path/to/julia` if that is not on
 your `PATH` (`columns/julia/README.md`).
 
 `columns/python/output-py/PUREPY_REVISION` says which purepy built the API:
