@@ -287,22 +287,24 @@ p.aside { font-size: 15px; line-height: calc(var(--b) * 3); }
   .jl .page { order: 1; }
 }
 
+/* the Julia door's two directions, side by side where both fit */
+.both { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 calc(var(--b) * 4); margin: 0 0 calc(var(--b) * 2); }
+@media (min-width: 640px) { .both { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.way { padding-top: calc(var(--b) * 2); border-top: var(--b) solid var(--signal); }
+.way h3 { margin-top: 0; }
+.way p { font-size: 16px; line-height: calc(var(--b) * 3.5); }
+
 /* ---------- The hub (/): both doors on one screen ----------
-   The photograph twice, as the doors have it: upright on the left in red,
-   flipped on the right in teal; between them the claim, the two doors, a
-   small comparison, and the replay. */
+   The photograph once, upright, on the left (tried on both sides, as the
+   two doors have it: it boxed the page in). Beside it the claim, the two
+   doors, a small comparison, and the replay. */
 .hub { --teal: #00727a; }
-.hub .sheet { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .hub .photo { height: 180px; min-height: 0; }
 .hub .photo img { object-position: 50% 96%; }
-.hub .photo.flip img { transform: scaleX(-1); }
-.hub .page { grid-column: 1 / -1; }
 @media (min-width: 900px) {
-  .hub .sheet { grid-template-columns: minmax(0, 15fr) minmax(0, 70fr) minmax(0, 15fr); }
+  .hub .sheet { grid-template-columns: minmax(0, 28fr) minmax(0, 72fr); }
   .hub .photo { position: sticky; top: 0; height: 100vh; height: 100svh; }
-  .hub .photo:not(.flip) { grid-column: 1; grid-row: 1; }
-  .hub .photo.flip { grid-column: 3; grid-row: 1; }
-  .hub .page { grid-column: 2; grid-row: 1; padding: calc(var(--b) * 4) clamp(32px, 4vw, 72px) calc(var(--b) * 2); }
+  .hub .page { padding: calc(var(--b) * 4) clamp(32px, 4vw, 72px) calc(var(--b) * 2); }
 }
 .hub .head { padding-top: calc(var(--b) * 3); }
 .hub .head h1 { font-size: clamp(56px, 15vw, 88px); }

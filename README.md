@@ -501,22 +501,23 @@ design:
   claim neither door makes alone (one PureScript analysis, compiled twice,
   driving pandapower and PowerModels.jl, held to the same answers), the two
   doors, a small comparison (a power flow, N-1 over HTTP, start-up, the
-  binding's lines in PureScript and in the foreign file), and The Relays.
+  binding's lines in PureScript and in the foreign file), and The Relays,
+  beside the photograph once, on the left.
   Its one script sends the anchors of the old front page (`/#run`,
   `/#seam`, ...) to the same anchor on `/py/`.
 - `/py/` is the **Pythia** door, described below. It was the front page
   until December 2026.
 - `/jl/` is the **Jurist** door: "A demo of Jurist, a Julia backend for
-  PureScript. Write PureScript; use PowerModels.jl." The same nine
-  sections, from `columns/julia/`: the two foreign calls and the
-  translation and N-1 loop in PureScript (quoted from the files), what holds
-  it to the Python demo (the three checks of `make check-julia`), why not
-  just write it in Julia (the PureScript is most of the time, more of the
-  translation is yours, a slower start, a younger toolchain; the analysis
-  not written again, faster than Python, one contract, the rule at the
-  boundary a type), the other routes, running it, and what is not checked.
-  Its photograph is the Python door's, flipped and on the right, with a teal
-  accent where that door has red. Its loop of the Lab is its own,
+  PureScript. Write PureScript; use PowerModels.jl." Shorter than the
+  Python door and shaped its own way: both directions (PureScript with
+  Julia's numerics; Julia with PureScript where it helps, shown by the
+  hand-written Julia that calls the compiled program, `main.jl` and
+  `bench/compare.jl`, and ending on an invitation to Jurist's issues), two
+  calls into PowerModels and the N-1 loop in PureScript, the same answers
+  as the Python demo (the three checks of `make check-julia`), what it
+  costs in numbers, running it, what is not checked, the replay, credits.
+  Its photograph is the Python door's, flipped and on the right, with a
+  teal accent where that door has red. Its loop of the Lab is its own,
   `video/lab-loop-julia.mp4`, filmed against the Julia API
   (`node video/capture.mjs --beats video/jurist-beats.json j0-loop` with
   `BASE` at `make run-julia`'s pages, then

@@ -324,10 +324,10 @@ check('"Run the demo" keeps a marked place for the ready-to-run download, and li
 const css = fs.readFileSync(path.join(root, 'landing.css'), 'utf8');
 const attr = (tag, name) => (new RegExp(`\\b${name}="([^"]*)"`).exec(tag) ?? [])[1];
 const has = (tag, name) => new RegExp(`\\b${name}(?:[\\s=>]|$)`).test(tag);
-const loopChecks = (label, page, pageLive, dir, wantSrc, wantCaption) => {
+const loopChecks = (label, page, pageLive, dir, wantSrc, wantCaption, block = null) => {
   const videos = [...pageLive.matchAll(/<video\b([^>]*)>/g)].map((m) => m[1]);
-  const what = sectionOf(pageLive)('what');
-  check(`${label}: one video, the loop in "What it does"`, videos.length === 1 && /<video\b/.test(what), `${videos.length}`);
+  const what = block ?? sectionOf(pageLive)('what');
+  check(`${label}: one video, the loop of the Lab near the top`, videos.length === 1 && /<video\b/.test(what), `${videos.length}`);
   const video = videos[0] ?? '';
   const src = attr(video, 'src') ?? '';
   const poster = attr(video, 'poster') ?? '';
@@ -351,78 +351,96 @@ const pyLoop = loopChecks('the Python door\'s loop', html, live, 'py', '../video
 check('nothing on the Python door is the Pythia film or a "Watch" section', !/grid-explorer-pythia|id="watch"|href="#watch"/.test(live));
 
 // ---------------------------------------------------------------- the Julia door
+// Shorter than the Python door and shaped its own way: the claim and the
+// loop; both directions (PureScript with Julia's numerics, Julia with
+// PureScript's libraries, the second said modestly, with the hand-written
+// Julia that calls the compiled program quoted); two calls into PowerModels;
+// the same answers as the Python demo; what it costs, in numbers; running
+// it; what is not checked; the replay; credits.
 
 const jl = staticPage('jl/index.html', 'the Julia door (jl/)');
 const jlLive = jl.replace(/<!--[\s\S]*?-->/g, '');
 const jlSection = sectionOf(jlLive);
+const jlHead = (/<div class="head">[\s\S]*?<\/div>\s*<section/.exec(jlLive) ?? [''])[0];
 check('the Julia door\'s claim names Jurist, linked to its repository, and PowerModels.jl',
   /<p class="claim">A demo of <a href="https:\/\/github\.com\/afcondon\/Jurist">Jurist<\/a>, a Julia backend for PureScript\. Write PureScript; use PowerModels\.jl\.<\/p>/.test(jl));
-// "a Julia package for steady-state power network optimisation": PowerModels'
-// own README says "a Julia/JuMP package for Steady-State Power Network
-// Optimization" (0.21.7, the version the Manifest pins).
-check('the line under it says what PowerModels.jl is, and that the analysis is the Python demo\'s, unchanged, on your own machine',
-  /<p class="held">PowerModels\.jl is a Julia package for steady-state power network optimisation\. This is the <a href="\.\.\/py\/">Python demo<\/a>’s analysis, unchanged, compiled by Jurist instead of Pythia\. It runs on your own machine/.test(jl)
-  && /\[\[deps\.PowerModels\]\]\n(?:[^\n]*\n){0,6}version = "0\.21\.7"/.test(read('columns/julia/Manifest.toml')));
-check('it leads with running the demo, not with the replay', /<div class="head">[\s\S]*?<p class="lead-links"><a class="primary" href="#run">/.test(jlLive));
+check('the lines under it say both languages are good at something, that they run together in one Julia process, and that the analysis is the Python demo\'s',
+  /<p class="held">Julia is a fine language for fast numerical work\. PureScript is a fine language for typed models you can check\. Here they run together, in one Julia process on your own machine: the <a href="\.\.\/py\/">Python demo<\/a>’s analysis, compiled by Jurist, with every power flow solved by PowerModels\.jl\.<\/p>/.test(jl));
+check('it leads with running the demo, then the loop of the Lab', /<div class="head">[\s\S]*?<p class="lead-links"><a class="primary" href="#run">[\s\S]*?<figure class="still loop" id="what">/.test(jlLive));
 check('the nav names the hub, the bridge, running it, the Lab and The Relays',
   /<nav[^>]*><a href="\.\.\/">Overview<\/a><a href="#seam">The bridge<\/a><a href="#run">Run it<\/a><a href="\.\.\/lab\/">Lab<\/a><a href="\.\.\/stepper\/">The Relays<\/a><\/nav>/.test(jlLive));
-check('its nine sections run in the order of its story, with "What holds it to the Python demo" third',
-  ['what', 'seam', 'held', 'why', 'others', 'run', 'limits', 'replay', 'credits'].map((id) => jlLive.indexOf(`<section id="${id}"`)).every((at, i, all) => at > 0 && (i === 0 || at > all[i - 1]))
-  && (jlLive.match(/<section id="/g) ?? []).length === 9
-  && ['What it does', 'Bridging PureScript analysis code to PowerModels.jl', 'What holds it to the Python demo', 'Why not just write it in Julia?', 'The other ways to get here', 'Run the demo', 'What is simplified, and what is not checked', 'Try it in your browser', 'Credits']
-    .every((h, i) => new RegExp(`<h2 id="[a-z]+-h">${h.replace(/[.?]/g, (c) => `\\${c}`)}</h2>`).test(jlSection(['what', 'seam', 'held', 'why', 'others', 'run', 'limits', 'replay', 'credits'][i]))));
-check('the Julia door\'s prose says neither "seam" nor "column", nor "Stepper", nor "simulation"',
-  jargon(jl).length === 0 && stepperWord(jl).length === 0 && simulationWord(jl).length === 0, [...jargon(jl), ...stepperWord(jl), ...simulationWord(jl)].join(' | '));
+const jlOrder = ['both', 'seam', 'held', 'costs', 'run', 'limits', 'replay', 'credits'];
+const jlHeadings = ['Both directions', 'Two calls into PowerModels', 'Same answers as the Python demo', 'What it costs, in numbers', 'Run the demo', 'What is not checked', 'Try it in your browser', 'Credits'];
+check('its eight sections run in its own order, each with its plain heading, numbered 1 to 8',
+  jlOrder.map((id) => jlLive.indexOf(`<section id="${id}"`)).every((at, i, all) => at > 0 && (i === 0 || at > all[i - 1]))
+  && (jlLive.match(/<section id="/g) ?? []).length === 8
+  && jlHeadings.every((h, i) => jlSection(jlOrder[i]).includes(`<div class="num">${i + 1}</div>`) && jlSection(jlOrder[i]).includes(`-h">${h}</h2>`)));
+check('it is not the Python door\'s shape: no "Why not just write it in Julia?", no other-routes table, no side-by-side example, no folded details',
+  !/Why not just write it|For most Julia programmers|class="ways"|class="pair"|<details/.test(jlLive));
+check('the hub\'s "How the two are held to the same answers" lands on its section on the same answers',
+  read('columns/web/public/index.html').includes('href="jl/#held"') && /<section id="held"[^>]*>\s*<div class="num">3<\/div>\s*<h2 id="held-h">Same answers as the Python demo<\/h2>/.test(jlLive));
+check('the Julia door\'s prose says neither "seam" nor "column", nor "Stepper", nor "simulation", and has no em-dash',
+  [jargon, stepperWord, simulationWord, dashes].every((f) => f(jl).length === 0), [jargon, stepperWord, simulationWord, dashes].flatMap((f) => f(jl)).join(' | '));
 check('nor its meta description', descriptionOf(jl).length > 40 && !/\b(seams?|columns?|simulation)\b/i.test(descriptionOf(jl)), descriptionOf(jl));
-check('its prose has no em-dash', dashes(jl).length === 0, dashes(jl).join(' | '));
 check('it never calls the replay the demo', !/Relays are the demo|replay is the demo|the demo to use/i.test(jl));
 
+// Both directions, and only what the demo shows of each.
+const both = jlSection('both');
+check('"Both directions": two blocks side by side, PureScript with Julia\'s numerics, then Julia with PureScript where it helps',
+  /<div class="both">\s*<div class="way" id="way-ps">\s*<h3>PureScript, with Julia’s numerics<\/h3>[\s\S]*?<div class="way" id="way-jl">\s*<h3>Julia, with PureScript where it helps<\/h3>/.test(both));
+check('the second says which parts are PureScript here, the typed model, the relays with Glassbox, the contract shared with the page, and that it will not appeal to everyone; and they are real: the vectors are checked on Julia, and the contract is one module the Julia server and the page both build',
+  /held as checkable data with <a href="https:\/\/github\.com\/afcondon\/purescript-glassbox">Glassbox<\/a>/.test(both) && both.includes('one PureScript module shared with the web page, so the server and the page cannot drift apart')
+  && both.includes('It will not appeal to everyone.')
+  && /^check-julia-vectors:/m.test(read('Makefile'))
+  && /Grid\.Api/.test(read('columns/julia/src/Main.purs')) && fs.readdirSync(path.join(repo, 'columns/web/src'), { recursive: true }).some((f) => f.endsWith('.purs') && read(path.join('columns/web/src', f)).includes('Grid.Api')));
+check('it shows the hand-written Julia that calls the compiled program: main.jl whole, and the timings building the solver, network and relays from PureScript',
+  ((m) => m.length === 2 && m[0] === 'using GridExplorerJulia' && m[1] === 'GridExplorerJulia.Main_.main()')(read('columns/julia/main.jl').split('\n').filter((l) => l && !l.startsWith('#')))
+  && excerptsOf(both).some((e) => e.file === 'columns/julia/main.jl' && e.text === 'using GridExplorerJulia\nGridExplorerJulia.Main_.main()')
+  && excerptsOf(both).some((e) => e.file === 'columns/julia/bench/compare.jl' && ['const SOLVER = E.solver(CASEDIR)()', 'E.contingency(SOLVER)(CASEDATA)(lf)()'].every((w) => e.text.includes(w)))
+  && ['solver', 'caseData', 'machines', 'contingency'].every((f) => new RegExp(`^  , ${f}$|^  \\( ${f}$`, 'm').test(read('columns/julia/src/Check/Entry.purs')) || new RegExp(`^${f} ::`, 'm').test(read('columns/julia/src/Check/Entry.purs'))));
+check('it says how a PureScript value looks in Julia only as far as Jurist\'s README says it, and links there',
+  both.includes('href="https://github.com/afcondon/Jurist#representation-choices"')
+  && both.includes('A PureScript function is a Julia closure, applied one argument at a time, and an effect is a closure of no arguments'));
+// The hand-written Julia that calls PureScript, found by what it calls: a
+// compiled module (`GridExplorerJulia` or a mangled `Check_Entry`). The page
+// names three places; there must be no fourth.
+const callers = fs.readdirSync(path.join(repo, 'columns/julia'), { recursive: true })
+  .filter((f) => f.endsWith('.jl') && !/^output/.test(f))
+  .filter((f) => /GridExplorerJulia\.|Check_Entry\.|using GridExplorerJulia/.test(read(path.join('columns/julia', f)).replace(/^#.*$/gm, '')))
+  .sort();
+check('and it ends on an invitation, not a claim: the three places that call PureScript from hand-written Julia, no Julia programmer\'s own project yet, and a link to Jurist\'s issues',
+  both.includes('That is all the hand-written Julia here that calls PureScript: the entry point, the build’s warm-up and the timings.')
+  && both.includes('No Julia programmer has yet brought something they wanted to build this way') && both.includes('<a href="https://github.com/afcondon/Jurist/issues">Jurist’s issues</a>')
+  && JSON.stringify(callers) === JSON.stringify(['bench/compare.jl', 'main.jl', 'src/GridExplorerJulia.jl']), JSON.stringify(callers));
+
+// The code is the code in the files.
 const jlExcerpts = excerptsOf(jlLive);
 const jlDrift = driftOf(jlExcerpts);
-check('it quotes code from at least eight places: the interface, the binding and its foreign file, the reference',
-  jlExcerpts.length >= 8 && ['core/src/Grid/Solver.purs', binding.jl, foreignFile.jl, 'columns/julia/bench/native.jl', 'core/src/Grid/Severity.purs'].every((f) => jlExcerpts.some((e) => e.file === f)),
-  `${jlExcerpts.length} blocks`);
+check('it quotes code from the entry point, the timings, and the binding', jlExcerpts.length >= 3
+  && ['columns/julia/main.jl', 'columns/julia/bench/compare.jl', binding.jl].every((f) => jlExcerpts.some((e) => e.file === f)), `${jlExcerpts.length} blocks`);
 check('every line of code on the Julia door is in the file it names, as it stands', jlDrift.length === 0, jlDrift.join('; '));
-const jlBindingFile = read(binding.jl);
-const jlForeign = (jlBindingFile.match(/^foreign import \w+Impl :: .*$/gm) ?? []);
-check('the binding is shown with its foreign imports, all of them (two), and its length is the file\'s',
+const jlForeign = (read(binding.jl).match(/^foreign import \w+Impl :: .*$/gm) ?? []);
+check('"Two calls into PowerModels": the binding\'s foreign imports, all of them (two), and its sweep, the PureScript loop, verbatim',
   jlForeign.length === 2 && jlForeign.every((line) => jlExcerpts.some((e) => e.file === binding.jl && e.text.split('\n').includes(line)))
-  && jlSection('seam').includes(`PowerModels.purs, <span data-figure="bind-jl">${countOf(binding.jl)}</span> lines`), `${jlForeign.length} imports`);
-check('N-1 is shown as the loop it is: the binding\'s sweep, verbatim, and the page says PowerModels has no contingency analysis',
-  jlExcerpts.some((e) => e.file === binding.jl && e.text.includes('sweep s = do') && e.text.includes('outages <- for s.outages'))
-  && jlSection('seam').includes('has no contingency analysis, so here <code>sweep</code> is a loop in PureScript')
-  && /N-1 is a loop in PureScript/.test(jlReadme) && !/contingenc/i.test(read(foreignFile.jl).replace(/^#.*$/gm, '')));
-check('the calls into PowerModels and the foreign imports carry the accent',
-  ['update_data!(data, _data', 'propagate_topology_status!', 'compute_ac_pf(', 'calc_branch_flow_ac('].every((call) => new RegExp(`<b>[^<]*${call.replace(/[!(]/g, (c) => `\\${c}`)}`).test(jlLive))
+  && jlExcerpts.some((e) => e.file === binding.jl && e.text.includes('    sweep s = do') && e.text.includes('outages <- for s.outages'))
   && (jlLive.match(/<b>foreign import /g) ?? []).length === 2);
-const jlFolds = [...jlSection('why').matchAll(/<details\b([^>]*)>\s*<summary>Details<\/summary>([\s\S]*?)<\/details>/g)];
-check('"What holds it": the three checks, each a bold lead and a short paragraph, and the Makefile has them',
-  ((jlSection('held').match(/<li><b>[^<]+<\/b><p>/g) ?? []).length === 3)
-  && ['check-julia-replay', 'check-julia-vectors', 'check-julia-api'].every((t) => new RegExp(`^${t}:`, 'm').test(read('Makefile'))));
-const jlWhy = jlSection('why');
-const jlCosts = listOf(jlWhy, 'costs');
-const jlBuys = listOf(jlWhy, 'buys');
-check('"Why not just write it in Julia?": four costs and four benefits, in the Python door\'s form', items(jlCosts) === 4 && items(jlBuys) === 4, `${items(jlCosts)} costs, ${items(jlBuys)} benefits`);
-check('three of the costs fold their figures into a closed <details>: the timings, the line counts, the start-up',
-  jlFolds.length === 3 && jlFolds.every(([, a]) => !/\bopen\b/.test(a)) && ['id="speed"', 'id="lines"', 'id="startup"'].every((id, i) => jlFolds[i][2].includes(id)));
-const jlRows = countRows(jlLive);
-const jlWrongCounts = wrongCountsOf(jlRows);
-check('the Julia door\'s line counts are the files\' as they stand (four rows)', jlRows.length === 4 && jlWrongCounts.length === 0, jlWrongCounts.join('; '));
+check('and it says PowerModels has no N-1 routine, as the Julia README found',
+  jlSection('seam').includes('PowerModels has no N-1 routine, so the sweep over outages is a loop in PureScript')
+  && /PowerModels 0\.21\.7 has no contingency analysis/.test(flat(jlReadme)) && !/contingenc/i.test(read(foreignFile.jl).replace(/^#.*$/gm, '')));
+check('"Same answers": the three checks, and the Makefile has them',
+  (jlSection('held').match(/<li>/g) ?? []).length === 3
+  && ['check-julia-replay', 'check-julia-vectors', 'check-julia-api'].every((t) => new RegExp(`^${t}:`, 'm').test(read('Makefile')))
+  && jlSection('held').includes('is pandapower stopping at its default tolerance'));
 const tableAgainst = (attrName, pick) => [...jlLive.matchAll(new RegExp(`<tr ${attrName}="([^"]+)">([\\s\\S]*?)<\\/tr>`, 'g'))].map(([, name, row]) => {
   const cells = tableRow(jlReadme, name);
   const page = [...row.matchAll(/<td>([^<]*)<\/td>/g)].map((m) => m[1].trim());
   return { name, ok: !!cells && page.join('|') === pick(cells).join('|'), detail: `${name}: page ${page.join(' ')}, README ${cells ? pick(cells).join(' ') : 'none'}` };
 });
 const costRows = tableAgainst('data-jl-cost', (c) => [c[0], c[1], c[2], c[4]]);
-check('its timings are the Julia README\'s "What it costs", row for row (four rows: compiled, plain Julia, ratio, PureScript share)',
-  costRows.length === 4 && costRows.every((r) => r.ok), costRows.filter((r) => !r.ok).map((r) => r.detail).join('; '));
-const startRows = tableAgainst('data-jl-start', (c) => [c[0], c[1]]);
-check('its start-up table is the Julia README\'s, row for row (seven rows)', startRows.length === 7 && startRows.every((r) => r.ok), startRows.filter((r) => !r.ok).map((r) => r.detail).join('; '));
-checkFigures('the Julia door', jlLive, ['solve-py', 'solve-jl', 'tax-n1', 'tax-metrics', 'n1-py', 'n1-jl', 'start-py', 'start-jl', 'bind-py', 'bind-jl', 'ffi-py', 'ffi-jl',
-  'requests', 'tol-rel', 'tol-abs', 'worst-rel', 'same-net', 'pp-diff', 'replay-chars', 'new-purs', 'new-jl', 'julia-version', 'julia-min', 'jurist-merged', 'pm-version', 'precompile']);
-check('the Jurist change it names is the one the Julia README names', jl.includes('href="https://github.com/afcondon/Jurist/pull/15"') && /afcondon\/Jurist#15/.test(jlReadme));
-check('its worked example sets the same PureScript beside the plain-Julia reference',
-  jlWhy.includes('<h3>Example of the costs and benefits</h3>') && /<div class="pair">[\s\S]*data-source="core\/src\/Grid\/Severity\.purs"[\s\S]*data-source="columns\/julia\/bench\/native\.jl"/.test(jlWhy));
+check('"What it costs, in numbers": one small table, the Julia README\'s rows for N-1 and metrics (compiled, plain Julia, ratio, PureScript share)',
+  (jlSection('costs').match(/<table/g) ?? []).length === 1 && costRows.length === 2 && costRows.every((r) => r.ok), costRows.filter((r) => !r.ok).map((r) => r.detail).join('; '));
+checkFigures('the Julia door', jlLive, ['solve-py', 'solve-jl', 'tax-n1', 'tax-metrics', 'n1-py', 'n1-jl', 'start-py', 'start-jl', 'ffi-jl',
+  'requests', 'tol-rel', 'tol-abs', 'worst-rel', 'same-net', 'pp-diff', 'replay-chars', 'julia-version', 'julia-min']);
 const jlRun = jlSection('run');
 const runLines = unescape((/<pre><code>([\s\S]*?)<\/code><\/pre>/.exec(jlRun) ?? ['', ''])[1]).split('\n').map((l) => l.split('#')[0].trim());
 const makefile = read('Makefile');
@@ -437,9 +455,10 @@ check('it says what you need as the Julia README does: Julia, a Jurist checkout 
   && ['JULIA=/path/to/julia', 'JURIST=/path/to/Jurist', 'afcondon/Jurist#15'].every((w) => jlReadme.includes(w)));
 check('"Run the demo" (Julia) keeps a marked place for the ready-to-run download, and links none yet',
   /<!-- download: [^>]*-->/.test(sectionOf(jl)('run')) && !/\.(zip|tar\.gz|tgz|dmg)"/.test(jlRun));
-check('"What is simplified" names what the Julia README lists as not verified: transformers, other cases, near collapse, one request at a time, Julia versions, the Lab in a browser',
-  ['no transformers', 'Only case30', 'near collapse', 'one request at a time', 'Julia 1.13.3 only', 'the Lab has not been driven in a test browser'].every((w) => jlSection('limits').includes(w))
+check('"What is not checked" names what the Julia README lists as not verified: transformers, other cases, near collapse, one request at a time, Julia versions, the Lab in a browser; five items at most',
+  ['no transformers', 'Only case30', 'near collapse', 'one request at a time', 'only, and the Lab has not been driven in a test browser'].every((w) => jlSection('limits').includes(w))
   && ['**Transformers.**', '**Other cases.**', '**Non-convergence beyond the request set.**', '**Concurrency.**', '**The Lab against this API in a browser.**', '**Julia versions.**'].every((w) => jlReadme.includes(w))
+  && (jlSection('limits').match(/<li>/g) ?? []).length <= 5
   && jlSection('limits').includes('Julia and Python agreeing says the source means the same on both. It does not say the model is right.'));
 check('"Try it in your browser" (Julia) says the recorded answers are pandapower\'s, not PowerModels\'',
   jlSection('replay').includes('Its recorded power flows are pandapower’s, from the Python demo, not PowerModels’.')
@@ -450,7 +469,7 @@ check('its photograph is the Python door\'s, flipped and on the right, and its a
   /<body class="own jl">/.test(jl) && /<img src="\.\.\/images\/line-760\.jpg"/.test(jl)
   && /\.jl \{ --signal: #[0-9a-f]{6}; \}/.test(css) && !/\.jl \{ --signal: #c8102e/i.test(css)
   && /\.jl \.photo img \{ transform: scaleX\(-1\); \}/.test(css) && /\.jl \.photo \{ order: 2; \}/.test(css));
-const jlLoop = loopChecks('the Julia door\'s loop', jl, jlLive, 'jl', '../video/lab-loop-julia.mp4', 'PowerModels.jl');
+const jlLoop = loopChecks('the Julia door\'s loop', jl, jlLive, 'jl', '../video/lab-loop-julia.mp4', 'PowerModels.jl', jlHead);
 check('the Julia door\'s loop is its own recording, not the Python door\'s, made from video/jurist.json',
   jlLoop.bytes.length > 0 && !jlLoop.bytes.equals(pyLoop.bytes)
   && ((j) => j.loop?.file === 'columns/web/public/video/lab-loop-julia.mp4' && j.loop?.clip === 'j0-loop')(JSON.parse(read('video/jurist.json'))));
@@ -470,8 +489,8 @@ check('the hub\'s prose says neither "seam" nor "column", nor "Stepper", nor "si
   [jargon, stepperWord, simulationWord, dashes].every((f) => f(hub).length === 0), [jargon, stepperWord, simulationWord, dashes].flatMap((f) => f(hub)).join(' | '));
 check('nor its meta description', descriptionOf(hub).length > 40 && !/\b(seams?|columns?|simulation)\b/i.test(descriptionOf(hub)), descriptionOf(hub));
 checkFigures('the hub', hubLive, ['solve-py', 'solve-jl', 'n1-py', 'n1-jl', 'start-py', 'start-jl', 'bind-py', 'bind-jl', 'ffi-py', 'ffi-jl', 'analysis-lines']);
-check('the comparison has one row per figure pair, four, and both photographs are the one picture',
-  (hubLive.match(/<tr><th scope="row">/g) ?? []).length === 4 && (hubLive.match(/src="images\/line-760\.jpg"/g) ?? []).length === 2);
+check('the comparison has one row per figure pair, four, and the photograph is there once, upright, as the Python door has it',
+  (hubLive.match(/<tr><th scope="row">/g) ?? []).length === 4 && (hubLive.match(/src="images\/line-760\.jpg"/g) ?? []).length === 1 && !/class="photo flip"/.test(hubLive));
 // The old front page's anchors: the hub's one script sends each to /py/. Its
 // list is the ids the old page had, every one still on the Python door, and
 // every section of the Python door is in it.
