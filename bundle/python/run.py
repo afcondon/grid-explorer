@@ -37,14 +37,17 @@ if sys.prefix == sys.base_prefix:
     python = os.path.join(venv, "Scripts", "python.exe") if os.name == "nt" else os.path.join(venv, "bin", "python")
     if not os.path.exists(python):
         print("Grid Explorer: first run, installing its Python packages into .venv (about 50 MB to download)", flush=True)
-        import venv as venv_module
-        venv_module.create(venv, with_pip=True)
-        done = subprocess.run([python, "-m", "pip", "install", "--disable-pip-version-check", "--quiet",
-                               "--only-binary", ":all:", "-r", "requirements.txt"])
+        # `python -m venv` in a process of its own: venv.create() called in
+        # this one leaves ensurepip aborting (SIGABRT) under uv's standalone
+        # Python 3.12 on macOS, while the same command from a shell works.
+        done = subprocess.run([sys.executable, "-m", "venv", venv])
+        if done.returncode == 0:
+            done = subprocess.run([python, "-m", "pip", "install", "--disable-pip-version-check", "--quiet",
+                                   "--only-binary", ":all:", "-r", "requirements.txt"])
         if done.returncode != 0:
             import shutil
             shutil.rmtree(venv, ignore_errors=True)
-            sys.exit("Grid Explorer: installing requirements.txt failed (above); nothing was started.")
+            sys.exit("Grid Explorer: making .venv or installing requirements.txt failed (above); nothing was started.")
     # Become the program in .venv (POSIX), so a signal to this process
     # reaches it; Windows has no exec, so there it is a child.
     if os.name == "nt":
