@@ -3,6 +3,7 @@
 .spago/
 output/
 output-py/
+output-jl/
 node_modules/
 columns/web/public/*/bundle.js
 columns/web/public/*/ge.css

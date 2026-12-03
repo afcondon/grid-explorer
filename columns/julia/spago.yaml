@@ -1,0 +1,52 @@
+# The Julia lowering: the API server, and the PowerModels.jl solver.
+#
+# As in columns/python, `backend: cmd: "true"` has purs emit CoreFn and no
+# JavaScript; purejl (Jurist) runs over output/ afterwards. Build with
+# `make julia` from the repository root.
+#
+# The modules with foreign imports live here, not in the core: the solver
+# (`Grid.PowerModels`), HTTP.jl and the environment (`Server.*`). Each
+# foreign file sits beside its module, as `Foo.jl` beside `Foo.purs`.
+package:
+  name: grid-explorer-julia
+  dependencies:
+    - argonaut-core
+    - arrays
+    - codec-argonaut
+    - console
+    - effect
+    - either
+    - exceptions
+    - foldable-traversable
+    - foreign-object
+    - functions
+    - grid-explorer-api
+    - grid-explorer-core
+    - grid-explorer-devices
+    - glassbox
+    - maybe
+    - newtype
+    - numbers
+    - ordered-collections
+    - prelude
+    - refs
+    - strings
+    - tuples
+
+workspace:
+  packageSet:
+    registry: 85.2.0
+  extraPackages:
+    grid-explorer-api:
+      path: ../../api
+    grid-explorer-devices:
+      path: ../../devices
+    # As devices/spago.yaml pins it.
+    glassbox:
+      git: https://github.com/afcondon/purescript-glassbox.git
+      ref: 31150a4595ed9953bce4054b291af1bac1d54844
+      subdir: core
+    grid-explorer-core:
+      path: ../../core
+  backend:
+    cmd: "true"

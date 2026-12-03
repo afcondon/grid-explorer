@@ -39,6 +39,7 @@
 #   * Order: severity, then load lost (most first), then max loading (most
 #     first), then branch id.
 
+import math
 import copy
 import time
 from dataclasses import dataclass, field
@@ -200,11 +201,24 @@ def _charged_voltage(before, v):
     return level if before - v > LIMITS["worseningMarginPu"] else None
 
 
-def _extreme(values, lower):
-    """(key, value) of the largest (or smallest), first on a tie."""
+# How finely a score is ranked: a millionth of a rating (in percentage
+# points) or of a per-unit voltage. Closer scores are the same score, and
+# the first by branch or bus wins (Grid.Contingency.loadingResolution).
+LOADING_RESOLUTION = 1.0e4
+VOLTAGE_RESOLUTION = 1.0e6
+
+
+def _at(per_unit, x):
+    """A score on the grid of a resolution (Grid.Contingency.atResolution)."""
+    return math.floor(x * per_unit + 0.5)
+
+
+def _extreme(values, lower, per_unit):
+    """(key, value) of the largest (or smallest) at a resolution, first on a tie."""
     best = None
     for k, v in values:
-        if best is None or (v < best[1] if lower else v > best[1]):
+        if best is None or (_at(per_unit, v) < _at(per_unit, best[1]) if lower
+                            else _at(per_unit, v) > _at(per_unit, best[1])):
             best = (k, v)
     return best
 
@@ -248,9 +262,9 @@ def contingency(case_name="case30", load_factor=0.7):
             for b, v in intact_voltage.items() if _voltage_level(v)
         ],
     }
-    worst = _extreme(intact_loading.items(), lower=False)
+    worst = _extreme(intact_loading.items(), lower=False, per_unit=LOADING_RESOLUTION)
     _opt(intact_case, "maxLoadingPercent", worst[1] if worst else None)
-    lowest = _extreme(intact_voltage.items(), lower=True)
+    lowest = _extreme(intact_voltage.items(), lower=True, per_unit=VOLTAGE_RESOLUTION)
     _opt(intact_case, "minVoltagePu", lowest[1] if lowest else None)
 
     verdicts = []
@@ -273,7 +287,7 @@ def contingency(case_name="case30", load_factor=0.7):
             continue
 
         for b, v in snap["loading"].items():
-            if b not in worst_by_branch or v > worst_by_branch[b][0]:
+            if b not in worst_by_branch or _at(LOADING_RESOLUTION, v) > _at(LOADING_RESOLUTION, worst_by_branch[b][0]):
                 worst_by_branch[b] = (v, bid)
 
         overloads = []
@@ -307,11 +321,11 @@ def contingency(case_name="case30", load_factor=0.7):
             "overloads": overloads, "underVoltages": under, "islandedBuses": islanded,
             "loadLostMw": load_lost, "generationLostMw": gen_lost,
         }
-        worst = _extreme(snap["loading"].items(), lower=False)
+        worst = _extreme(snap["loading"].items(), lower=False, per_unit=LOADING_RESOLUTION)
         if worst:
             verdict["maxLoadingPercent"] = worst[1]
             verdict["worstLoadedBranch"] = worst[0]
-        lowest = _extreme(snap["voltage"].items(), lower=True)
+        lowest = _extreme(snap["voltage"].items(), lower=True, per_unit=VOLTAGE_RESOLUTION)
         if lowest:
             verdict["minVoltagePu"] = lowest[1]
             verdict["worstVoltageBus"] = lowest[0]
@@ -328,7 +342,9 @@ def contingency(case_name="case30", load_factor=0.7):
         exposure.append(e)
 
     ordered = sorted(verdicts, key=lambda v: (RANK[v["severity"]], -v["loadLostMw"],
-                                              -v.get("maxLoadingPercent", -1.0), v["outage"]))
+                                              -(_at(LOADING_RESOLUTION, v["maxLoadingPercent"])
+                                                if "maxLoadingPercent" in v else -1.0),
+                                              v["outage"]))
     clock.stop()
     counts = {s: sum(1 for v in verdicts if v["severity"] == s) for s in RANK}
     return (
