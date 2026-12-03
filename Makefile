@@ -18,7 +18,7 @@ PUREPY   ?= stack exec --stack-yaml $(abspath $(PYTHIA))/stack.yaml purepy --
 API_PORT ?= 3033
 WEB_PORT ?= 3034
 
-.PHONY: all env api node web stepper-data check check-devices check-js check-api check-stepper check-page check-landing run clean
+.PHONY: all env api node web stepper-data check check-devices check-js check-api check-stepper check-page check-landing check-julia-case run clean
 
 all: env api node web stepper-data
 
@@ -54,7 +54,7 @@ stepper-data:
 	cp devices/machines/*.json columns/web/public/stepper/data/machines/
 	.venv/bin/python check/record_stepper.py columns/web/public/stepper/data build/stepper-expected
 
-check: check-devices check-js check-api check-stepper check-page check-landing
+check: check-devices check-js check-api check-stepper check-page check-landing check-julia-case
 
 # The protection devices on their own (devices/README.md): each machine's
 # conformance vectors generated on Node and on Python and compared with the
@@ -89,6 +89,11 @@ check-stepper:
 check-page:
 	cd check && npm ci --silent
 	node check/page.mjs
+
+# The Julia column's network is pandapower's case30, exported once and
+# committed (columns/julia/case/). Needs pandapower, not Julia.
+check-julia-case:
+	.venv/bin/python columns/julia/case/export.py --check
 
 # The landing page: static, so plain file checks.
 check-landing:
