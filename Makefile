@@ -12,15 +12,29 @@
 #
 # Nothing built is committed. purepy comes from a Pythia checkout: by default
 # the sibling one, built there with `stack build`.
+#
+# The Julia column (columns/julia, PowerModels.jl in pandapower's place) is
+# built and checked only where `julia` runs; elsewhere its targets say SKIP
+# and the rest builds and checks as before. purejl comes from a Jurist
+# checkout (JURIST), built there with `stack build`; Julia's packages are
+# pinned by columns/julia/Manifest.toml.
 
 PYTHIA   ?= ../../purescript-backends/purescript-python
 PUREPY   ?= stack exec --stack-yaml $(abspath $(PYTHIA))/stack.yaml purepy --
 API_PORT ?= 3033
 WEB_PORT ?= 3034
+JURIST   ?= ../../purescript-backends/purescript-julia
+PUREJL   ?= stack exec --stack-yaml $(abspath $(JURIST))/stack.yaml purejl --
+JULIA    ?= julia
+JULIA_API_PORT ?= 3035
+JULIA_WEB_PORT ?= 3036
+# Julia here, or the reason the Julia column is skipped.
+JULIA_MISSING = $(shell command -v $(JULIA) >/dev/null 2>&1 || echo "no '$(JULIA)' on PATH (make JULIA=/path/to/julia)")
+SKIP_JULIA = echo "SKIP  the Julia column: $(JULIA_MISSING). Nothing else needs it."
 
-.PHONY: all env api node web stepper-data check check-devices check-js check-api check-stepper check-page check-landing check-julia-case run clean
+.PHONY: all env api node web stepper-data julia julia-build check check-devices check-js check-api check-stepper check-page check-landing check-julia-case check-julia check-julia-replay check-julia-vectors check-julia-api run run-julia clean
 
-all: env api node web stepper-data
+all: env api node web stepper-data julia
 
 env:
 	uv sync --frozen
@@ -32,6 +46,18 @@ api:
 
 node:
 	cd columns/node && spago build
+
+# The Julia column: the same core and api compiled by purejl, PowerModels.jl
+# instantiated from the committed Manifest.
+julia:
+	@if [ -n "$(JULIA_MISSING)" ]; then $(SKIP_JULIA); else $(MAKE) --no-print-directory julia-build; fi
+
+julia-build:
+	cd columns/julia && spago build
+	rm -rf columns/julia/output-jl
+	cd columns/julia && $(PUREJL) output output-jl
+	@./bin/purejl-revision.sh $(JURIST) columns/julia/output-jl/PUREJL_REVISION
+	$(JULIA) --project=columns/julia -e 'using Pkg; Pkg.instantiate(); Pkg.precompile()'
 
 # Two pages, two bundles, one stylesheet copied beside each so that each
 # page's directory is complete on its own (the Stepper is served as static
@@ -54,7 +80,7 @@ stepper-data:
 	cp devices/machines/*.json columns/web/public/stepper/data/machines/
 	.venv/bin/python check/record_stepper.py columns/web/public/stepper/data build/stepper-expected
 
-check: check-devices check-js check-api check-stepper check-page check-landing check-julia-case
+check: check-devices check-js check-api check-stepper check-page check-landing check-julia-case check-julia
 
 # The protection devices on their own (devices/README.md): each machine's
 # conformance vectors generated on Node and on Python and compared with the
@@ -95,6 +121,25 @@ check-page:
 check-julia-case:
 	.venv/bin/python columns/julia/case/export.py --check
 
+# The Julia column, where Julia runs: the analysis replayed on Julia against
+# Python's recorded solver answers (byte for byte; needs check-js's
+# transcript), the relays' conformance vectors generated on Julia (byte for
+# byte), and the Julia API against the Python API over HTTP, the same
+# requests, every field (exactly, or to a stated tolerance for the solver's
+# numbers: check/julia_api.py).
+check-julia:
+	@if [ -n "$(JULIA_MISSING)" ]; then $(SKIP_JULIA); else $(MAKE) --no-print-directory julia-build check-julia-replay check-julia-vectors check-julia-api; fi
+
+check-julia-replay:
+	@test -f build/transcript.json || .venv/bin/python check/record.py build/transcript.json
+	$(JULIA) --project=columns/julia columns/julia/output-jl/main.jl replay build/transcript.json devices/machines
+
+check-julia-vectors:
+	cd devices && JULIA="$(JULIA)" PUREJL="$(PUREJL)" JURIST="$(abspath $(JURIST))" ./check-julia.sh
+
+check-julia-api:
+	JULIA="$(JULIA)" .venv/bin/python check/julia_api.py
+
 # The landing page: static, so plain file checks.
 check-landing:
 	node check/landing.mjs
@@ -105,10 +150,20 @@ run:
 	GE_WEB_PORT=$(WEB_PORT) GE_API_PORT=$(API_PORT) node serve.mjs & \
 	wait
 
+# The same pages over the Julia API, on ports of their own so both can run
+# at once: the Lab at http://localhost:$(JULIA_WEB_PORT)/lab/ once Julia has
+# loaded (about half a minute: columns/julia/README.md).
+run-julia:
+	@trap 'kill 0' INT TERM; \
+	GE_API_PORT=$(JULIA_API_PORT) $(JULIA) --project=columns/julia columns/julia/output-jl/main.jl & \
+	GE_WEB_PORT=$(JULIA_WEB_PORT) GE_API_PORT=$(JULIA_API_PORT) node serve.mjs & \
+	wait
+
 clean:
 	rm -rf .venv columns/python/output columns/python/output-py columns/python/.spago \
 	  columns/web/output columns/web/.spago columns/web/node_modules \
   columns/web/public/lab/bundle.js columns/web/public/lab/ge.css \
   columns/web/public/stepper/bundle.js columns/web/public/stepper/ge.css columns/web/public/stepper/data \
 	  columns/node/output columns/node/.spago check/node_modules build \
-	  devices/output devices/output-py devices/.spago
+	  devices/output devices/output-py devices/output-jl devices/.spago \
+	  columns/julia/output columns/julia/output-jl columns/julia/.spago

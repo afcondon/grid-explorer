@@ -1,0 +1,7 @@
+[deps]
+HTTP = "cd3eb016-35fb-5094-929b-558a96fad6f3"
+PowerModels = "c36e90e8-916a-50a6-bd94-075b64ef4655"
+
+[compat]
+PowerModels = "=0.21.7"
+julia = "1.12"
