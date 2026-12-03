@@ -9,8 +9,11 @@ to the Python column's answers by checks (below): its own answers to 313
 requests are the Python API's, every verdict, order, timeline and refusal
 exactly, every number a solver computed to 1e-5 of the other's.
 
-No page of its own yet. The Lab runs against it unchanged: `make run-julia`
-serves the pages on :3036 over the Julia API on :3035.
+Its front door is the site's `/jl/` (`columns/web/public/jl/index.html`;
+the root README, "The front page and the two doors"), whose figures
+`check/landing.mjs` reads from this file. The Lab runs against it
+unchanged: `make run-julia` serves the pages on :3036 over the Julia API on
+:3035.
 
 ## Build and run
 

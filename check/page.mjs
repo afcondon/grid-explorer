@@ -40,11 +40,13 @@
 //      static host that sends its index page for every unknown path, as
 //      Cloudflare Pages does) the Lab is its own page: the heading, the
 //      sentence, the looping recording (a still under reduced motion), the
-//      run lines the landing page gives and the repository, the replay and
-//      the overview as links that answer 200, no "seam" or "column" in its
+//      run lines the Python door gives and the repository, the Julia
+//      door's run lines and both doors' instructions, the replay and the
+//      overview as links that answer 200, no "seam" or "column" in its
 //      prose, no decode error, nothing wider than the window at 1440 and 390;
 //      a server that answers /api with a 500 and no JSON is an error, not
-//      that page; serve.mjs serves the landing page at /;
+//      that page; serve.mjs serves the hub at /, the doors at /py/ and /jl/
+//      (and sends /py and /jl there), and the old /#run lands on /py/#run;
 //  10. the browser logged no error; and the page's source has no foreign
 //      JavaScript and no D3 package.
 //
@@ -634,7 +636,27 @@ try {
       answer.status === 502 && !body.includes('null') && JSON.parse(body).success === false && typeof JSON.parse(body).error === 'string', `${answer.status} ${body.slice(0, 80)}`);
     const root = await fetch(`http://127.0.0.1:${lonePort}/`, { redirect: 'manual' });
     const rootText = root.status === 200 ? await root.text() : '';
-    check('serve.mjs serves the landing page at /', root.status === 200 && rootText.includes('href="stepper/"') && rootText.includes('href="lab/"'), `${root.status}`);
+    check('serve.mjs serves the hub at /, with its two doors and The Relays', root.status === 200 && rootText.includes('href="py/"') && rootText.includes('href="jl/"') && rootText.includes('href="stepper/"'), `${root.status}`);
+    // The two doors, at their directories, and sent there without the slash.
+    const doors = await Promise.all(['/py/', '/jl/'].map((p) => fetch(`http://127.0.0.1:${lonePort}${p}`)));
+    const doorTexts = await Promise.all(doors.map((d) => d.text()));
+    const bare = await Promise.all(['/py', '/jl'].map((p) => fetch(`http://127.0.0.1:${lonePort}${p}`, { redirect: 'manual' })));
+    check('serve.mjs serves the Python door at /py/ and the Julia door at /jl/, and sends /py and /jl to them',
+      doors.every((d) => d.status === 200 && d.headers.get('content-type').startsWith('text/html'))
+        && doorTexts[0].includes('use pandapower.') && doorTexts[1].includes('use PowerModels.jl.')
+        && bare.every((b, i) => b.status === 302 && b.headers.get('location') === ['/py/', '/jl/'][i]),
+      `${doors.map((d) => d.status).join(' ')}; ${bare.map((b) => `${b.status} ${b.headers.get('location')}`).join(', ')}`);
+    // The old front page's anchors, followed in a browser, land on the Python door.
+    {
+      const old = await browser.newPage();
+      await old.goto(`http://127.0.0.1:${lonePort}/#run`, { waitUntil: 'networkidle0' });
+      const landed = await old.evaluate(() => ({ url: location.pathname + location.hash, top: Math.round(document.querySelector('#run')?.getBoundingClientRect().top ?? -1e6) }));
+      await old.goto(`http://127.0.0.1:${lonePort}/`, { waitUntil: 'networkidle0' });
+      const stays = await old.evaluate(() => location.pathname + location.hash);
+      await old.close();
+      check('the old /#run lands on /py/#run, in view; / itself stays the hub',
+        landed.url === '/py/#run' && landed.top >= -1 && landed.top < 200 && stays === '/', `${JSON.stringify(landed)} ${stays}`);
+    }
     // How the replay works moved into The Relays (/stepper/#how); the old
     // addresses are sent there, and the page they land on carries it.
     const moved = await Promise.all(['/how/', '/how'].map((p) => fetch(`http://127.0.0.1:${lonePort}${p}`, { redirect: 'manual' })));
@@ -649,8 +671,8 @@ try {
     check('and its photograph and fonts, with their types', photo.status === 200 && photo.headers.get('content-type') === 'image/jpeg' && font.status === 200, `${photo.status} ${photo.headers.get('content-type')} ${font.status}`);
     // The landing page's film, as a browser asks for it: in byte ranges. The
     // file is whatever the page's <video> plays.
-    const filmSrc = (/<video\b[^>]*\bsrc="([^"]+)"/.exec(rootText) ?? [])[1] ?? 'video/line-9.mp4';
-    const clip = `http://127.0.0.1:${lonePort}/${filmSrc}`;
+    const filmSrc = (/<video\b[^>]*\bsrc="([^"]+)"/.exec(doorTexts[0]) ?? [])[1] ?? '../video/lab-loop.mp4';
+    const clip = new URL(filmSrc, `http://127.0.0.1:${lonePort}/py/`).href;
     const whole = await fetch(clip, { method: 'HEAD' });
     const size = Number(whole.headers.get('content-length'));
     check(`serve.mjs sends the landing page's film (${filmSrc}) as video/mp4 and says it takes byte ranges`,
@@ -669,7 +691,9 @@ try {
         && past.status === 416 && past.headers.get('content-range') === `bytes */${size}`,
       `${tail.status} ${tail.headers.get('content-range')} ${past.status}`);
     // The Lab with nothing answering, as a visitor to the hosted site meets it.
-    const landingHtml = fs.readFileSync(path.join(ROOT, 'columns/web/public/index.html'), 'utf8');
+    const landingHtml = fs.readFileSync(path.join(ROOT, 'columns/web/public/py/index.html'), 'utf8');
+    const julia = fs.readFileSync(path.join(ROOT, 'columns/web/public/jl/index.html'), 'utf8');
+    const juliaLines = ((/<section id="run"[\s\S]*?<pre><code>([\s\S]*?)<\/code><\/pre>/.exec(julia) ?? ['', ''])[1]).split('\n').map((l) => l.split('#')[0].trim());
     const landingRun = (/<section id="run"[\s\S]*?<\/section>/.exec(landingHtml) ?? [''])[0];
     const plain = (h) => h.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
     const landingNeeds = [...((/<ul class="needs">([\s\S]*?)<\/ul>/.exec(landingRun) ?? ['', ''])[1]).matchAll(/<li>([\s\S]*?)<\/li>/g)].map((m) => plain(m[1]));
@@ -702,6 +726,8 @@ try {
           alive: q('#lab-alive')?.textContent ?? '',
           repository: q('#lab-repository')?.href ?? '',
           replay: q('#lab-to-replay')?.href ?? '', overview: q('#lab-to-overview')?.href ?? '',
+          julia: q('#lab-julia')?.textContent.replace(/\s+/g, ' ').trim() ?? '',
+          pyRun: q('#lab-to-py-run')?.href ?? '', jlRun: q('#lab-to-jl-run')?.href ?? '',
           font: getComputedStyle(q('#no-api') ?? document.body).fontFamily,
           wide: document.documentElement.scrollWidth - document.documentElement.clientWidth,
           prose,
@@ -716,12 +742,12 @@ try {
       const wide = await awayPage(origin, label, 1440);
       check(`${label}: the Lab is its own page, "The Lab runs on your own machine", not an error`,
         wide.away && wide.error === null && wide.heading === 'The Lab runs on your own machine' && !wide.decodeWords, `${wide.heading} ${wide.error ?? ''}`);
-      check(`${label}: it says the Lab is the demo itself, asks pandapower, a Python library, for every answer, and that nothing is wrong`,
-        ['The Lab is the demo itself', 'pandapower, a Python library, for every answer', 'on your own machine', 'Nothing is wrong here'].every((w) => wide.sentence.includes(w)), wide.sentence);
+      check(`${label}: it says the Lab is the demo itself, asks a power-flow library for every answer, pandapower or PowerModels.jl, and that nothing is wrong`,
+        ['The Lab is the demo itself', 'for every answer, pandapower in Python or PowerModels.jl in Julia', 'on your own machine', 'Nothing is wrong here'].every((w) => wide.sentence.includes(w)), wide.sentence);
       check(`${label}: the landing page's recording of the Lab plays, looping, muted and inline, captioned as a recording`,
         wide.video?.src === '../video/lab-loop.mp4' && wide.video.poster === '../images/lab-loop.jpg' && wide.video.autoplay && wide.video.loop
           && wide.video.muted && wide.video.inline && wide.video.shown && !wide.video.paused && wide.video.time > 0 && !wide.still
-          && wide.caption.startsWith('A recording of the Lab') && landingHtml.includes('src="video/lab-loop.mp4" poster="images/lab-loop.jpg"'),
+          && wide.caption.startsWith('A recording of the Lab') && landingHtml.includes('src="../video/lab-loop.mp4" poster="../images/lab-loop.jpg"'),
         JSON.stringify(wide.video));
       check(`${label}: its run lines are the landing page's (what you need to build it), git clone, make, make run, then /lab/ on localhost:3034`,
         wide.needs.length >= 2 && wide.needs.every((n) => landingNeeds.includes(n))
@@ -731,7 +757,12 @@ try {
           && wide.alive.includes('http://localhost:3034/lab/'),
         `${JSON.stringify(wide.needs)} / ${JSON.stringify(landingNeeds)}; ${JSON.stringify(wide.lines)}`);
       check(`${label}: it links the repository`, wide.repository === 'https://github.com/afcondon/grid-explorer', wide.repository);
-      const answers = await Promise.all([wide.replay, wide.overview, new URL('../video/lab-loop.mp4', `${origin}/lab/`).href, new URL('../images/lab-loop.jpg', `${origin}/lab/`).href]
+      check(`${label}: it names the Julia demo's run lines, the Julia door's, and links each door's instructions`,
+        juliaLines.includes('make web julia') && juliaLines.includes('make run-julia')
+          && wide.julia.includes('make web julia and make run-julia, then http://localhost:3036/lab/')
+          && wide.pyRun === `${origin}/py/#run` && wide.jlRun === `${origin}/jl/#run`,
+        `${wide.julia} ${wide.pyRun} ${wide.jlRun}`);
+      const answers = await Promise.all([wide.replay, wide.overview, wide.pyRun.split('#')[0], wide.jlRun.split('#')[0], new URL('../video/lab-loop.mp4', `${origin}/lab/`).href, new URL('../images/lab-loop.jpg', `${origin}/lab/`).href]
         .map(async (u) => [u, u ? (await fetch(u, { method: 'HEAD' }).catch(() => ({ status: 0 }))).status : 0]));
       check(`${label}: the replay and the overview are its ways on, and they, the recording and its still answer 200`,
         wide.replay === `${origin}/stepper/` && wide.overview === `${origin}/` && answers.every(([, st]) => st === 200), answers.map(([u, st]) => `${u} ${st}`).join(', '));

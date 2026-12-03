@@ -9,7 +9,8 @@ read is typed against `api/` and `devices/`.
 |---|---|---|
 | `public/stepper/` | `GE.Stepper.Main` | nothing but static files: `data/` (built by `make stepper-data`) |
 | `public/lab/` | `GE.Main` | the API behind `/api` (`serve.mjs`) |
-| `public/index.html` | | nothing: the landing page, static HTML and `landing.css` |
+| `public/index.html` | | nothing: the hub, static HTML and `landing.css` (one inline script: old `/#anchors` to `/py/`) |
+| `public/py/index.html`, `public/jl/index.html` | | nothing: the two front doors, Python and Julia, static HTML and `landing.css` |
 | `public/how/` | | nothing: a page that sends its visitors to `stepper/#how` |
 
 Visitors read the Stepper as **The Relays**: its title, its heading and its

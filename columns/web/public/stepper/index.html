@@ -20,7 +20,7 @@
     <p class="rl-over">How the replay works</p>
     <h2 id="how-h">Where is the Python?</h2>
     <p class="rl-claim" id="how-answer">There is none here, and nothing is installed. The relays you are stepping through are running in your browser, from the same machine files and the same PureScript simulation that run in Python beside pandapower in the demo. Only pandapower's power-flow answers were recorded, from the demo, and this page replays them.</p>
-    <p class="rl-links"><a href="../#run">Run the demo yourself</a><a href="#app">Back to the replay</a></p>
+    <p class="rl-links"><a href="../py/#run">Run the demo yourself</a><a href="#app">Back to the replay</a></p>
   </div>
 
   <section id="how-why" aria-labelledby="how-why-h">
@@ -34,6 +34,7 @@
     <div class="rl-num">2</div>
     <h3 id="how-compilers-h">One source, two compilers</h3>
     <p>The same PureScript source is compiled twice: by Pythia (<code>purepy</code>) to Python, for the demo, and by <code>purs</code>, the standard compiler, to JavaScript, for this page. Both run the same protection simulation, <code>Grid.Protection.protect</code>, from the same two relay machine files.</p>
+    <p>The same analysis also runs in Julia, compiled by Jurist and driving PowerModels.jl in pandapower’s place: <a href="../jl/">the Julia demo</a>. The answers recorded here are pandapower’s.</p>
     <p>The simulation never calls pandapower itself. It asks a solver: an interface in the source with a few operations, describe the network and solve its power flow among them. In the demo the solver is pandapower. In the replay it is a recording (<code>Grid.Transcript.replaying</code>) that answers each question with the answer pandapower gave when it was asked the same question.</p>
         <figure class="arch" aria-labelledby="arch-cap">
           <!-- Wide: the demo on the left, the replay on the right, what they share between them. -->
@@ -188,7 +189,7 @@
       <li><b>Conformance vectors</b><p>Glassbox generates a table of each machine's behaviour. Node and Python each generate it again, and both must match the committed copy byte for byte. The vectors cover the default settings only, and the page's own bundle is not run against them: the replay check holds it.</p></li>
       <li><b>The page in a browser</b><p>This page is driven in a headless browser, served by a plain static file server with no API: the run on the page must be the demo's, event by event.</p></li>
     </ul>
-    <p class="rl-aside">Python and JavaScript agreeing says the source means the same on both. It does not say the model is right; <a href="../#limits">what the model is not</a> is on the front page.</p>
+    <p class="rl-aside">Python and JavaScript agreeing says the source means the same on both. It does not say the model is right; <a href="../py/#limits">what the model is not</a> is on the Python demo’s page.</p>
   </section>
 
   <section id="how-unrecorded" aria-labelledby="how-unrecorded-h">
@@ -205,7 +206,7 @@
     <div class="rl-num">6</div>
     <h3 id="how-cannot-h">What the replay cannot do</h3>
     <p>Anything outside the recorded choices: a load factor of your own, two lines out, a relay setting of your own, the N-1 sweep over all 41 lines. Each needs pandapower, asked live, and that is the demo.</p>
-    <p class="rl-links"><a href="../#run">Run the demo yourself</a><a href="#app">Back to the replay</a></p>
+    <p class="rl-links"><a href="../py/#run">Run the demo yourself</a><a href="#app">Back to the replay</a></p>
     <p class="rl-foot">Grid Explorer, a Hylograph exhibit. <a href="../">The front page</a>. <a href="https://github.com/afcondon/grid-explorer">Source on GitHub</a>. <a href="https://github.com/afcondon/Pythia">Pythia on GitHub</a>.</p>
   </section>
 </section>

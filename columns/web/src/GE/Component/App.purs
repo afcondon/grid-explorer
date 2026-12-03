@@ -254,8 +254,9 @@ render state = case state.phase of
 -- | The Lab with nothing answering at /api: the hosted copy of the site, or a
 -- | static server. Not an error page. It says what the Lab is and why it is
 -- | not here, shows a recording of it, says how to run it, and offers the
--- | replay. The run lines are the landing page's "Run the demo" (`index.html`,
--- | `#run`); `check/page.mjs` holds the two the same.
+-- | replay. The run lines are the Python door's "Run the demo" (`py/index.html`,
+-- | `#run`), and the Julia door's are named beside them (`jl/index.html`,
+-- | `#run`); `check/page.mjs` holds them the same.
 renderAway :: forall w i. HH.HTML w i
 renderAway =
   HH.div [ cls "ge-away", HP.id "no-api" ]
@@ -263,7 +264,7 @@ renderAway =
         [ HH.h1 [ cls "ge-away-title" ] [ HH.text "The Lab runs on your own machine" ]
         , HH.hr [ cls "ge-away-rule" ]
         , HH.p [ cls "ge-away-claim", HP.id "no-api-sentence" ]
-            [ HH.text "The Lab is the demo itself. It asks pandapower, a Python library, for every answer, so it runs where pandapower does: on your own machine. Nothing is wrong here; this copy of the site simply has no pandapower behind it." ]
+            [ HH.text "The Lab is the demo itself. It asks a power-flow library for every answer, pandapower in Python or PowerModels.jl in Julia, so it runs where they do: on your own machine. Nothing is wrong here; this copy of the site simply has no solver behind it." ]
         , HH.p [ cls "ge-away-links" ]
             [ HH.a [ cls "ge-away-primary", HP.href "#lab-run" ] [ HH.text "Run it yourself" ]
             , HH.a [ cls "ge-away-quiet", HP.href "../stepper/" ] [ HH.text "or try the replay in your browser" ]
@@ -299,7 +300,7 @@ renderAway =
         , HH.p_
             [ HH.text "The code is public: "
             , HH.a [ HP.href repositoryUrl, HP.id "lab-repository" ] [ HH.text "github.com/afcondon/grid-explorer" ]
-            , HH.text ". You need:"
+            , HH.text ". For the Python demo, with pandapower, you need:"
             ]
         , HH.ul [ cls "ge-away-needs", HP.id "lab-needs" ]
             [ HH.li_ [ HH.code_ [ HH.text "spago" ], HH.text ", ", HH.code_ [ HH.text "purs" ], HH.text ", ", HH.code_ [ HH.text "node" ], HH.text " and ", HH.code_ [ HH.text "uv" ] ]
@@ -323,6 +324,19 @@ renderAway =
             , HH.text " and this page comes alive: move the load factor, take out any line, change every relay setting, and read N-1 over all 41 lines, each answer solved by pandapower as you ask. The "
             , HH.a [ HP.href labInstallUrl ] [ HH.text "README" ]
             , HH.text " has the rest."
+            ]
+        , HH.p [ HP.id "lab-julia" ]
+            [ HH.text "Or the Julia demo, the same analysis with PowerModels.jl in pandapower’s place: "
+            , HH.code_ [ HH.text "make web julia" ]
+            , HH.text " and "
+            , HH.code_ [ HH.text "make run-julia" ]
+            , HH.text ", then "
+            , HH.code_ [ HH.text "http://localhost:3036/lab/" ]
+            , HH.text ". What each needs: "
+            , HH.a [ HP.href "../py/#run", HP.id "lab-to-py-run" ] [ HH.text "the Python demo" ]
+            , HH.text ", "
+            , HH.a [ HP.href "../jl/#run", HP.id "lab-to-jl-run" ] [ HH.text "the Julia demo" ]
+            , HH.text "."
             ]
         ]
     , HH.section [ cls "ge-away-section", HP.id "lab-onward", HP.attr (HH.AttrName "aria-labelledby") "lab-onward-title" ]
