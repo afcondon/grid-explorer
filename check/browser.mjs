@@ -17,3 +17,13 @@ export async function launch(executablePath) {
     return puppeteer.launch({ executablePath, headless: true, args: ['--no-sandbox'] });
   }
 }
+
+// A new tab with no stated preference for reduced motion, whatever the
+// machine's own setting: on GitHub's macOS runner the page's transition and
+// pulse did not run, as under "reduce", and the checks look for both. A check that
+// wants reduced motion asks for it on the tab afterwards.
+export async function newPage(browserOrContext) {
+  const page = await browserOrContext.newPage();
+  await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'no-preference' }]);
+  return page;
+}

@@ -57,7 +57,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { launch } from './browser.mjs';
+import { launch, newPage } from './browser.mjs';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const SHOTS = path.join(ROOT, 'build', 'page-screenshots');
@@ -129,7 +129,7 @@ try {
   fs.mkdirSync(SHOTS, { recursive: true });
 
   browser = await launch(CHROME);
-  const page = await browser.newPage();
+  const page = await newPage(browser);
   await page.setViewport({ width: 1440, height: 1000 });
   const errors = [];
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -676,7 +676,7 @@ try {
     const landingLines = plain((/<pre><code>([\s\S]*?)<\/code><\/pre>/.exec(landingRun) ?? ['', ''])[1].replace(/\n/g, '\u0000')).split('\u0000').map((l) => l.trim());
     const commandOf = (line) => line.split('#')[0].trim();
     const awayPage = async (origin, label, width) => {
-      const p = await browser.newPage();
+      const p = await newPage(browser);
       await p.setViewport({ width, height: 900 });
       await p.goto(`${origin}/lab/`, { waitUntil: 'networkidle0' });
       await p.waitForSelector('#no-api, #error-message, #diagram', { timeout: 15000 }).catch(() => null);
@@ -694,7 +694,7 @@ try {
           away: !!q('#no-api'), error: q('#error-message')?.textContent ?? null,
           heading: q('#no-api h1')?.textContent.trim() ?? '',
           sentence: q('#no-api-sentence')?.textContent.trim() ?? '',
-          video: v ? { src: v.getAttribute('src'), poster: v.getAttribute('poster'), autoplay: v.autoplay, loop: v.loop, muted: v.muted, inline: v.hasAttribute('playsinline'), shown: getComputedStyle(v).display !== 'none', paused: v.paused, time: v.currentTime } : null,
+          video: v ? { src: v.getAttribute('src'), poster: v.getAttribute('poster'), autoplay: v.autoplay, loop: v.loop, muted: v.muted, inline: v.hasAttribute('playsinline'), shown: getComputedStyle(v).display !== 'none', paused: v.paused, time: v.currentTime, ready: v.readyState, network: v.networkState, error: v.error?.code ?? 0, h264: v.canPlayType('video/mp4; codecs="avc1.640028"') } : null,
           still: q('#no-api .ge-away-still') ? getComputedStyle(q('#no-api .ge-away-still')).display !== 'none' : false,
           caption: q('#no-api figcaption')?.textContent.trim() ?? '',
           needs: [...document.querySelectorAll('#lab-needs li')].map((li) => li.textContent.replace(/\s+/g, ' ').trim()),
@@ -744,7 +744,7 @@ try {
     await awayChecks(`http://127.0.0.1:${lonePort}`, 'API down behind serve.mjs');
 
     // Reduced motion: the still, not the film.
-    const calm = await browser.newPage();
+    const calm = await newPage(browser);
     await calm.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
     await calm.goto(`http://127.0.0.1:${lonePort}/lab/`, { waitUntil: 'networkidle0' });
     await calm.waitForSelector('#no-api', { timeout: 15000 }).catch(() => null);
@@ -775,7 +775,7 @@ try {
     const brokenPort = await listen(broken);
     try {
       await awayChecks(`http://127.0.0.1:${hostedPort}`, 'a static host');
-      const failing = await browser.newPage();
+      const failing = await newPage(browser);
       await failing.goto(`http://127.0.0.1:${brokenPort}/lab/`, { waitUntil: 'networkidle0' });
       await failing.waitForSelector('#no-api, #error-message', { timeout: 15000 }).catch(() => null);
       const failed = await failing.evaluate(() => ({ away: !!document.querySelector('#no-api'), error: document.querySelector('#error-message')?.textContent ?? null }));
