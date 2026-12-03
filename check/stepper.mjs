@@ -233,7 +233,10 @@ try {
   const started = await panelNow();
   const ring = await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle);
   check('Start, clicked, closes it and puts the focus on the transport bar, with no ring', !started.open && started.focus === 'transport' && ring === 'none', `${JSON.stringify(started)} ${ring}`);
-  check('... and the browser remembers it was dismissed', (await page.evaluate(() => localStorage.getItem('grid-explorer.relays.opening-panel'))) === 'dismissed');
+  // The page writes this after it closes the panel, so wait for it rather
+  // than read it at once: on a slow runner the read could come first.
+  const remembered = await page.waitForFunction(() => localStorage.getItem('grid-explorer.relays.opening-panel') === 'dismissed', { timeout: 5000 }).then(() => true, () => false);
+  check('... and the browser remembers it was dismissed', remembered);
   const opening = pythonAnswer('out=9&lf=070&shedding=off&preset=defaults');
   const entries = opening.timeline.entries;
   check('the page opens on line 9 out at 0.70, shedding off, default settings: one quiet line', (await text('#story-title')) === 'Line 9 out · load factor 0.70 · shedding off · default settings', await text('#story-title'));

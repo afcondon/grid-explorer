@@ -4,7 +4,7 @@
 
 A demo of [Pythia](https://github.com/afcondon/Pythia), a Python backend for
 PureScript. The website, with a replay you can step through in your browser:
-**https://grid-explorer.pages.dev**
+**https://grid-explorer.hylograph.net**
 
 N-1 contingency analysis, a simulation of protection relays acting over time,
 and topology metrics, over pandapower's `case30` (the MATPOWER case, a
