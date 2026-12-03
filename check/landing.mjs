@@ -68,7 +68,7 @@ const section = (id) => (new RegExp(`<section id="${id}"[\\s\\S]*?</section>`).e
 check('it links to The Relays (stepper/), the Lab and how the replay works (stepper/#how), relatively, and not to the old how/',
   html.includes('href="stepper/"') && html.includes('href="lab/"') && html.includes('href="stepper/#how"') && !html.includes('href="how/"'));
 check('its claim names Pythia and pandapower, and the line under it says why pandapower and that the demo runs on your machine',
-  /<p class="claim">A demo of Pythia, a Python backend for PureScript\. Write PureScript; use pandapower\.<\/p>/.test(html)
+  /<p class="claim">A demo of <a href="https:\/\/github\.com\/afcondon\/Pythia">Pythia<\/a>, a Python backend for PureScript\. Write PureScript; use pandapower\.<\/p>/.test(html)
   && /<p class="held">pandapower is a power-systems library with no equivalent in JavaScript\. The demo runs on your own machine/.test(html));
 check('it leads with running the demo, not with the replay',
   /<div class="head">[\s\S]*?<p class="lead-links"><a class="primary" href="#run">/.test(live));

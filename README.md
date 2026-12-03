@@ -2,6 +2,10 @@
 
 **PureScript judges the network; pandapower does the physics.**
 
+A demo of [Pythia](https://github.com/afcondon/Pythia), a Python backend for
+PureScript. The website, with a replay you can step through in your browser:
+**https://grid-explorer.pages.dev**
+
 N-1 contingency analysis, a simulation of protection relays acting over time,
 and topology metrics, over pandapower's `case30` (the MATPOWER case, a
 modified IEEE 30-bus system), with a page to drive them: move the load
