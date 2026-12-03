@@ -34,10 +34,12 @@ Each release carries two ready-to-run archives: the program already
 compiled, the pages already built, with a start script that serves both
 from one process. Neither needs Node, PureScript or Haskell.
 
-- **`grid-explorer-python-<version>.tar.gz`** needs only Python 3.12:
-  `python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt &&
-  .venv/bin/python run.py`, then http://localhost:3034/.
-- **`grid-explorer-julia-<version>.tar.gz`** needs only Julia 1.12 or later:
+- **`grid-explorer-python-<version>.tar.gz`** needs only Python 3.12,
+  3.13 or 3.14: `python3 run.py` (the first run makes `.venv` and installs
+  the pinned packages, wheels only), then http://localhost:3034/. On any
+  other Python it says which to use and stops.
+- **`grid-explorer-julia-<version>.tar.gz`** needs only Julia 1.13 (1.13.3
+  is the version checked):
   `julia run.jl` (the first run installs the pinned packages, a few
   minutes), then http://localhost:3036/.
 
@@ -51,10 +53,14 @@ from what `make` built, named by `git describe --tags --always --dirty`;
 `make check` checks both (`bundle/check.py`): every generated file in the
 archive must be byte for byte a fresh compile of the source, every other
 file the repository's, and nothing else in it; then it is unpacked outside
-the repository, set up with only what its README says (a new venv; an
-empty Julia depot), started on a spare port, and its answers to six API
-requests must be the repository's build's, text for text, its pages the
-archive's files, and `check/page.mjs` must pass against it.
+the repository, set up with only what its README says (`python3 run.py`
+under each of 3.12, 3.13 and 3.14, each in a fresh copy; `julia run.jl`
+with an empty Julia depot), started on a spare port, and its answers to six
+API requests must be the repository's build's (made under 3.12), text for
+text, its pages the archive's files, and `check/page.mjs` must pass against
+it. Under Python 3.11, `run.py` must stop with one sentence and install
+nothing. Python 3.15 is refused too: the pinned NumPy and pandas have no
+wheels for it.
 
 ## Build, check, run
 
@@ -80,7 +86,7 @@ Nix: this list is the one a machine follows.
 |---|---|---|
 | Node and npm | 22 | nodejs.org, or your package manager |
 | `purs`, `spago`, `esbuild` | 0.15.17, 1.0.5, 0.27.2 | `npm install -g purescript@0.15.17 spago@1.0.5 esbuild@0.27.2` |
-| Python | 3.12 | python.org, or your package manager (`uv` can also fetch it) |
+| Python | 3.12 for the build (`.python-version`); the Python bundle's check also needs 3.11, 3.13 and 3.14 | python.org, or your package manager (`uv python install 3.13` and so on) |
 | [`uv`](https://docs.astral.sh/uv/) | latest | `curl -LsSf https://astral.sh/uv/install.sh \| sh` |
 | GHC and Stack (to build purepy) | GHC 9.8.4 | [GHCup](https://www.haskell.org/ghcup/): `ghcup install ghc 9.8.4 && ghcup set ghc 9.8.4`, and `ghcup install stack` |
 | Pythia (purepy) | the commit in `compilers.env` | `git clone https://github.com/afcondon/Pythia && cd Pythia && git checkout <PYTHIA_COMMIT> && stack build --copy-bins --local-bin-path ~/.local/bin` |

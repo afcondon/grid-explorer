@@ -1,5 +1,6 @@
 # Everything `make` needs, each from its ordinary installer: Node and npm
-# (purs, spago, esbuild), Python 3.12 and uv, the purepy (and purejl) built
+# (purs, spago, esbuild), Python 3.12 (and 3.11, 3.13, 3.14 for the Python
+# bundle's check) and uv, the purepy (and purejl) built
 # by the `compilers` job at the commits compilers.env pins, and Julia where
 # asked. No Nix.
 name: Toolchain
@@ -42,7 +43,13 @@ runs:
 
     - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
-        python-version: "3.12"
+        # Every Python the bundle check runs run.py under (bundle/check.py),
+        # and 3.11, which it must refuse; the last is the default, 3.12.
+        python-version: |
+          3.11
+          3.13
+          3.14
+          3.12
 
     - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       with:

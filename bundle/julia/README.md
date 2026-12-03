@@ -5,8 +5,9 @@ pandapower's `case30`, written in PureScript and compiled to Julia by
 [Jurist](https://github.com/afcondon/Jurist), with
 [PowerModels.jl](https://github.com/lanl-ansi/PowerModels.jl) doing the
 power flows. This archive is the program already compiled, with its pages
-already built: you need **Julia 1.12 or later** and nothing else (no Node, no
-PureScript, no Haskell, no Python).
+already built: you need **Julia 1.13** and nothing else (no Node, no
+PureScript, no Haskell, no Python). 1.13.3 is the version it is checked on,
+and the one `Manifest.toml` was resolved with; 1.12 has not been tried.
 
 ## Run it
 
