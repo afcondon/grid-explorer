@@ -142,6 +142,12 @@ default) and 2.0e-13 (1.5, line 23 out).
 | `check-julia-api` (`check/julia_api.py`) | the Julia API against the Python API, live, 313 requests: N-1 at every tenth from 0.1 to 3.0, networks and metrics at nine load factors, each of 41 branches out at six operating points with and without shedding, settings variants, a run that ends `solver-failed`, and refusals (400, 404, 405, 413) | statuses, keys, array lengths, strings, booleans, and numbers that are not a solver's (ids, counts, times, settings) **exactly**; so every verdict, ranking, timeline and refusal. A solver's numbers **to a tolerance**: within 1e-5 of each other, or 1e-6 apart |
 | `check-julia-case` | `case/case30.m` against pandapower's case30 now | **exactly** |
 
+The Lab in a browser against this API: `make check-bundle-julia` (in `make
+check` where Julia runs) starts the Julia bundle and runs `check/page.mjs`
+against it, the same drive of the page as against the Python API; and the
+page says which backend it is talking to (`/api/backend`, Julia, Jurist,
+PowerModels.jl).
+
 The tolerance is three times the worst relative difference measured over
 the request set and the 525 solver calls of the scenarios (3.3e-6, above);
 the absolute floor of 1e-6 (a millionth of a MW, a percent or a per-unit
@@ -232,7 +238,4 @@ those rows have no tax.
   collapse converges; nothing here looks for such a case.
 - **Concurrency.** The server answers one request at a time; a protection
   run holds it for tens of milliseconds.
-- **The Lab against this API in a browser.** The API answers the Lab's
-  requests with the Python API's answers (above), but `check/page.mjs` was
-  not run against it.
 - **Julia versions.** Built and checked with Julia 1.13.3 only.

@@ -433,7 +433,16 @@ curl -s 'localhost:3033/api/metrics?loadFactor=0.7'      # topology + loading
 curl -s -X POST localhost:3033/api/protection \
   -H 'Content-Type: application/json' \
   -d '{"forcedOut": [9], "loadFactor": 0.7}'             # protection, over time
+curl -s 'localhost:3033/api/backend'                     # which backend answers
 ```
+
+`/api/backend` (`Grid.Api.backendCodec`) names the backend:
+`{"language": "Python", "compiler": "Pythia", "solver": "pandapower"}` here,
+`{"language": "Julia", "compiler": "Jurist", "solver": "PowerModels.jl"}`
+from the Julia column. The Lab's opening lines say what it says. It is a
+route of its own so that no other answer differs between the two backends;
+`check/julia_api.py` leaves it out of the 313 compared requests and holds it,
+by name, to differ.
 
 The protection request (`Grid.Api.protectionRequestCodec`):
 
@@ -482,8 +491,9 @@ GE_WEB_PORT=3034 GE_API_PORT=3033 node serve.mjs               # binds 0.0.0.0
 
 `GE_API_HOST` and `GE_WEB_HOST` change the interfaces. `GE_STATIC_DIR`
 (e.g. `columns/web/public`) has the API serve the pages itself, as a plain
-static host would, so one process and no Node; then `/` is the landing page
-rather than the API's index. That is how the bundles run. The API reads the
+static host would, so one process and no Node; then `/` is the site's
+front page (the hub, with both doors at `/py/` and `/jl/`) rather than the
+API's index. That is how the bundles run. The API reads the
 device artifacts once, at start-up, from `GE_MACHINES_DIR` (default
 `devices/machines`, relative to the repository root, where it is started); a
 machine that does not decode, or a layout the host cannot run, stops it with

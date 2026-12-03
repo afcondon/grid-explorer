@@ -299,7 +299,7 @@ get app path handler = runFn3 getImpl app path handler</code></pre>
 
       <h3>What it costs</h3>
       <ul class="notes costs">
-        <li id="cost-code"><b>More code</b><p>About five times the plain-Python reference: <span data-sum="lines">4,813</span> lines of PureScript and <span data-sum="seam">434</span> of Python, against <span data-sum="reference">1,054</span>. The reference does less, so the comparison is rough.</p>
+        <li id="cost-code"><b>More code</b><p>About five times the plain-Python reference: <span data-sum="lines">4,847</span> lines of PureScript and <span data-sum="seam">434</span> of Python, against <span data-sum="reference">1,054</span>. The reference does less, so the comparison is rough.</p>
           <details>
             <summary>Details</summary>
           <div class="table-wrap">
@@ -308,7 +308,7 @@ get app path handler = runFn3 getImpl app path handler</code></pre>
             <tbody>
               <tr data-count="native/grid_native.py native/protection_native.py"><th scope="row">Plain Python: the reference<span>native/grid_native.py, protection_native.py</span></th><td data-kind="lines">1,054</td><td data-kind="code">829</td></tr>
               <tr data-count="core/src devices/src"><th scope="row">PureScript: the analysis and the relays<span>core/src, devices/src</span></th><td data-kind="lines">3,568</td><td data-kind="code">2,494</td></tr>
-              <tr data-count="api/src columns/python/src"><th scope="row">PureScript: the API contract and the server<span>api/src, columns/python/src</span></th><td data-kind="lines">1,245</td><td data-kind="code">866</td></tr>
+              <tr data-count="api/src columns/python/src"><th scope="row">PureScript: the API contract and the server<span>api/src, columns/python/src</span></th><td data-kind="lines">1,279</td><td data-kind="code">886</td></tr>
               <tr data-count="columns/python/ffi-py/Grid_Pandapower_foreign.py"><th scope="row">Python behind the binding<span>Grid_Pandapower_foreign.py</span></th><td data-kind="lines">434</td><td data-kind="code">292</td></tr>
             </tbody>
           </table>
@@ -416,6 +416,7 @@ make check    # the machines; JavaScript against Python; the API
 make run      # API on 127.0.0.1:3033, pages on http://localhost:3034</code></pre>
       <p>Then open <code>http://localhost:3034/lab/</code>. Nothing built is committed: <code>make</code> produces the Python and the page bundles from the source every time.</p>
       <!-- download: a ready-to-run bundle of the Python demo will be linked here (branch run-bundles). No link until it is published. -->
+      <p>After <code>make</code>, <code>make bundles</code> packs a ready-to-run archive of the demo in <code>dist/</code>.</p>
       <p class="lead-links"><a class="secondary" href="../lab/">Open the Lab</a> <span class="aside">Without the demo running, it shows a recording and how to run it.</span></p>
     </section>
 

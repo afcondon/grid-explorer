@@ -287,6 +287,9 @@ p.aside { font-size: 15px; line-height: calc(var(--b) * 3); }
   .jl .page { order: 1; }
 }
 
+/* figures and "N-1" are never broken across lines */
+[data-figure], .nw { white-space: nowrap; }
+
 /* the Julia door's two directions, side by side where both fit */
 .both { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 calc(var(--b) * 4); margin: 0 0 calc(var(--b) * 2); }
 @media (min-width: 640px) { .both { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }

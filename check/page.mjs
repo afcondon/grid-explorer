@@ -317,6 +317,15 @@ try {
       (await text('#run-conditions')) === 'Load factor 0.70, under-voltage shedding off. Relays at their defaults.', await text('#run-conditions'));
   }
   const lede = await text('.ge-lede');
+  // Which backend answers is the API's to say, and the page says what it says.
+  const backendAnswer = await (await fetch(`${pageUrl}/api/backend`)).json().catch(() => ({}));
+  const known = { Python: ['Pythia', 'pandapower'], Julia: ['Jurist', 'PowerModels.jl'] };
+  const b = backendAnswer.data ?? {};
+  check(`the API says which backend answers (${b.language}, ${b.compiler}, ${b.solver}), and the Lab's opening lines say it`,
+    backendAnswer.success === true && JSON.stringify(Object.keys(b).sort()) === '["compiler","language","solver"]'
+      && JSON.stringify(known[b.language]) === JSON.stringify([b.compiler, b.solver])
+      && (await text('#backend')) === `The analysis is PureScript compiled to ${b.language} by ${b.compiler}; ${b.solver} solves the power flows.`,
+    `${JSON.stringify(backendAnswer)}; ${await text('#backend')}`);
   check('the page says case30, the MATPOWER case, and not "the IEEE 30-bus test network"',
     lede.includes('case30') && lede.includes('MATPOWER') && !(await page.evaluate(() => document.body.textContent)).includes('IEEE 30-bus test network'), lede);
   const points = await text('#operating-points');
