@@ -16,6 +16,7 @@
 module GE.Shell
   ( Page(..)
   , masthead
+  , mastheadWith
   , labInstallUrl
   , repositoryUrl
   , replayBadge
@@ -45,10 +46,16 @@ labInstallUrl = repositoryUrl <> "#build-check-run"
 -- | the current one marked. The Stepper's carries the replay badge between
 -- | them, so the badge takes no line of its own.
 masthead :: forall w i. Page -> HH.HTML w i
-masthead current =
+masthead current = mastheadWith current []
+
+-- | The header with a page's own small items after the badge: the
+-- | Stepper's "About", which reopens its opening panel.
+mastheadWith :: forall w i. Page -> Array (HH.HTML w i) -> HH.HTML w i
+mastheadWith current extras =
   HH.header [ HP.class_ (HH.ClassName "ge-masthead") ]
     ( [ HH.a [ HP.class_ (HH.ClassName "ge-masthead-name"), HP.href "../" ] [ HH.text "Grid Explorer" ] ]
         <> (if current == Stepper then [ replayBadge ] else [])
+        <> extras
         <> [ pages ]
     )
   where

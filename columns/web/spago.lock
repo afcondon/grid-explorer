@@ -36,6 +36,7 @@
             "codec-argonaut",
             "effect",
             "either",
+            "exceptions",
             "foldable-traversable",
             "foreign",
             "foreign-object",
@@ -63,6 +64,7 @@
             "web-dom",
             "web-events",
             "web-html",
+            "web-storage",
             "web-uievents"
           ]
         },

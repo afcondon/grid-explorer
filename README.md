@@ -158,12 +158,39 @@ backends. It does not say the model is right.
 `stepper/` directory served alone, though then the section below the replay
 falls back to system type and its picture is missing). Its visible name is
 **The Relays**. Its job, in order: let a curious programmer play with the
-replay at once, then answer the question that raises. So it opens on its
-name and three sentences for someone who has not met a relay (a small grid
-of 30 buses and 41 lines; take one line out and the others carry its power;
-a relay on each line trips it if the overload lasts too long, may reclose,
-and locks out), then what can be varied, which is exactly what was recorded,
-then the replay. The badge in the masthead says "A replay: no Python is
+replay at once, then answer the question that raises. It is a teaching
+page, so it leads through one thing at a time, pictures first, with the
+steps as the thing to press. A cold visit opens a panel over the page
+while the replay loads (a native `<dialog>`, modal): the page's name, three
+sentences for someone who has not met a relay (a small grid of 30 buses,
+the points where lines meet, and 41 lines; take one line out and the others
+carry its power; a relay on each line trips it if the overload lasts too
+long, may reclose, and locks out), and one sentence on what can be varied,
+which is the 2,624 runs that were recorded. At its foot "Loading the
+replay…" pulses (not under reduced motion) until the replay is in, then
+becomes Start. Its ×, Escape and a click outside close it at any time. It
+does not open when the address names a run or `#how`, nor again in a
+browser that has dismissed it (`localStorage`, read and written in `try`;
+without storage it simply shows each time); the masthead's "About" opens
+it again. Measured on the Mini, cold cache, from `serve.mjs` (which does
+not gzip): Start appears about 0.93 s after the request, of which about
+0.9 s is the page computing the run and drawing it (the files are in by
+45 ms); at 9 Mbit/s and 60 ms it is about 2.0 s, at 1.6 Mbit/s and 150 ms
+about 5.6 s, with the panel itself up at 0.7 s and 3.3 s (it is drawn by
+the bundle, so it cannot come before the bundle).
+
+Under the masthead, the run chooser: the run's title and the four choices.
+Then the transport bar, which sticks to the top of the window: the time,
+"event n of N", first, back, Play, forward, last, the scrubber, and one line
+on what just happened (the current event's headline) with the served, shed
+and lost totals at that moment. Below it two columns at laptop width. On
+the left, the network at this event, as large as a 1440 x 900 first screen
+leaves room for (its key folded under it), then every event: the timeline
+lanes and the list, the current event's row opened out with what the event
+did and why (and, at the last event, how the run ends). On the right,
+sticky beside both, the machine of the current event's device, in a quieter
+style, with its key and how it is drawn folded under it. On a phone, one
+column: the network, the machine, every event, the bar still sticky. The badge in the masthead says "A replay: no Python is
 running here." and links to `#how`, the section below the replay that
 opens on "Where is the Python?" and answers it: nothing is installed; the
 relays you are stepping through are running in your browser, from the same
@@ -208,30 +235,30 @@ gzipped; the answers were not trimmed, so the byte-for-byte check holds
 exactly. Recording takes about 80 s on the Mini, one process per load
 factor.
 
-**What it shows.** The timeline is the hero: one lane per device that
-moves, its states over the run (a thin rule while resting, light while a
-deadline runs, dark when final: tones derived from the artifact), the moves
-ticked, the move on the cursor ringed, the future pale. Step forward and
-back, play, scrub, or click a move. Beside it, the event in words: which
-device, which transition, the event or deadline that set it off, the guard
-that held and those that did not, with their values (evaluated by
-Glassbox's own `evalGuard` on the device's world at that moment), what
-entering the state does, and what alarm is now pending. Under that, the
-state machine of the current event's device (or a kept one: click its
-lane), drawn from its artifact by `Glassbox.Draw.Machine`, with the state
-it is in filled, the move just taken heavy, a running deadline dark with
-its due time under its name, and the disturbance's edges dotted, faint and
-unnamed; a key under it names each mark. The drawing is shown at its own
-size, never scaled, so its labels are 13 px and its state names 15 px: at
-1440 px wide the right column is 660 px and the machine is laid out left
-to right beside the timeline, all of it (timeline, the event's words and
-the machine) in the first 900 px; where the column is narrower it is laid
-out top to bottom; on a phone top to bottom at 12 and 14 px, scrolling
-sideways inside its box (it is about 420 px wide), which keeps the state
-the machine is in in view. Below the timeline, the single-line diagram at
-that event. Choose the first
-outage from the list or by clicking a line, the load factor, shedding and
-preset. The URL fragment holds the state.
+**What it shows.** The network is the large picture; the timeline lanes
+are one lane per device that moves, its states over the run (a thin rule
+while resting, light while a deadline runs, dark when final: tones derived
+from the artifact), the moves ticked, the move on the cursor ringed, the
+future pale. Step forward and back, play, scrub, or click a move. The
+current event's row in the list says which device, which transition, the
+event or deadline that set it off, the guard that held and those that did
+not, with their values (evaluated by Glassbox's own `evalGuard` on the
+device's world at that moment), what entering the state does, and what
+alarm is now pending. The state machine of the current event's device (or
+a kept one: click its lane) is drawn from its artifact by
+`Glassbox.Draw.Machine`, with the state it is in filled, the move just
+taken heavy, a running deadline dark with its due time under its name, and
+the disturbance's edges dotted, faint and unnamed; its key names each mark.
+The drawing is shown at its own size, never scaled, so its labels are at
+least 12 px and its state names at least 14 px; in the 420 px column it is
+laid out top to bottom, and on a phone it scrolls sideways inside its box,
+keeping the state the machine is in in view. Choose the first outage from
+the list or by clicking a line, the load factor, shedding and preset. The
+URL fragment holds the state; following a link down the page (`#how`) puts
+the run back in it, so a reload opens on the same run. The keys (arrows,
+Home, End, space) step the replay unless focus is in a field or in `#how`,
+or `#how`'s top is above the middle of the window: then they are the
+browser's.
 
 **It opens on** line 9 out at 0.70, shedding off, defaults: the Lab's
 opening run. At the default operating point it is the one single outage
@@ -251,10 +278,18 @@ characters); a recording with one loading altered by 0.5 fails it.
 http.server` (no API) and drives the page in headless Chrome: the opening,
 every one of its 18 events (clock, count, list, the machine view's device,
 lit state and marked move, against Python's timeline), the trip's and the
-pick-up's explanations, the page's name, introduction and recorded choices
-above the controls and `#how` below the replay, the badge's one link to
-`#how` (followed, and `/stepper/#how` opened cold), a kept lane, play, an
-outage clicked on the diagram,
+pick-up's explanations; the opening panel (modal on a cold visit, its
+words, "Loading the replay…" pulsing and no Start while the recording is
+held back, Start once it is in, focus, ×, Escape, a click outside, About,
+not again once dismissed, not on a link to a run or to `#how`, no pulse
+under reduced motion, and the page working where storage throws); the
+order of the page (chooser, bar, network, every event, `#how`), the bar
+sticky with the machine stuck beside it, no "How the run ends" box, only
+the current row opened out, the network and the machine whole in the first
+900 px and the network more than twice the machine's area; the badge's one
+link to `#how` (followed, keeping the run in the address through a reload,
+and `/stepper/#how` opened cold); the keys left to the browser while `#how`
+is read; a kept lane, play, an outage clicked on the diagram,
 load factor 1.00, shedding and a preset (each against Python's run), two
 unrecorded states, 390 px with nothing off the side, the directory served
 alone, and no browser errors. Both are in `make check`.

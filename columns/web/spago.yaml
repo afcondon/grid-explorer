@@ -22,6 +22,7 @@ package:
     - codec-argonaut
     - effect
     - either
+    - exceptions
     - foldable-traversable
     - foreign-object
     - glassbox
@@ -49,6 +50,7 @@ package:
     - web-dom
     - web-events
     - web-html
+    - web-storage
     - web-uievents
 
 workspace:

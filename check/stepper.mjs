@@ -199,36 +199,66 @@ try {
   // The bottom of an element on the page, scrolled to the top.
   const bottomOf = (sel) => page.$eval(sel, (el) => el.getBoundingClientRect().bottom + window.scrollY);
 
-  // 0. the opening
+  // 0. the opening: a cold visit (this browser has no storage yet) opens
+  // the panel over the page, which says what the page is and offers Start
+  // once the replay is in.
   await page.goto(`${site.url}/stepper/`, { waitUntil: 'networkidle0' });
   await page.waitForSelector('#lanes svg');
+  await page.waitForSelector('#about-start');
+  await settle();
+  const panelNow = () => page.evaluate(() => {
+    const d = document.querySelector('#about-panel');
+    return { open: d?.open ?? false, modal: d ? d.matches(':modal') : false, focusInside: d ? d.contains(document.activeElement) : false, focus: document.activeElement?.id ?? null };
+  });
+  const cold = await panelNow();
+  check('a cold visit opens the panel as a modal dialog, labelled, with the focus inside it, on Start once the replay is in',
+    cold.open && cold.modal && cold.focusInside && cold.focus === 'about-start'
+      && (await page.$eval('#about-panel', (d) => d.tagName === 'DIALOG' && d.getAttribute('aria-labelledby') === 'about-title')), JSON.stringify(cold));
+  const about = await text('#about');
+  check('the panel says, for someone who has not met a relay, what the grid is (buses glossed) and what a relay does',
+    (await text('#about-title')) === 'The Relays'
+      && ['30 buses (the points where lines meet; think of substations) joined by 41 lines', 'Take one line out', 'A relay on each line trips it if the overload lasts too long', 'reclose', 'locks it out'].every((w) => about.includes(w)), about);
+  const vary = await text('#about-vary');
+  check('... and in one sentence what can be varied, the 2,624 runs that were recorded, then to step',
+    ['the line that goes out', 'how heavily the grid is loaded', 'shed load', 'settings', 'the 2,624 runs that were recorded', 'step through'].every((w) => vary.includes(w)), vary);
+  check('the page has no introduction or "The Relays" heading of its own: it is in the panel',
+    (await page.$('#page-name')) === null && (await page.$('#recorded-space')) === null && (await page.$('.st-intro')) === null);
+  await page.screenshot({ path: path.join(SHOTS, 'stepper-panel-1440.png') });
+  await page.click('#about-start');
+  await settle();
+  const started = await panelNow();
+  check('Start closes it and puts the focus on the next-event button', !started.open && started.focus === 'step-forward', JSON.stringify(started));
+  check('... and the browser remembers it was dismissed', (await page.evaluate(() => localStorage.getItem('grid-explorer.relays.opening-panel'))) === 'dismissed');
   const opening = pythonAnswer('out=9&lf=070&shedding=off&preset=defaults');
   const entries = opening.timeline.entries;
   check('the page opens on line 9 out at 0.70, shedding off', (await text('#story-title')) === 'Line 9 out at load factor 0.70, shedding off', await text('#story-title'));
   check('... with the relays at their defaults', await page.$eval('#preset-defaults', (el) => el.getAttribute('aria-pressed') === 'true'));
   check('... at its first event, of as many as Python\'s run has', (await text('#event-count')) === `event 1 of ${entries.length}`, await text('#event-count'));
-  check('the page is called The Relays: its title, its heading, and its tab',
-    (await page.title()) === 'The Relays · Grid Explorer' && (await text('#page-name')) === 'The Relays'
-      && (await text('#tab-stepper')) === 'The Relays' && (await page.$eval('#tab-stepper', (el) => el.getAttribute('aria-current'))) === 'page',
-    `${await page.title()} | ${await text('#page-name')} | ${await text('#tab-stepper')}`);
-  const about = await text('#about');
-  check('above the controls it says, for someone who has not met a relay, what the grid is and what a relay does',
-    ['30 buses joined by 41 lines', 'Take one line out', 'A relay on each line trips it if the overload lasts too long', 'reclose', 'locks it out'].every((w) => about.includes(w)), about);
-  const vary = await text('#recorded-space');
-  check('... and what can be varied, which is what was recorded: the line out, the eight load factors, shedding, the four relay settings, 2,624 runs',
-    ['any one of the 41', '0.70, 0.80, 0.90, 0.95, 1.00, 1.05, 1.10, 1.20', 'shedding, off or on', 'defaults, no reclose, three recloses, 4 s trip delay', '2,624 runs', 'the demo\'s Lab'].every((w) => vary.includes(w)), vary);
-  const placed = await page.evaluate(() => {
-    const top = (sel) => document.querySelector(sel).getBoundingClientRect().top;
-    return { about: top('#about'), controls: top('.st-controls'), how: top('#how'), lanes: top('#lanes') };
+  check('the page is called The Relays: its title and its tab',
+    (await page.title()) === 'The Relays · Grid Explorer' && (await text('#tab-stepper')) === 'The Relays' && (await page.$eval('#tab-stepper', (el) => el.getAttribute('aria-current'))) === 'page',
+    `${await page.title()} | ${await text('#tab-stepper')}`);
+  const order = await page.evaluate(() => {
+    const top = (sel) => document.querySelector(sel)?.getBoundingClientRect().top ?? null;
+    return { chooser: top('.st-controls'), bar: top('#transport'), network: top('#network'), every: top('#every-event'), machine: top('#machine'), how: top('#how') };
   });
-  check('the introduction is above the controls, and #how below the replay',
-    placed.about < placed.controls && placed.how > placed.lanes, JSON.stringify(placed));
+  check('in order: the chooser, the transport bar, the network, every event, then #how; the machine beside the network',
+    order.chooser < order.bar && order.bar < order.network && order.network < order.every && order.every < order.how && order.machine < order.every, JSON.stringify(order));
   const claim = await text('#how-answer');
   check('#how says the relays run in the browser, from the same machine files and simulation, and that only the power flows were recorded, from the demo',
     claim.includes('nothing is installed') && claim.includes('running in your browser') && claim.includes('same machine files') && claim.includes('PureScript simulation') && claim.includes('Only pandapower\'s power-flow answers were recorded, from the demo'), claim);
   check('it fetched nothing under /api, and the recording for 0.70 only',
     !asked.some((p) => p.startsWith('/api')) && asked.filter((p) => /\/data\/lf-/.test(p)).every((p) => p.endsWith('lf-070.json')), asked.filter((p) => p.includes('data')).join(' '));
-  check('the run on the page is Python\'s: how it ends', (await text('#termination')).startsWith('At 9.000 s every device is at rest'), await text('#termination'));
+  const sticky = await page.evaluate(() => getComputedStyle(document.querySelector('#transport')).position);
+  await page.evaluate(() => document.querySelector('#every-event').scrollIntoView());
+  await settle();
+  const stuck = await page.evaluate(() => ({ bar: Math.round(document.querySelector('#transport').getBoundingClientRect().top), side: Math.round(document.querySelector('.st-side').getBoundingClientRect().top), barBottom: Math.round(document.querySelector('#transport').getBoundingClientRect().bottom) }));
+  check('the transport bar sticks to the top of the window while the replay scrolls, and the machine stays beside it, below the bar',
+    sticky === 'sticky' && stuck.bar === 0 && stuck.side >= stuck.barBottom && stuck.side < 300, `${sticky} ${JSON.stringify(stuck)}`);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  check('there is no "How the run ends" box', (await page.$('#ending')) === null && !(await page.evaluate(() => document.body.textContent.includes('How the run ends'))));
+  check('the current event\'s row is opened out with its reasons, and no other row is',
+    (await page.$$eval('#events .ge-event', (rows) => rows.filter((r) => r.querySelector('ul')).map((r) => r.classList.contains('is-current')))).join() === 'true'
+      && (await page.$$('#now-reasons')).length === 1 && (await page.$('#events .is-current #now-reasons')) !== null);
   await shot('stepper-opening-1440.png');
 
   // 1. step through the whole run
@@ -257,6 +287,7 @@ try {
     }
     }
   check(`at each of the ${entries.length} events the clock, the count, the list and the machine view are the timeline's`, mismatches.length === 0, mismatches.slice(0, 4).join('; '));
+  check('the run on the page is Python\'s: at its last event the opened-out row says how it ends', (await text('#termination')).startsWith('At 9.000 s every device is at rest'), await text('#termination'));
   const moves = entries.filter((e) => e.type === 'device-moved' && e.device === 'oc-39').map((e) => [e.time, e.to]);
   check('the story: oc-39 picks up at 0 s, trips at 2.0 s, recloses at 7.0 s, picks up, and locks out at 9.0 s',
     same(moves, [[0, 'picked-up'], [2000, 'tripped'], [7000, 'reclosing'], [7000, 'picked-up'], [9000, 'locked-out']]), JSON.stringify(moves));
@@ -376,6 +407,125 @@ try {
     await fresh.close();
   }
 
+  // 5c. The fragment and the keys. Following a link down the page keeps the
+  // run in the address, so a reload opens on it; the page's keys step the
+  // replay only while the replay is what is being read.
+  {
+    const p = await browser.newPage();
+    p.on('pageerror', (e) => errors.push(e.message));
+    await p.setViewport({ width: 1440, height: 900 });
+    await p.goto(`${site.url}/stepper/#out=27&lf=070&shedding=off&preset=defaults`, { waitUntil: 'networkidle0' });
+    await p.waitForSelector('#lanes svg');
+    await p.waitForFunction(() => getComputedStyle(document.querySelector('#replay-badge')).opacity > 0.95);
+    await p.click('#replay-badge a');
+    await new Promise((r) => setTimeout(r, 400));
+    const followed = await p.evaluate(() => ({ hash: location.hash, how: Math.round(document.querySelector('#how').getBoundingClientRect().top) }));
+    check('following "How this works" brings #how into view and keeps the run in the address',
+      followed.hash === '#out=27&lf=070&shedding=off&preset=defaults' && followed.how >= -1 && followed.how < 200, JSON.stringify(followed));
+    const count = () => p.$eval('#event-count', (el) => el.textContent);
+    const before = await count();
+    const y0 = await p.evaluate(() => window.scrollY);
+    await p.keyboard.press('ArrowRight');
+    await p.keyboard.press('End');
+    await new Promise((r) => setTimeout(r, 400));
+    const y1 = await p.evaluate(() => window.scrollY);
+    check('while #how is being read, the arrows and End are the browser\'s: the run does not step, and End scrolls', (await count()) === before && y1 > y0, `${before} -> ${await count()}, scroll ${y0} -> ${y1}`);
+    await p.reload({ waitUntil: 'networkidle0' });
+    await p.waitForSelector('#lanes svg');
+    check('... and a reload opens on the same run', (await p.$eval('#story-title', (el) => el.textContent)).startsWith('Line 27 out'), await p.$eval('#story-title', (el) => el.textContent));
+    await p.evaluate(() => window.scrollTo(0, 0));
+    await new Promise((r) => setTimeout(r, 200));
+    await p.keyboard.press('ArrowRight');
+    await new Promise((r) => setTimeout(r, 200));
+    check('... with the replay in view, the right arrow steps', (await count()).startsWith('event 2 of'), await count());
+    await p.close();
+  }
+
+  // 5d. The opening panel's other ways, each in a browser with no storage.
+  const coldPage = async (fragment = '', { hold = false, reduced = false, brokenStorage = false } = {}) => {
+    const context = await browser.createBrowserContext();
+    const p = await context.newPage();
+    const pageErrors = [];
+    p.on('pageerror', (e) => pageErrors.push(e.message));
+    await p.setViewport({ width: 1440, height: 900 });
+    if (reduced) await p.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+    if (brokenStorage) {
+      await p.evaluateOnNewDocument(() => {
+        Storage.prototype.getItem = () => { throw new Error('storage refused'); };
+        Storage.prototype.setItem = () => { throw new Error('storage refused'); };
+      });
+    }
+    let release = null;
+    if (hold) {
+      await p.setRequestInterception(true);
+      const held = new Promise((r) => { release = r; });
+      p.on('request', (req) => {
+        if (req.url().endsWith('/data/lf-070.json')) held.then(() => req.continue());
+        else req.continue();
+      });
+    }
+    await p.goto(`${site.url}/stepper/${fragment}`, { waitUntil: 'domcontentloaded' });
+    await p.waitForSelector('#about-panel');
+    return { p, context, pageErrors, release };
+  };
+  const isOpen = (p) => p.$eval('#about-panel', (d) => d.open);
+  {
+    const { p, context, release } = await coldPage('', { hold: true });
+    await p.waitForSelector('#about-panel[open]');
+    const waiting = await p.evaluate(() => ({
+      loading: document.querySelector('#about-loading')?.textContent ?? null,
+      pulse: document.querySelector('#about-loading') ? getComputedStyle(document.querySelector('#about-loading')).animationName : null,
+      start: document.querySelector('#about-start') !== null,
+      role: document.querySelector('#about-loading')?.getAttribute('role') ?? null,
+    }));
+    check('while the replay loads the panel says so, pulsing, as a status, and offers no Start',
+      waiting.loading === 'Loading the replay…' && waiting.pulse === 'st-pulse' && !waiting.start && waiting.role === 'status', JSON.stringify(waiting));
+    await p.screenshot({ path: path.join(SHOTS, 'stepper-panel-loading-1440.png') });
+    await p.click('#about-close');
+    check('its × closes it at any time, even while loading', !(await isOpen(p)));
+    release();
+    await p.waitForSelector('#lanes svg');
+    check('... and the replay comes in behind it, at its first event', (await p.$eval('#event-count', (el) => el.textContent)).startsWith('event 1 of'));
+    await p.click('#about-open');
+    const reopened = await p.evaluate(() => ({ open: document.querySelector('#about-panel').open, modal: document.querySelector('#about-panel').matches(':modal'), inside: document.querySelector('#about-panel').contains(document.activeElement), start: document.querySelector('#about-start') !== null }));
+    check('the masthead\'s About opens it again, modal, focus inside, with Start', reopened.open && reopened.modal && reopened.inside && reopened.start, JSON.stringify(reopened));
+    await p.keyboard.press('Escape');
+    check('Escape closes it', !(await isOpen(p)));
+    await p.click('#about-open');
+    await p.mouse.click(20, 880);
+    check('a click outside it closes it', !(await isOpen(p)));
+    await p.reload({ waitUntil: 'networkidle0' });
+    await p.waitForSelector('#lanes svg');
+    check('once dismissed, a later visit in the same browser does not show it', !(await isOpen(p)));
+    await context.close();
+  }
+  {
+    const { p, context, release } = await coldPage('', { hold: true, reduced: true });
+    await p.waitForSelector('#about-panel[open]');
+    const pulse = await p.$eval('#about-loading', (el) => getComputedStyle(el).animationName);
+    check('with reduced motion "Loading the replay…" does not pulse', pulse === 'none', pulse);
+    release();
+    await context.close();
+  }
+  for (const fragment of ['#out=27&lf=100&shedding=off&preset=defaults', '#how']) {
+    const { p, context } = await coldPage(fragment);
+    await p.waitForSelector('#lanes svg');
+    await new Promise((r) => setTimeout(r, 300));
+    check(`a link that names ${fragment === '#how' ? 'a part of the page (#how)' : 'a run'} goes straight to it, with no panel, even on a first visit`, !(await isOpen(p)));
+    await context.close();
+  }
+  {
+    const { p, context, pageErrors } = await coldPage('', { brokenStorage: true });
+    await p.waitForSelector('#about-start');
+    await p.click('#about-start');
+    await new Promise((r) => setTimeout(r, 200));
+    await p.click('#step-forward');
+    await new Promise((r) => setTimeout(r, 200));
+    check('where storage refuses, the panel still shows and closes and the replay works, with no error',
+      !(await isOpen(p)) && (await p.$eval('#event-count', (el) => el.textContent)).startsWith('event 2 of') && pageErrors.length === 0, pageErrors.join(' | '));
+    await context.close();
+  }
+
   // 5. not recorded
   // A fragment alone does not reload a page: leave it first.
   const open = async (fragment) => {
@@ -398,19 +548,32 @@ try {
   // 7. the machine drawing reads, at 1440 (the viewport a film is made at)
   await page.setViewport({ width: 1440, height: 900 });
   await settle(); await settle();
+  // After the panel, a laptop's first screen is the chooser, the bar, the
+  // network whole and the machine whole beside it; the list is below.
   const fold = async () => ({
+    bar: await bottomOf('#transport'),
+    network: await bottomOf('#diagram svg'),
     machine: await bottomOf('#machine'),
-    timeline: await bottomOf('#lanes'),
-    words: await bottomOf('#now-reasons'),
+    machineNow: await bottomOf('#machine-now'),
   });
   const openingFold = await fold();
-  check('at 1440x900 the opening shows the timeline, the event\'s words and the whole machine without scrolling',
-    openingFold.machine <= 900 && openingFold.timeline <= 900 && openingFold.words <= 900, JSON.stringify(openingFold));
-  check('... the machine drawn left to right, at its own size', await page.$eval('#machine svg', (el) => el.getAttribute('data-direction') === 'left-to-right'
-    && Math.abs(el.getBoundingClientRect().width - el.viewBox.baseVal.width) < 0.5));
+  check('at 1440x900 the opening shows the transport bar, the whole network and the whole machine without scrolling',
+    openingFold.bar <= 900 && openingFold.network <= 900 && openingFold.machineNow <= 900, JSON.stringify(openingFold));
+  const sizes = await page.evaluate(() => {
+    const d = document.querySelector('#diagram svg').getBoundingClientRect();
+    const m = document.querySelector('#machine svg').getBoundingClientRect();
+    return { network: Math.round(d.width * d.height), machine: Math.round(m.width * m.height) };
+  });
+  check('... the network is the large picture: more than twice the machine\'s area', sizes.network > 2 * sizes.machine, JSON.stringify(sizes));
+  check('... the machine drawn at its own size, never scaled', await page.$eval('#machine svg', (el) => Math.abs(el.getBoundingClientRect().width - el.viewBox.baseVal.width) < 0.5));
+  check('... its key and how it is drawn are folded away under it', await page.$eval('#machine-more', (el) => el.tagName === 'DETAILS' && !el.open && el.contains(document.querySelector('#machine-key')) && el.contains(document.querySelector('#machine-caption'))));
+  await page.$eval('#machine-more summary', (el) => el.click());
+  await settle(); await settle();
   const keyed = await page.$$eval('#machine-key [data-key]', (els) => els.map((e) => e.getAttribute('data-key')));
-  check('the key names every mark: the state it is in, the move taken, a deadline running, a deadline, an event, the disturbance, a final state',
+  check('opened, the key names every mark: the state it is in, the move taken, a deadline running, a deadline, an event, the disturbance, a final state',
     same(keyed, ['current', 'taken', 'running', 'deadline', 'event', 'disturbance', 'final']), keyed.join(' '));
+  await page.$eval('#machine-more summary', (el) => el.click());
+  await settle();
   const story1440 = await machineAtEveryEvent(entries.length);
   check(`every event of the opening story at 1440: edge labels at least 12 px, state names at least 14, no label touching a label, a state or an edge`,
     story1440.failed.length === 0, story1440.failed.length ? story1440.failed.slice(0, 4).join('; ') : `labels ${story1440.edgeLabel.toFixed(1)} px, names ${story1440.stateName.toFixed(1)} px`);
@@ -418,8 +581,8 @@ try {
   for (let k = 0; k < 6; k++) await page.click('#step-forward');
   await settle();
   const midFold = await fold();
-  check('... and at the trip (event 7) the timeline, the words and the machine are still in the first 900 px',
-    midFold.machine <= 900 && midFold.timeline <= 900 && midFold.words <= 900, JSON.stringify(midFold));
+  check('... and at event 7 the bar, the network and the machine are still in the first 900 px',
+    midFold.bar <= 900 && midFold.network <= 900 && midFold.machineNow <= 900, JSON.stringify(midFold));
   await shot('stepper-mid-1440.png');
 
   await open('#out=27&lf=100&shedding=off&preset=defaults');
@@ -432,8 +595,13 @@ try {
   for (let k = 0; k < 3; k++) await page.click('#step-forward');
   await settle();
   const busyFold = await fold();
-  check('... with twelve lanes, the machine and the event\'s words are still in the first 900 px, beside the timeline',
-    busyFold.machine <= 900 && busyFold.words <= 900, JSON.stringify(busyFold));
+  const busyStuck = await page.evaluate(() => {
+    const side = document.querySelector('.st-side').getBoundingClientRect();
+    const top = parseFloat(getComputedStyle(document.querySelector('.st-side')).top);
+    return { height: Math.round(side.height), top: Math.round(top) };
+  });
+  check('... in a busy run the network and the machine are still in the first 900 px, and the machine, stuck beside the list, fits under the bar',
+    busyFold.network <= 900 && busyFold.machineNow <= 900 && busyStuck.top + busyStuck.height <= 900, `${JSON.stringify(busyFold)} ${JSON.stringify(busyStuck)}`);
   await shot('stepper-busy-1440.png');
   await open('#out=27&lf=100&shedding=on&preset=defaults');
   await page.waitForSelector('#machine svg');
