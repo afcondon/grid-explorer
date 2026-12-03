@@ -439,7 +439,16 @@ curl -s 'localhost:3033/api/metrics?loadFactor=0.7'      # topology + loading
 curl -s -X POST localhost:3033/api/protection \
   -H 'Content-Type: application/json' \
   -d '{"forcedOut": [9], "loadFactor": 0.7}'             # protection, over time
+curl -s 'localhost:3033/api/backend'                     # which backend answers
 ```
+
+`/api/backend` (`Grid.Api.backendCodec`) names the backend:
+`{"language": "Python", "compiler": "Pythia", "solver": "pandapower"}` here,
+`{"language": "Julia", "compiler": "Jurist", "solver": "PowerModels.jl"}`
+from the Julia column. The Lab's opening lines say what it says. It is a
+route of its own so that no other answer differs between the two backends;
+`check/julia_api.py` leaves it out of the 313 compared requests and holds it,
+by name, to differ.
 
 The protection request (`Grid.Api.protectionRequestCodec`):
 
@@ -488,8 +497,9 @@ GE_WEB_PORT=3034 GE_API_PORT=3033 node serve.mjs               # binds 0.0.0.0
 
 `GE_API_HOST` and `GE_WEB_HOST` change the interfaces. `GE_STATIC_DIR`
 (e.g. `columns/web/public`) has the API serve the pages itself, as a plain
-static host would, so one process and no Node; then `/` is the landing page
-rather than the API's index. That is how the bundles run. The API reads the
+static host would, so one process and no Node; then `/` is the site's
+front page (the hub, with both doors at `/py/` and `/jl/`) rather than the
+API's index. That is how the bundles run. The API reads the
 device artifacts once, at start-up, from `GE_MACHINES_DIR` (default
 `devices/machines`, relative to the repository root, where it is started); a
 machine that does not decode, or a layout the host cannot run, stops it with
@@ -503,11 +513,13 @@ HATS, with no D3 and no foreign drawing code (`columns/web/README.md`). It
 reads every answer with the API's own codecs.
 
 - **With nothing answering at `/api`** (the hosted site, a static server,
-  or the API not started) it is a page of its own in the landing page's
-  type and red: the Lab is the demo itself and runs on your own machine
-  because it asks pandapower for every answer; the looping recording of the
-  Lab; the landing page's run lines (`git clone`, `make`, `make run`) and the
-  repository; and the replay and the overview as the ways on. "Nothing
+  or the API not started) it is a page of its own in the doors' type and
+  red: the Lab is the demo itself and runs on your own machine because it
+  asks a power-flow library for every answer, pandapower or PowerModels.jl;
+  the looping recording of the Lab; the Python door's run lines (`git
+  clone`, `make`, `make run`) and the repository, the Julia demo's
+  (`make web julia`, `make run-julia`), each door's `#run`; and the replay
+  and the overview as the ways on. "Nothing
   answering" is `GE.Data.Loader`'s `Unreachable`: no response, a 502/503/504
   from the page's server, or a page rather than JSON under status 500 (a
   static host's 404, or its index page sent for an unknown path). Anything
@@ -558,12 +570,44 @@ it with both values, and the run once both are moved; serve.mjs's 502, its
 redirect of `/how/` to `/stepper/#how`, and the Lab's page with no API: behind
 serve.mjs with the API down and behind a static host that sends its index
 page for every unknown path, at 1440 and 390 wide, its recording (and the
-still under reduced motion), its run lines against the landing page's, and
+still under reduced motion), its run lines against the Python door's and the Julia door's, and
 its links answering; and that a 500 with no JSON is an error, not that page.
 
-## The landing page
+## The front page and the two doors
 
-`columns/web/public/index.html` is the exhibit's front page, and it is the
+The site has one hub and two front doors, one per backend, in the same
+design:
+
+- `/` (`columns/web/public/index.html`) is the **hub**, one screen: the
+  claim neither door makes alone (one PureScript analysis, compiled twice,
+  driving pandapower and PowerModels.jl, held to the same answers), the two
+  doors, a small comparison (a power flow, N-1 over HTTP, start-up, the
+  binding's lines in PureScript and in the foreign file), and The Relays,
+  beside the photograph once, on the left.
+  Its one script sends the anchors of the old front page (`/#run`,
+  `/#seam`, ...) to the same anchor on `/py/`.
+- `/py/` is the **Pythia** door, described below. It was the front page
+  until December 2026.
+- `/jl/` is the **Jurist** door: "A demo of Jurist, a Julia backend for
+  PureScript. Write PureScript; use PowerModels.jl." Shorter than the
+  Python door and shaped its own way: both directions (PureScript with
+  Julia's numerics; Julia with PureScript where it helps, shown by the
+  hand-written Julia that calls the compiled program, `main.jl` and
+  `bench/compare.jl`, and ending on an invitation to Jurist's issues), two
+  calls into PowerModels and the N-1 loop in PureScript, the same answers
+  as the Python demo (the three checks of `make check-julia`), what it
+  costs in numbers, running it, what is not checked, the replay, credits.
+  Its photograph is the Python door's, flipped and on the right, with a
+  teal accent where that door has red. Its loop of the Lab is its own,
+  `video/lab-loop-julia.mp4`, filmed against the Julia API
+  (`node video/capture.mjs --beats video/jurist-beats.json j0-loop` with
+  `BASE` at `make run-julia`'s pages, then
+  `node video/slideshow.mjs video/jurist.json --loop`).
+
+Both doors' "Run the demo" keep a marked place (an HTML comment) for a
+ready-to-run download, unlinked until one is published.
+
+`columns/web/public/py/index.html` is the
 **Pythia** door: "A demo of Pythia, a Python backend for PureScript. Write
 PureScript; use pandapower." It says what the program does (N-1 on case30,
 with a looping recording of the Lab running against pandapower), then shows the seam in real code (the `Solver`
@@ -583,13 +627,17 @@ the replay works (`stepper/#how`); the nav names The Relays beside the Lab. The
 **Glassbox** door (relays as data, the Stepper, the replay) will get a page
 of its own.
 
-Plain HTML and CSS (`landing.css`), no build step and no JavaScript; its
-fonts (IBM Plex, SIL OFL), its photograph and its loop are self-hosted, so it
-makes no third-party requests (it links out, in the credits and the table of
-other routes). `serve.mjs` serves it at `/`, and so does any plain static
-host of `columns/web/public`.
+Plain HTML and CSS (`landing.css`, shared by the hub and both doors), no
+build step and no JavaScript; its fonts (IBM Plex, SIL OFL), its photograph
+and its loop are self-hosted, so it makes no third-party requests (it links
+out, in the credits and the table of other routes). `serve.mjs` serves it at
+`/py/`, and so does any plain static host of `columns/web/public`.
 
-`check/landing.mjs` holds the page to the repository: every code block is
+`check/landing.mjs` holds the hub and both doors to the repository the
+same way: every figure the hub and the Julia door quote is read from this
+README, `columns/julia/README.md` or the files; the Julia door's code is
+verbatim, its line counts recounted, its timing and start-up tables the
+Julia README's row for row. For the Python door: every code block is
 verbatim from the file it names (an ellipsis marks lines left out), and so
 is every code slide of the Pythia film; the line counts are counted again
 from the files, as are the totals the costs quote; the timings are this

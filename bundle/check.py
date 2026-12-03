@@ -18,11 +18,13 @@
 #    empty Julia depot and `julia run.jl`), it is started on a spare port and
 #    must answer: the network, an N-1 sweep, the metrics, two protection runs
 #    and a refusal, each the same status and the same text as the
-#    repository's own build answers; the front page, the Lab and The Relays
-#    with their bundles and the opening recording, byte for byte the
-#    archive's; then check/page.mjs drives the Lab in a headless browser
-#    against the bundle's URL. Python's run.py must also refuse, in one
-#    sentence and before installing anything, a Python it does not support.
+#    repository's own build answers, and it says which backend it is; the
+#    whole site as published (the hub at /, the two doors /py/ and /jl/, the
+#    Lab and The Relays) with their bundles and the opening recording, byte
+#    for byte the archive's, and /lab, /py, /jl, /how sent on to their pages;
+#    then check/page.mjs drives the Lab in a headless browser against the
+#    bundle's URL. Python's run.py must also refuse, in one sentence and
+#    before installing anything, a Python it does not support.
 #
 # Environment: PUREPY / PUREJL (the compiler command, as the Makefile has
 # it), JULIA, BUNDLE_PYTHONS (the versions to run the Python bundle under;
@@ -255,7 +257,14 @@ QUESTIONS = [
     ("POST", "/api/protection", b'{"forcedOut": [27], "loadFactor": 1.0, "underVoltage": true}',
      "the protection run, line 27 out at 1.0 with shedding"),
     ("GET", "/api/network?loadFactor=9", None, "a load factor out of range, refused"),
+    ("GET", "/api/backend", None, "which backend answers"),
 ]
+
+# Which backend each bundle must say it is (Grid.Api.backendPath).
+BACKEND = {
+    "python": {"language": "Python", "compiler": "Pythia", "solver": "pandapower"},
+    "julia": {"language": "Julia", "compiler": "Jurist", "solver": "PowerModels.jl"},
+}
 
 
 def repository_api(column, scratch):
@@ -312,7 +321,16 @@ def standalone(column, archive, held, top, scratch, python=None):
             same = mine_status == their_status and mine == their
             check(f"{what}: {mine_status}, the same text as the repository's build ({len(mine):,} bytes)", same,
                   "" if same else f"bundle {mine_status} {mine[:80]!r}, repository {their_status} {their[:80]!r}")
+        status, said = ask(base, "GET", "/api/backend")
+        check(f"it says it is the {column} backend", status == 200 and json.loads(said).get("data") == BACKEND[column],
+              said[:120].decode(errors="replace"))
+        # The whole site, as it is published: the hub at /, the two doors,
+        # the Lab and The Relays.
         for path, held_as in (("/", "columns/web/public/index.html"),
+                              ("/py/", "columns/web/public/py/index.html"),
+                              ("/jl/", "columns/web/public/jl/index.html"),
+                              ("/landing.css", "columns/web/public/landing.css"),
+                              ("/video/lab-loop-julia.mp4", "columns/web/public/video/lab-loop-julia.mp4"),
                               ("/lab/", "columns/web/public/lab/index.html"),
                               ("/lab/bundle.js", "columns/web/public/lab/bundle.js"),
                               ("/stepper/", "columns/web/public/stepper/index.html"),
@@ -322,8 +340,10 @@ def standalone(column, archive, held, top, scratch, python=None):
                                "columns/web/public/stepper/data/machines/overcurrent-relay.json")):
             status, got = ask(base, "GET", path)
             check(f"{path} is served, the archive's file", status == 200 and got == held[held_as], f"{status}")
-        status, _ = ask(base, "GET", "/lab")
-        check("/lab is sent to /lab/ and answers", status == 200, f"{status}")
+        for bare, landing in (("/lab", "columns/web/public/lab/index.html"), ("/py", "columns/web/public/py/index.html"),
+                              ("/jl", "columns/web/public/jl/index.html"), ("/how", "columns/web/public/how/index.html")):
+            status, got = ask(base, "GET", bare)
+            check(f"{bare} is sent to {bare}/ and answers with its page", status == 200 and got == held[landing], f"{status}")
         page = subprocess.run(["node", "check/page.mjs"], cwd=ROOT, env=dict(os.environ, PAGE_URL=base),
                               capture_output=True, text=True)
         lines = page.stdout.splitlines()

@@ -2,16 +2,18 @@
 -- | the Stepper (whose visible name is "The Relays") the badge that says it
 -- | is a replay of the demo.
 -- |
--- | Two words, used the same way on every page: **the demo** is the Python
--- | program (PureScript compiled by Pythia, beside pandapower), run on your
--- | own machine, whose page is the Lab; **the replay** is the website's
+-- | Two words, used the same way on every page: **the demo** is the program
+-- | run on your own machine, whose page is the Lab: the Python demo
+-- | (PureScript compiled by Pythia, beside pandapower) or the Julia demo
+-- | (compiled by Jurist, beside PowerModels.jl); **the replay** is the website's
 -- | stand-in for it, the Stepper, which visitors read as "The Relays": the
 -- | same PureScript compiled to JavaScript, stepping through pandapower's
 -- | recorded answers. The module, the URL and the check names keep
 -- | "Stepper"; only the words on the page changed.
 -- |
 -- | Each page is its own directory with its own bundle (`/stepper/`,
--- | `/lab/`); the overview is the site's root. The links are relative, so the
+-- | `/lab/`); the overview is the site's root, a hub with the two doors,
+-- | `/py/` and `/jl/`. The links are relative, so the
 -- | pages work wherever the directory is served from.
 module GE.Shell
   ( Page(..)

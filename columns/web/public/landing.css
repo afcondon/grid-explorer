@@ -273,3 +273,64 @@ p.aside { font-size: 15px; line-height: calc(var(--b) * 3); }
 .still a { display: block; }
 
 .top a { text-decoration: none; }
+
+/* ---------- The Julia door (jl/): the same sheet, mirrored ----------
+   One photograph serves both doors. On the Python door it stands on the
+   left and the accent is signal red; on the Julia door it is flipped and
+   stands on the right, and the accent is a deep teal (5.7:1 on white),
+   used exactly where the red is used. No logo colours. */
+.jl { --signal: #00727a; }
+.jl .photo img { transform: scaleX(-1); }
+@media (min-width: 900px) {
+  .jl.own .sheet { grid-template-columns: minmax(0, 70fr) minmax(0, 30fr); }
+  .jl .photo { order: 2; }
+  .jl .page { order: 1; }
+}
+
+/* figures and "N-1" are never broken across lines */
+[data-figure], .nw { white-space: nowrap; }
+
+/* the Julia door's two directions, side by side where both fit */
+.both { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 calc(var(--b) * 4); margin: 0 0 calc(var(--b) * 2); }
+@media (min-width: 640px) { .both { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.way { padding-top: calc(var(--b) * 2); border-top: var(--b) solid var(--signal); }
+.way h3 { margin-top: 0; }
+.way p { font-size: 16px; line-height: calc(var(--b) * 3.5); }
+
+/* ---------- The hub (/): both doors on one screen ----------
+   The photograph once, upright, on the left (tried on both sides, as the
+   two doors have it: it boxed the page in). Beside it the claim, the two
+   doors, a small comparison, and the replay. */
+.hub { --teal: #00727a; }
+.hub .photo { height: 180px; min-height: 0; }
+.hub .photo img { object-position: 50% 96%; }
+@media (min-width: 900px) {
+  .hub .sheet { grid-template-columns: minmax(0, 28fr) minmax(0, 72fr); }
+  .hub .photo { position: sticky; top: 0; height: 100vh; height: 100svh; }
+  .hub .page { padding: calc(var(--b) * 4) clamp(32px, 4vw, 72px) calc(var(--b) * 2); }
+}
+.hub .head { padding-top: calc(var(--b) * 3); }
+.hub .head h1 { font-size: clamp(56px, 15vw, 88px); }
+@media (min-width: 900px) { .hub .head h1 { font-size: min(6vw, 88px); } }
+.hub .rule { margin: calc(var(--b) * 2) 0 calc(var(--b) * 2); background: linear-gradient(90deg, var(--signal) 50%, var(--teal) 50%); }
+.hub .claim { max-width: 30em; margin-bottom: calc(var(--b) * 3); font-size: clamp(20px, 1.8vw, 26px); }
+.doors { display: grid; grid-template-columns: minmax(0, 1fr); gap: calc(var(--b) * 3); margin: 0 0 calc(var(--b) * 3); }
+@media (min-width: 640px) { .doors { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.door { display: block; text-decoration: none; padding: calc(var(--b) * 1.5) 0 calc(var(--b) * 1); border-top: var(--b) solid var(--signal); }
+.door.jl-door { border-top-color: var(--teal); }
+.door .lang { display: block; font-weight: 600; font-size: clamp(24px, 2.2vw, 32px); line-height: calc(var(--b) * 5); letter-spacing: -0.02em; }
+.door .lib { display: block; font: 500 14px/calc(var(--b) * 3) var(--mono); color: var(--grey-3); margin-bottom: var(--b); }
+.door .says { display: block; font-size: 15px; line-height: calc(var(--b) * 3); max-width: 26em; }
+.door .go { display: inline-block; margin-top: calc(var(--b) * 1.5); font-weight: 600; color: var(--signal); border-bottom: 2px solid currentColor; padding-bottom: 1px; }
+.door.jl-door .go { color: var(--teal); }
+.door:hover .go { border-bottom-width: 4px; }
+.compare { border-collapse: collapse; width: 100%; max-width: 44em; font-size: 15px; line-height: calc(var(--b) * 3); margin: 0 0 calc(var(--b) * 3); }
+.compare th, .compare td { text-align: left; padding: calc(var(--b) * 0.5) calc(var(--b) * 2) calc(var(--b) * 0.5) 0; border-bottom: 1px solid var(--grey-2); vertical-align: top; }
+.compare thead th { font: 500 12px/calc(var(--b) * 3) var(--mono); color: var(--grey-3); border-bottom: 1.5px solid var(--ink); }
+.compare tbody th { font-weight: 500; }
+.compare td { font-family: var(--mono); font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.compare td:last-child, .compare th:last-child { padding-right: 0; }
+.compare caption { caption-side: bottom; text-align: left; padding-top: var(--b); font-size: 13px; line-height: calc(var(--b) * 3); color: var(--grey-3); }
+@media (max-width: 639px) { .compare td { white-space: normal; } }
+.hub .lead-links { font-size: 16px; }
+.hub .foot { margin-top: calc(var(--b) * 2); padding-top: var(--b); }

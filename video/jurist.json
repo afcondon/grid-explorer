@@ -1,0 +1,25 @@
+{
+  "about": "The Julia front page's loop of the Lab only: no film. `node video/slideshow.mjs video/jurist.json --loop` cuts it from beat j0-loop of video/jurist-beats.json, filmed against the Julia API (BASE=http://127.0.0.1:3036 with `make run-julia` running).",
+  "title": "Grid Explorer: the Julia door",
+  "work": "jurist",
+  "beats": "video/jurist-beats.json",
+  "fps": 30,
+  "size": {
+    "width": 1920,
+    "height": 1080
+  },
+  "fade": 0.6,
+  "wordsPerSecond": 2.5,
+  "readMargin": 2,
+  "minSeconds": 6,
+  "slides": [],
+  "loop": {
+    "clip": "j0-loop",
+    "from": 3,
+    "crop": "1920:944:0:0",
+    "width": 1280,
+    "crf": 23,
+    "file": "columns/web/public/video/lab-loop-julia.mp4",
+    "poster": "columns/web/public/images/lab-loop-julia.jpg"
+  }
+}

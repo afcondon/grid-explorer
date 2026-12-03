@@ -20,7 +20,7 @@ import Prelude
 import Control.Alt ((<|>))
 import Data.Array (filter, find, length, mapMaybe, mapWithIndex, null)
 import Data.Array as Array
-import Data.Either (Either(..))
+import Data.Either (Either(..), either)
 import Data.Foldable (for_)
 import Data.Int (fromString, round, toNumber) as Int
 import Data.Maybe (Maybe(..), fromMaybe, isJust, maybe)
@@ -39,7 +39,7 @@ import GE.Shell (Page(..), labInstallUrl, masthead, repositoryUrl)
 import GE.Protection.Timeline (Moment, Run, describeEntry, endingText, entryCount, formatTime, instants, momentAt, runOf)
 import GE.Types (AppPhase(..))
 import Glassbox.Spec (ConfigId(..), Spec, Value(..))
-import Grid.Api (ContingencyReport, MachineId, OutageVerdict, ProtectionRequest, Setting, SettingScope(..), machineIdOf, overcurrentRelay, underVoltageShedding)
+import Grid.Api (Backend, ContingencyReport, MachineId, OutageVerdict, ProtectionRequest, Setting, SettingScope(..), machineIdOf, overcurrentRelay, underVoltageShedding)
 import Grid.Devices.Types (Attachment(..))
 import Grid.Devices.Types as Devices
 import Grid.Types (BranchId(..), BranchState, BusId(..), LoadFactor(..), NetworkState, Severity(..))
@@ -66,6 +66,7 @@ data RunState
 
 type State =
   { phase :: AppPhase
+  , backend :: Maybe Backend
   , loadFactor :: LoadFactor
   , network :: Maybe NetworkState
   , contingency :: Maybe ContingencyReport
@@ -162,6 +163,7 @@ component = H.mkComponent
 initialState :: forall i. i -> State
 initialState _ =
   { phase: Loading
+  , backend: Nothing
   , loadFactor: initialLoadFactor
   , network: Nothing
   , contingency: Nothing
@@ -218,7 +220,7 @@ render state = case state.phase of
   Ready ->
     HH.div [ cls "ge-app" ]
       [ masthead Lab
-      , renderHeader
+      , renderHeader state.backend
       , HH.main [ cls "ge-layout" ]
           [ HH.section [ cls "ge-figure" ]
               [ renderTabs state
@@ -254,8 +256,9 @@ render state = case state.phase of
 -- | The Lab with nothing answering at /api: the hosted copy of the site, or a
 -- | static server. Not an error page. It says what the Lab is and why it is
 -- | not here, shows a recording of it, says how to run it, and offers the
--- | replay. The run lines are the landing page's "Run the demo" (`index.html`,
--- | `#run`); `check/page.mjs` holds the two the same.
+-- | replay. The run lines are the Python door's "Run the demo" (`py/index.html`,
+-- | `#run`), and the Julia door's are named beside them (`jl/index.html`,
+-- | `#run`); `check/page.mjs` holds them the same.
 renderAway :: forall w i. HH.HTML w i
 renderAway =
   HH.div [ cls "ge-away", HP.id "no-api" ]
@@ -263,7 +266,7 @@ renderAway =
         [ HH.h1 [ cls "ge-away-title" ] [ HH.text "The Lab runs on your own machine" ]
         , HH.hr [ cls "ge-away-rule" ]
         , HH.p [ cls "ge-away-claim", HP.id "no-api-sentence" ]
-            [ HH.text "The Lab is the demo itself. It asks pandapower, a Python library, for every answer, so it runs where pandapower does: on your own machine. Nothing is wrong here; this copy of the site simply has no pandapower behind it." ]
+            [ HH.text "The Lab is the demo itself. It asks a power-flow library for every answer, pandapower in Python or PowerModels.jl in Julia, so it runs where they do: on your own machine. Nothing is wrong here; this copy of the site simply has no solver behind it." ]
         , HH.p [ cls "ge-away-links" ]
             [ HH.a [ cls "ge-away-primary", HP.href "#lab-run" ] [ HH.text "Run it yourself" ]
             , HH.a [ cls "ge-away-quiet", HP.href "../stepper/" ] [ HH.text "or try the replay in your browser" ]
@@ -299,7 +302,7 @@ renderAway =
         , HH.p_
             [ HH.text "The code is public: "
             , HH.a [ HP.href repositoryUrl, HP.id "lab-repository" ] [ HH.text "github.com/afcondon/grid-explorer" ]
-            , HH.text ". You need:"
+            , HH.text ". For the Python demo, with pandapower, you need:"
             ]
         , HH.ul [ cls "ge-away-needs", HP.id "lab-needs" ]
             [ HH.li_ [ HH.code_ [ HH.text "spago" ], HH.text ", ", HH.code_ [ HH.text "purs" ], HH.text ", ", HH.code_ [ HH.text "node" ], HH.text " and ", HH.code_ [ HH.text "uv" ] ]
@@ -324,6 +327,19 @@ renderAway =
             , HH.a [ HP.href labInstallUrl ] [ HH.text "README" ]
             , HH.text " has the rest."
             ]
+        , HH.p [ HP.id "lab-julia" ]
+            [ HH.text "Or the Julia demo, the same analysis with PowerModels.jl in pandapower’s place: "
+            , HH.code_ [ HH.text "make web julia" ]
+            , HH.text " and "
+            , HH.code_ [ HH.text "make run-julia" ]
+            , HH.text ", then "
+            , HH.code_ [ HH.text "http://localhost:3036/lab/" ]
+            , HH.text ". What each needs: "
+            , HH.a [ HP.href "../py/#run", HP.id "lab-to-py-run" ] [ HH.text "the Python demo" ]
+            , HH.text ", "
+            , HH.a [ HP.href "../jl/#run", HP.id "lab-to-jl-run" ] [ HH.text "the Julia demo" ]
+            , HH.text "."
+            ]
         ]
     , HH.section [ cls "ge-away-section", HP.id "lab-onward", HP.attr (HH.AttrName "aria-labelledby") "lab-onward-title" ]
         [ HH.div [ cls "ge-away-num" ] [ HH.text "2" ]
@@ -337,12 +353,17 @@ renderAway =
         ]
     ]
 
-renderHeader :: forall m. H.ComponentHTML Action () m
-renderHeader =
+-- | The opening lines. Which backend is answering is the API's to say
+-- | (`Grid.Api.backendPath`): the same page runs over the Python demo and the
+-- | Julia one.
+renderHeader :: forall m. Maybe Backend -> H.ComponentHTML Action () m
+renderHeader backend =
   HH.header [ cls "ge-header" ]
     [ HH.h1 [ cls "ge-title" ] [ HH.text "Lab" ]
-    , HH.p [ cls "ge-lede" ]
-        [ HH.text "N-1 contingency analysis and protection relays on case30, the MATPOWER 30-bus case as pandapower ships it (a modified IEEE 30-bus system). The analysis is PureScript compiled to Python; pandapower solves the power flows." ]
+    , HH.p [ cls "ge-lede", HP.id "lede" ]
+        [ HH.text "N-1 contingency analysis and protection relays on case30, the MATPOWER 30-bus case as pandapower ships it (a modified IEEE 30-bus system). "
+        , HH.span [ HP.id "backend" ] [ HH.text (maybe "" backendSentence backend) ]
+        ]
     , HH.p [ cls "ge-model", HP.id "model-sentence" ]
         [ HH.text "The model is protection logic around a steady-state power flow: the network is solved again after each breaker operation. It is not a transient or stability simulation." ]
     , HH.p [ cls "ge-model", HP.id "operating-points" ]
@@ -798,6 +819,9 @@ protectionReadout moment = case _ of
 -- Actions
 -- =============================================================================
 
+backendSentence :: Backend -> String
+backendSentence b = "The analysis is PureScript compiled to " <> b.language <> " by " <> b.compiler <> "; " <> b.solver <> " solves the power flows."
+
 handleAction :: forall o m. MonadAff m => Action -> H.HalogenM State Action () o m Unit
 handleAction = case _ of
   -- The network, then the headline run (quick, and what the page opens
@@ -808,7 +832,10 @@ handleAction = case _ of
       Left Loader.Unreachable -> H.modify_ _ { phase = NoApi }
       Left err -> H.modify_ _ { phase = Error (Loader.failureText err) }
       Right network -> do
-        H.modify_ _ { phase = Ready, network = Just network, status = "Running the protection" }
+        -- An API from before `/api/backend` answers everything else; the
+        -- page then names no backend rather than refuse to open.
+        backend <- either (const Nothing) Just <$> liftAff Loader.fetchBackend
+        H.modify_ _ { phase = Ready, backend = backend, network = Just network, status = "Running the protection" }
         redraw
         runProtection AtTheEnd
         fetchContingency loadFactor

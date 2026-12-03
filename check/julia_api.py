@@ -215,6 +215,19 @@ def main():
             for p, a, b in diff.wrong[:20]:
                 print(f"      DIFFERS  {' / '.join(map(str, p))[:200]}:  python {json.dumps(a)[:80]}  julia {json.dumps(b)[:80]}")
         ok = not diff.wrong
+        # The one answer that must differ: which backend it is. Its own route
+        # (Grid.Api.backendPath), not among the requests above, so nothing
+        # there changes with the backend. Held here field by field, by name:
+        # the same keys, and each the backend's own.
+        sp, bp = ask(py_port, "GET", "/api/backend")
+        sj, bj = ask(jl_port, "GET", "/api/backend")
+        own = {"python": {"language": "Python", "compiler": "Pythia", "solver": "pandapower"},
+               "julia": {"language": "Julia", "compiler": "Jurist", "solver": "PowerModels.jl"}}
+        said = {"python": json.loads(bp) if sp == 200 else None, "julia": json.loads(bj) if sj == 200 else None}
+        named = all(said[k] == {"success": True, "data": own[k], "error": ""} for k in own)
+        print(("PASS" if named else "FAIL") + "  /api/backend differs as it must, and only by name: "
+              + "; ".join(f"{k} {json.dumps(said[k]['data'] if said[k] else None)}" for k in own))
+        ok = ok and named
         print(("PASS" if ok else "FAIL") + "  the Julia API gives the Python API's answers: every status, key, string, "
               f"verdict, order and timeline the same, every solver's number within {REL:g}"
               + ("" if ok else f" ({len(diff.wrong)} fields differ)"))

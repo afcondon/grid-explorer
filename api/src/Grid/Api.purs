@@ -16,6 +16,9 @@ module Grid.Api
   , contingencyPath
   , metricsPath
   , protectionPath
+  , backendPath
+  , Backend
+  , backendCodec
   , loadFactorParam
   , MachineId(..)
   , machineIdCodec
@@ -112,6 +115,30 @@ metricsPath = "/api/metrics"
 
 protectionPath :: String
 protectionPath = "/api/protection"
+
+-- | Which backend is answering. Its own route, so that no other answer
+-- | changes with the backend: the two APIs are held to the same answers
+-- | everywhere else (`check/julia_api.py`), and this one is held to differ,
+-- | field by field, by name.
+backendPath :: String
+backendPath = "/api/backend"
+
+-- | The backend, in the words a visitor reads: the language the analysis
+-- | was compiled to, the compiler, and the library that solves the power
+-- | flows. Names, not a closed type: the page says them and never branches
+-- | on them, so a third backend changes no page.
+type Backend =
+  { language :: String
+  , compiler :: String
+  , solver :: String
+  }
+
+backendCodec :: CA.JsonCodec Backend
+backendCodec = CAR.object "Backend"
+  { language: CA.string
+  , compiler: CA.string
+  , solver: CA.string
+  }
 
 -- | The query parameter (and request-body field) carrying the load factor.
 loadFactorParam :: String
