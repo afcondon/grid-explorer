@@ -335,7 +335,12 @@ try {
   check('an open line is drawn thin and dashed, with no halo', look9.pattern === 'open' && look9.width <= 2.5 && look9.dash !== 'none' && look9.halos === 0, JSON.stringify(look9));
   await shot('opening-1440.png');
 
-  // R4, R5, R8, R14 of the review of 30 November: the drawing itself.
+  // R4, R5, R8, R14 of the review of 30 November: the drawing itself. N-1
+  // is still being asked for in the background, and its answer redraws the
+  // legend: let it arrive first, or a text put outside on purpose can be
+  // drawn over before it is measured (CI on macOS, 3 December 2026, once the
+  // page also asks /api/backend at start).
+  await page.waitForNetworkIdle({ idleTime: 500, timeout: 60000 }).catch(() => {});
   {
     const stroked = await strokedText();
     check('no SVG text is drawn with a stroke, other than a white halo under its fill', stroked.length === 0, stroked.slice(0, 4).join(' | '));
