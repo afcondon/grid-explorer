@@ -17,13 +17,19 @@
 # can see another's changes and no lock is needed.
 
 import PowerModels
-import LinearAlgebra
 
+# At load, not only when the module is precompiled: silence() sets a logger
+# level, which a precompiled image does not keep.
 PowerModels.silence()
+__init__() = PowerModels.silence()
 
-# Time inside PowerModels, and power flows run: read by the timings
-# (columns/julia/bench). Not part of any answer.
-const PERF = Base.Dict{Base.String, Base.Float64}("foreign" => 0.0, "solves" => 0.0)
+# Attribution counters, read by the timings (bench/compare.jl), as the
+# Python column's PERF is read by native/compare.py. Not part of any answer.
+#   foreign  time inside PowerModels' power flow and branch flows
+#   seam     what crossing costs on this side: copying the case, applying
+#            the operating point, and converting the request and the answer
+const PERF = Base.Dict{Base.String, Base.Float64}("foreign" => 0.0, "seam" => 0.0, "solves" => 0.0)
+perf_reset() = (PERF["foreign"] = 0.0; PERF["seam"] = 0.0; PERF["solves"] = 0.0; nothing)
 
 const _CASES = Base.Dict{Base.String, Any}()
 
@@ -62,10 +68,11 @@ end
 readCaseImpl(path) = _json(PowerModels.parse_file(path; validate = false))
 
 function powerFlowImpl(path, update, ftol)
+    t = Base.time_ns()
     data = Base.deepcopy(_case(path))
     PowerModels.update_data!(data, _data(update))
     PowerModels.propagate_topology_status!(data)
-    t = Base.time()
+    t1 = Base.time_ns()
     result = PowerModels.compute_ac_pf(data; ftol = ftol)
     converged = result["termination_status"] === true
     flows = Base.Dict{Base.String, Any}()
@@ -73,14 +80,16 @@ function powerFlowImpl(path, update, ftol)
         PowerModels.update_data!(data, result["solution"])
         flows = PowerModels.calc_branch_flow_ac(data)
     end
-    PERF["foreign"] += Base.time() - t
+    t2 = Base.time_ns()
+    answer = if converged
+        sol = result["solution"]
+        Base.Dict{Base.String, Any}("converged" => true, "bus" => _json(sol["bus"]), "gen" => _json(sol["gen"]),
+                                    "branch" => _json(flows["branch"]))
+    else
+        Base.Dict{Base.String, Any}("converged" => false, "bus" => Base.Dict(), "gen" => Base.Dict(), "branch" => Base.Dict())
+    end
+    PERF["foreign"] += (t2 - t1) / 1e9
+    PERF["seam"] += ((t1 - t) + (Base.time_ns() - t2)) / 1e9
     PERF["solves"] += 1
-    converged || return Base.Dict{Base.String, Any}("converged" => false, "bus" => Base.Dict(), "gen" => Base.Dict(), "branch" => Base.Dict())
-    sol = result["solution"]
-    Base.Dict{Base.String, Any}(
-        "converged" => true,
-        "bus" => _json(sol["bus"]),
-        "gen" => _json(sol["gen"]),
-        "branch" => _json(flows["branch"]),
-    )
+    answer
 end

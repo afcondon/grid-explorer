@@ -2,12 +2,15 @@
 -- | Python column's `Main` over another solver, and the checks' entry
 -- | points.
 -- |
--- |   julia output-jl/main.jl                          the API
--- |   julia output-jl/main.jl replay <transcript> <machines>
+-- |   julia main.jl                                    the API
+-- |   julia main.jl replay <transcript> <machines>
 -- |       every recorded scenario replayed against Python's solver answers,
 -- |       requiring Python's answers as text (`check-julia-replay`)
--- |   julia output-jl/main.jl record <machines> <out.json>
+-- |   julia main.jl record <machines> <out.json>
 -- |       the same scenarios against PowerModels, written as a transcript
+-- |   julia main.jl warm-up
+-- |       one answer of each kind (`Check.Entry.warmUp`), from the
+-- |       repository root
 -- |
 -- | Every route is a thin arrangement of `Grid.*` calls over the
 -- | PowerModels solver, answered with the codec `Grid.Api` gives it. What a
@@ -27,6 +30,7 @@ import Data.Argonaut.Parser (jsonParser)
 import Data.Maybe (Maybe(..))
 import Data.String.CodeUnits (charAt, drop, take)
 import Data.String.CodeUnits as CodeUnits
+import Check.Entry (warmUp)
 import Grid.Transcript (describeReplayFailure, recording, replaying, transcriptCodec)
 import Effect (Effect)
 import Effect.Console (log)
@@ -35,7 +39,7 @@ import Grid.Api (contingencyPath, overcurrentRelay, underVoltageShedding, contin
 import Grid.Contingency (analyse)
 import Grid.Metrics (metrics)
 import Grid.PowerModels (makeSolver)
-import Grid.Protection (describeProblem, machinesFrom, machineFile, protect, ready)
+import Grid.Protection (Machines, describeProblem, machinesFrom, machineFile, protect, ready)
 import Grid.Request (loadFactorIn, protectionRequestIn)
 import Grid.Scenarios (answers, demoCase, demoLoadFactor, network)
 import Grid.Severity (defaultLimits)
@@ -50,6 +54,7 @@ main = do
   case index args 0 of
     Just "replay" -> replay args
     Just "record" -> record args
+    Just "warm-up" -> warmUp "." >>= \n -> log ("warm: " <> show n <> " characters of answers")
     _ -> api
 
 api :: Effect Unit
@@ -140,7 +145,7 @@ foreign import exitWith :: Int -> Effect Unit
 foreign import writeText :: String -> String -> Effect Unit
 
 -- | The machines, read as the API reads them.
-machinesIn :: String -> Effect _
+machinesIn :: String -> Effect Machines
 machinesIn directory = do
   overcurrent <- readTextFile (directory <> "/" <> machineFile overcurrentRelay)
   underVoltage <- readTextFile (directory <> "/" <> machineFile underVoltageShedding)

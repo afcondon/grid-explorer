@@ -176,7 +176,7 @@ def main():
     py = subprocess.Popen([os.path.join(ROOT, ".venv/bin/python"), "columns/python/output-py"], cwd=ROOT,
                           env={**env, "GE_API_PORT": str(py_port)}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     t0 = time.time()
-    jl = subprocess.Popen([JULIA, "--project=columns/julia", "columns/julia/output-jl/main.jl"], cwd=ROOT,
+    jl = subprocess.Popen([JULIA, "--project=columns/julia", "columns/julia/main.jl"], cwd=ROOT,
                           env={**env, "GE_API_PORT": str(jl_port)}, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     try:
         wait_for(py_port, py, "Python", 60)

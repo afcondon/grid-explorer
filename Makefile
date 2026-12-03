@@ -132,7 +132,7 @@ check-julia:
 
 check-julia-replay:
 	@test -f build/transcript.json || .venv/bin/python check/record.py build/transcript.json
-	$(JULIA) --project=columns/julia columns/julia/output-jl/main.jl replay build/transcript.json devices/machines
+	$(JULIA) --project=columns/julia columns/julia/main.jl replay build/transcript.json devices/machines
 
 check-julia-vectors:
 	cd devices && JULIA="$(JULIA)" PUREJL="$(PUREJL)" JURIST="$(abspath $(JURIST))" ./check-julia.sh
@@ -155,7 +155,7 @@ run:
 # loaded (about half a minute: columns/julia/README.md).
 run-julia:
 	@trap 'kill 0' INT TERM; \
-	GE_API_PORT=$(JULIA_API_PORT) $(JULIA) --project=columns/julia columns/julia/output-jl/main.jl & \
+	GE_API_PORT=$(JULIA_API_PORT) $(JULIA) --project=columns/julia columns/julia/main.jl & \
 	GE_WEB_PORT=$(JULIA_WEB_PORT) GE_API_PORT=$(JULIA_API_PORT) node serve.mjs & \
 	wait
 
