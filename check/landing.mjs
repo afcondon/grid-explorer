@@ -369,8 +369,11 @@ const jlRaw = staticPage('jl/index.html', 'the Julia door (jl/)');
 const unwrapNw = (h) => h.replace(/<span class="nw">([^<]*)<\/span>/g, '$1');
 const jl = unwrapNw(jlRaw);
 const jlLive = jl.replace(/<!--[\s\S]*?-->/g, '');
+// (In a table's row heading a <span> is a second line, so there it is plain:
+// the row heading does not wrap.)
 check('the Julia door keeps "N-1", and every figure it quotes, from breaking across lines',
-  prose(jlRaw.replace(/<span class="nw">N-1<\/span>/g, '')).match(/N-1/g) === null
+  prose(jlRaw.replace(/<span class="nw">N-1<\/span>/g, '').replace(/<th scope="row">N-1, 42 solves<\/th>/g, '')).match(/N-1/g) === null
+  && !/<th[^>]*><span class="nw">/.test(jlRaw)
   && (jlRaw.match(/<span class="nw">N-1<\/span>/g) ?? []).length >= 3
   && /\[data-figure\], \.nw \{ white-space: nowrap; \}/.test(fs.readFileSync(path.join(root, 'landing.css'), 'utf8')));
 const jlSection = sectionOf(jlLive);
