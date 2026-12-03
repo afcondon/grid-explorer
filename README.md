@@ -28,6 +28,34 @@ PureScript compiled by [Jurist](https://github.com/afcondon/Jurist) with
 PowerModels.jl in pandapower's place, behind the same API, and is held to
 the Python column's answers (below, "The Julia column").
 
+## Run it without building it
+
+Each release carries two ready-to-run archives: the program already
+compiled, the pages already built, with a start script that serves both
+from one process. Neither needs Node, PureScript or Haskell.
+
+- **`grid-explorer-python-<version>.tar.gz`** needs only Python 3.12:
+  `python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt &&
+  .venv/bin/python run.py`, then http://localhost:3034/.
+- **`grid-explorer-julia-<version>.tar.gz`** needs only Julia 1.12 or later:
+  `julia run.jl` (the first run installs the pinned packages, a few
+  minutes), then http://localhost:3036/.
+
+Each archive's README says the rest. `make bundles` makes them in `dist/`
+from what `make` built, named by `git describe --tags --always --dirty`;
+`bundle/` holds their READMEs and start scripts. The start scripts set
+`GE_STATIC_DIR`, which has the API serve the pages too
+(`Server.Flask.serveDirectory`, `Server.Http.serveDirectory`: Flask's
+`send_from_directory` and `HTTP.fileserver`), so no `serve.mjs`.
+
+`make check` checks both (`bundle/check.py`): every generated file in the
+archive must be byte for byte a fresh compile of the source, every other
+file the repository's, and nothing else in it; then it is unpacked outside
+the repository, set up with only what its README says (a new venv; an
+empty Julia depot), started on a spare port, and its answers to six API
+requests must be the repository's build's, text for text, its pages the
+archive's files, and `check/page.mjs` must pass against it.
+
 ## Build, check, run
 
 ```bash
@@ -42,17 +70,51 @@ make run      # API on 127.0.0.1:3033, pages on http://localhost:3034 (/stepper/
 make run-julia  # the Julia API on 127.0.0.1:3035, pages on http://localhost:3036
 ```
 
-You need `spago`, `purs`, `node`, [`uv`](https://docs.astral.sh/uv/), and a
-Pythia checkout with `purepy` built (`stack build` there). The Makefile looks
-for it at `../../purescript-backends/purescript-python`; say
-`make PYTHIA=/path/to/Pythia` if yours is elsewhere, or `make PUREPY=purepy` if
-the binary is on your `PATH`. `make check` also needs Chrome.
+### What it needs, and how to install it
+
+What CI does on every push (`.github/workflows/ci.yml`, with the tools in
+`.github/actions/toolchain/action.yml`), on stock GitHub runners and with no
+Nix: this list is the one a machine follows.
+
+| tool | version CI uses | installed by |
+|---|---|---|
+| Node and npm | 22 | nodejs.org, or your package manager |
+| `purs`, `spago`, `esbuild` | 0.15.17, 1.0.5, 0.27.2 | `npm install -g purescript@0.15.17 spago@1.0.5 esbuild@0.27.2` |
+| Python | 3.12 | python.org, or your package manager (`uv` can also fetch it) |
+| [`uv`](https://docs.astral.sh/uv/) | latest | `curl -LsSf https://astral.sh/uv/install.sh \| sh` |
+| GHC and Stack (to build purepy) | GHC 9.8.4 | [GHCup](https://www.haskell.org/ghcup/): `ghcup install ghc 9.8.4 && ghcup set ghc 9.8.4`, and `ghcup install stack` |
+| Pythia (purepy) | the commit in `compilers.env` | `git clone https://github.com/afcondon/Pythia && cd Pythia && git checkout <PYTHIA_COMMIT> && stack build --copy-bins --local-bin-path ~/.local/bin` |
+| Google Chrome (for `make check`) | the runner's | found at the usual place on macOS and at `/usr/bin/google-chrome` on Linux; else `CHROME=/path/to/it`. Chromium runs the checks but cannot play the Lab's H.264 recording, so one check fails under it |
+
+Then `make PYTHIA=/path/to/Pythia PUREPY=~/.local/bin/purepy`; `PYTHIA` is
+read only to record its commit (`PUREPY_REVISION`). Without `PUREPY` the
+Makefile runs `stack exec` in the Pythia checkout; without `PYTHIA` it looks
+at `../../purescript-backends/purescript-python`. Building Pythia compiles
+the PureScript compiler as a library: about 40 minutes the first time, and a
+few GB under `~/.stack`. The Pythia stack.yaml uses the GHC on your `PATH`
+(`system-ghc`), hence 9.8.4 there.
 
 Where `julia` runs, `make` also builds the Julia column and `make check`
-checks it; elsewhere both say `SKIP` for it and carry on. It needs a
-[Jurist](https://github.com/afcondon/Jurist) checkout (`make
-JURIST=/path/to/Jurist`, at or after afcondon/Jurist#15) and `JULIA=/path/to/julia` if that is not on
-your `PATH` (`columns/julia/README.md`).
+checks it; elsewhere both say `SKIP` for it and carry on. It needs Julia
+(CI: 1.13.3, from julialang.org or `juliaup`) and purejl from a
+[Jurist](https://github.com/afcondon/Jurist) checkout at the commit in
+`compilers.env`, built the same way (`make JURIST=/path/to/Jurist
+PUREJL=~/.local/bin/purejl`, and `JULIA=/path/to/julia` if it is not on
+your `PATH`; `columns/julia/README.md`).
+
+`compilers.env` pins Pythia and Jurist by commit, and CI builds exactly
+those. To move a pin, change the commit there and push: CI builds the new
+compiler once (cached by commit afterwards) and runs every check with it.
+
+On Ubuntu 23.10 and later Chrome finds no usable sandbox (AppArmor
+restricts unprivileged user namespaces); the page checks then start it with
+`--no-sandbox` and print a `note` saying so (`check/browser.mjs`).
+
+**Where this is known to work.** Ubuntu (GitHub's `ubuntu-latest`, 24.04)
+and macOS (`macos-latest`, Apple silicon), both without Nix: CI runs `make`
+and `make check` on each, the Julia column and both bundles on Ubuntu. On
+the owner's Mac the same tools come from Nix. Windows has never been tried:
+the Makefile and the check scripts assume a POSIX shell.
 
 `columns/python/output-py/PUREPY_REVISION` says which purepy built the API:
 the Pythia checkout's HEAD, the binary's path and build time, and
@@ -418,7 +480,10 @@ GE_API_PORT=3033 .venv/bin/python columns/python/output-py     # binds 127.0.0.1
 GE_WEB_PORT=3034 GE_API_PORT=3033 node serve.mjs               # binds 0.0.0.0
 ```
 
-`GE_API_HOST` and `GE_WEB_HOST` change the interfaces. The API reads the
+`GE_API_HOST` and `GE_WEB_HOST` change the interfaces. `GE_STATIC_DIR`
+(e.g. `columns/web/public`) has the API serve the pages itself, as a plain
+static host would, so one process and no Node; then `/` is the landing page
+rather than the API's index. That is how the bundles run. The API reads the
 device artifacts once, at start-up, from `GE_MACHINES_DIR` (default
 `devices/machines`, relative to the repository root, where it is started); a
 machine that does not decode, or a layout the host cannot run, stops it with

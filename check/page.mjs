@@ -59,12 +59,12 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import puppeteer from 'puppeteer-core';
+import { launch, newPage } from './browser.mjs';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const SHOTS = path.join(ROOT, 'build', 'page-screenshots');
 const CHROME = process.env.CHROME
-  ?? ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/chromium', '/usr/bin/google-chrome']
+  ?? ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium']
     .find((p) => fs.existsSync(p));
 if (!CHROME) {
   console.error('NOT RUN: no Chrome found; set CHROME to a Chrome or Chromium binary');
@@ -130,8 +130,8 @@ try {
   console.log(`checking ${pageUrl}`);
   fs.mkdirSync(SHOTS, { recursive: true });
 
-  browser = await puppeteer.launch({ executablePath: CHROME, headless: true });
-  const page = await browser.newPage();
+  browser = await launch(CHROME);
+  const page = await newPage(browser);
   await page.setViewport({ width: 1440, height: 1000 });
   const errors = [];
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -648,7 +648,7 @@ try {
       `${doors.map((d) => d.status).join(' ')}; ${bare.map((b) => `${b.status} ${b.headers.get('location')}`).join(', ')}`);
     // The old front page's anchors, followed in a browser, land on the Python door.
     {
-      const old = await browser.newPage();
+      const old = await newPage(browser);
       await old.goto(`http://127.0.0.1:${lonePort}/#run`, { waitUntil: 'networkidle0' });
       const landed = await old.evaluate(() => ({ url: location.pathname + location.hash, top: Math.round(document.querySelector('#run')?.getBoundingClientRect().top ?? -1e6) }));
       await old.goto(`http://127.0.0.1:${lonePort}/`, { waitUntil: 'networkidle0' });
@@ -700,7 +700,7 @@ try {
     const landingLines = plain((/<pre><code>([\s\S]*?)<\/code><\/pre>/.exec(landingRun) ?? ['', ''])[1].replace(/\n/g, '\u0000')).split('\u0000').map((l) => l.trim());
     const commandOf = (line) => line.split('#')[0].trim();
     const awayPage = async (origin, label, width) => {
-      const p = await browser.newPage();
+      const p = await newPage(browser);
       await p.setViewport({ width, height: 900 });
       await p.goto(`${origin}/lab/`, { waitUntil: 'networkidle0' });
       await p.waitForSelector('#no-api, #error-message, #diagram', { timeout: 15000 }).catch(() => null);
@@ -718,7 +718,7 @@ try {
           away: !!q('#no-api'), error: q('#error-message')?.textContent ?? null,
           heading: q('#no-api h1')?.textContent.trim() ?? '',
           sentence: q('#no-api-sentence')?.textContent.trim() ?? '',
-          video: v ? { src: v.getAttribute('src'), poster: v.getAttribute('poster'), autoplay: v.autoplay, loop: v.loop, muted: v.muted, inline: v.hasAttribute('playsinline'), shown: getComputedStyle(v).display !== 'none', paused: v.paused, time: v.currentTime } : null,
+          video: v ? { src: v.getAttribute('src'), poster: v.getAttribute('poster'), autoplay: v.autoplay, loop: v.loop, muted: v.muted, inline: v.hasAttribute('playsinline'), shown: getComputedStyle(v).display !== 'none', paused: v.paused, time: v.currentTime, ready: v.readyState, network: v.networkState, error: v.error?.code ?? 0, h264: v.canPlayType('video/mp4; codecs="avc1.640028"') } : null,
           still: q('#no-api .ge-away-still') ? getComputedStyle(q('#no-api .ge-away-still')).display !== 'none' : false,
           caption: q('#no-api figcaption')?.textContent.trim() ?? '',
           needs: [...document.querySelectorAll('#lab-needs li')].map((li) => li.textContent.replace(/\s+/g, ' ').trim()),
@@ -748,7 +748,7 @@ try {
         wide.video?.src === '../video/lab-loop.mp4' && wide.video.poster === '../images/lab-loop.jpg' && wide.video.autoplay && wide.video.loop
           && wide.video.muted && wide.video.inline && wide.video.shown && !wide.video.paused && wide.video.time > 0 && !wide.still
           && wide.caption.startsWith('A recording of the Lab') && landingHtml.includes('src="../video/lab-loop.mp4" poster="../images/lab-loop.jpg"'),
-        JSON.stringify(wide.video));
+        (wide.video?.h264 === '' ? `this browser cannot play H.264 (Chromium has no H.264; set CHROME to Google Chrome): ${CHROME}; ` : '') + JSON.stringify(wide.video));
       check(`${label}: its run lines are the landing page's (what you need to build it), git clone, make, make run, then /lab/ on localhost:3034`,
         wide.needs.length >= 2 && wide.needs.every((n) => landingNeeds.includes(n))
           && wide.lines.map(commandOf).every((c) => landingLines.map(commandOf).includes(c))
@@ -775,7 +775,7 @@ try {
     await awayChecks(`http://127.0.0.1:${lonePort}`, 'API down behind serve.mjs');
 
     // Reduced motion: the still, not the film.
-    const calm = await browser.newPage();
+    const calm = await newPage(browser);
     await calm.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
     await calm.goto(`http://127.0.0.1:${lonePort}/lab/`, { waitUntil: 'networkidle0' });
     await calm.waitForSelector('#no-api', { timeout: 15000 }).catch(() => null);
@@ -806,7 +806,7 @@ try {
     const brokenPort = await listen(broken);
     try {
       await awayChecks(`http://127.0.0.1:${hostedPort}`, 'a static host');
-      const failing = await browser.newPage();
+      const failing = await newPage(browser);
       await failing.goto(`http://127.0.0.1:${brokenPort}/lab/`, { waitUntil: 'networkidle0' });
       await failing.waitForSelector('#no-api, #error-message', { timeout: 15000 }).catch(() => null);
       const failed = await failing.evaluate(() => ({ away: !!document.querySelector('#no-api'), error: document.querySelector('#error-message')?.textContent ?? null }));

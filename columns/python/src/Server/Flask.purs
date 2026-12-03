@@ -16,6 +16,7 @@ module Server.Flask
   , respond
   , queryParam
   , body
+  , serveDirectory
   , serve
   , stopOnSignal
   ) where
@@ -66,6 +67,19 @@ queryParam req key = runFn4 queryParamImpl Nothing Just req key
 -- | The request body as text, empty if there is none. A body that is not
 -- | UTF-8 reads as empty.
 foreign import body :: Request -> String
+
+foreign import serveDirectoryImpl :: Fn2 Flask String (Effect Unit)
+
+-- | Answer every GET (and HEAD) that no route claims from the files under a
+-- | directory, as a plain static host does: a directory's page is its
+-- | `index.html`, a directory asked for without its trailing slash is sent
+-- | to it, and a file goes with its type and in byte ranges when asked
+-- | (Safari plays no video without them). Nothing outside the directory is
+-- | served. A path a route claims for another method stays that route's
+-- | 405. This is how the ready-to-run bundles serve the pages and the API
+-- | from one process, with no `serve.mjs`.
+serveDirectory :: Flask -> String -> Effect Unit
+serveDirectory app directory = runFn2 serveDirectoryImpl app directory
 
 foreign import serveImpl :: Fn3 Flask String Int (Effect Unit)
 

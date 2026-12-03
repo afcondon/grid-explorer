@@ -5,13 +5,15 @@
 # decided, and encoded, in PureScript.
 
 import json
+import os
 import re
 import signal
 import sys
 import traceback
 
-from flask import Flask, Response, request
-from werkzeug.exceptions import HTTPException
+from flask import Flask, Response, abort, redirect, request, send_from_directory
+from werkzeug.exceptions import HTTPException, MethodNotAllowed, NotFound
+from werkzeug.security import safe_join
 
 _endpoint_counter = [0]
 
@@ -69,6 +71,36 @@ def postImpl(app, path, handler):
     endpoint = _make_endpoint('post', path)
     def effect():
         app.add_url_rule(path, endpoint, lambda: _send(handler(request)()), methods=['POST'])
+    return effect
+
+
+def serveDirectoryImpl(app, directory):
+    # Flask's own file serving: `send_from_directory` keeps the path inside
+    # the directory, and answers byte ranges (206, 416) and HEAD itself.
+    root = os.path.abspath(directory)
+
+    def files(path=""):
+        # A path another route takes by another method is that route's 405.
+        try:
+            app.url_map.bind_to_environ(request.environ).match(request.path, method="POST")
+        except MethodNotAllowed:
+            pass
+        except NotFound:
+            pass
+        else:
+            abort(405)
+        full = safe_join(root, path)
+        if full is not None and os.path.isdir(full):
+            if path != "" and not path.endswith("/"):
+                return redirect("/" + path + "/", code=302)
+            path = path + "index.html"
+        return send_from_directory(root, path)
+
+    def effect():
+        if not os.path.isdir(root):
+            raise FileNotFoundError(f"GE_STATIC_DIR: no directory {root}")
+        app.add_url_rule("/", "static_index", files, methods=["GET"])
+        app.add_url_rule("/<path:path>", "static_files", files, methods=["GET"])
     return effect
 
 

@@ -54,14 +54,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
-import puppeteer from 'puppeteer-core';
+import { launch, newPage } from './browser.mjs';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const PUBLIC = path.join(ROOT, 'columns/web/public');
 const SHOTS = path.join(ROOT, 'build', 'page-screenshots');
 const EXPECTED = path.join(ROOT, 'build', 'stepper-expected');
 const CHROME = process.env.CHROME
-  ?? ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/chromium', '/usr/bin/google-chrome']
+  ?? ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium']
     .find((p) => fs.existsSync(p));
 if (!CHROME) {
   console.error('NOT RUN: no Chrome found; set CHROME to a Chrome or Chromium binary');
@@ -116,8 +116,8 @@ try {
   console.log(`checking ${site.url}/stepper/ (python3 -m http.server, no API)`);
   fs.mkdirSync(SHOTS, { recursive: true });
 
-  browser = await puppeteer.launch({ executablePath: CHROME, headless: true });
-  const page = await browser.newPage();
+  browser = await launch(CHROME);
+  const page = await newPage(browser);
   const errors = [];
   const asked = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -402,7 +402,7 @@ try {
   // shown about a second later without moving anything; it links to pages
   // that exist; at 1440 and 390 it covers no control, tab or heading.
   for (const width of [1440, 390]) {
-    const fresh = await browser.newPage();
+    const fresh = await newPage(browser);
     fresh.on('pageerror', (e) => errors.push(e.message));
     await fresh.setViewport({ width, height: 900 });
     await fresh.goto(`${site.url}/stepper/`);
@@ -458,7 +458,7 @@ try {
   // run in the address, so a reload opens on it; the page's keys step the
   // replay only while the replay is what is being read.
   {
-    const p = await browser.newPage();
+    const p = await newPage(browser);
     p.on('pageerror', (e) => errors.push(e.message));
     await p.setViewport({ width: 1440, height: 900 });
     await p.goto(`${site.url}/stepper/#out=27&lf=070&shedding=off&preset=defaults`, { waitUntil: 'networkidle0' });
@@ -491,7 +491,7 @@ try {
   // 5d. The opening panel's other ways, each in a browser with no storage.
   const coldPage = async (fragment = '', { hold = false, reduced = false, brokenStorage = false } = {}) => {
     const context = await browser.createBrowserContext();
-    const p = await context.newPage();
+    const p = await newPage(context);
     const pageErrors = [];
     p.on('pageerror', (e) => pageErrors.push(e.message));
     await p.setViewport({ width: 1440, height: 900 });
@@ -711,7 +711,7 @@ try {
   await shot('stepper-busy-390.png');
   await page.setViewport({ width: 1440, height: 1000 });
 
-  const lone = await browser.newPage();
+  const lone = await newPage(browser);
   const loneErrors = [];
   lone.on('pageerror', (e) => loneErrors.push(e.message));
   await lone.goto(`${alone.url}/`, { waitUntil: 'networkidle0' });
