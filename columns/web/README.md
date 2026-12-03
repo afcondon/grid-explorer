@@ -9,9 +9,13 @@ read is typed against `api/` and `devices/`.
 |---|---|---|
 | `public/stepper/` | `GE.Stepper.Main` | nothing but static files: `data/` (built by `make stepper-data`) |
 | `public/lab/` | `GE.Main` | the API behind `/api` (`serve.mjs`) |
-| `public/index.html` | | a redirect to `stepper/` until the overview page exists |
+| `public/index.html` | | nothing: the landing page, static HTML and `landing.css` |
+| `public/how/` | | nothing: a page that sends its visitors to `stepper/#how` |
 
-Both carry `GE.Shell.masthead` (Overview, Stepper, Lab) and one stylesheet,
+Visitors read the Stepper as **The Relays**: its title, its heading and its
+tab say so. The module, the URL, the files and the checks keep "Stepper".
+
+Both carry `GE.Shell.masthead` (Overview, The Relays, Lab) and one stylesheet,
 `style/ge.css`, whose colours, type scale and spacing are custom properties;
 `make web` copies it beside each page so each directory is complete alone.
 
@@ -23,9 +27,19 @@ The libraries: `hylograph-selection` and `hylograph-components` are taken
 from GitHub, pinned by commit at the head of their fix branches
 (`spago.yaml`), **temporarily, until both release 0.8.0**.
 
-## The Stepper
+## The Stepper ("The Relays")
 
-`GE.Stepper.App`. Loads the two device artifacts and the recording for the
+`stepper/index.html` holds two things: `#app`, where `GE.Stepper.Main`
+mounts the app, and below it `#how`, static HTML with no script: how the
+replay works (it was its own page, `how/`, until December 2026). `#how` is
+styled in `ge.css` under `.rl-how`, in the light voice of the Glassbox mock
+(IBM Plex Sans Light and ExtraLight, small tracked capitals, hairlines), so
+nothing else on either page is touched by it. The masthead's badge says
+"A replay: no Python is running here." and links once, to `#how`.
+
+`GE.Stepper.App`. Above the controls: the page's name, three sentences for
+someone who has not met a relay (`#about`), and what can be varied, which is
+what was recorded (`#recorded-space`). Loads the two device artifacts and the recording for the
 load factor shown (`GE.Stepper.Data`), runs the scenario with
 `Grid.Stepper.runFrom`, and draws: the timeline lanes (`GE.Stepper.Lanes`,
 drawn at the measured width of their box, so the text is real size), the

@@ -8,10 +8,10 @@ modified IEEE 30-bus system), with a page to drive them: move the load
 factor, take out a line, change a relay's settings, scrub through what the
 relays do. **The demo** is that program, run on your own machine; its page
 is the **Lab**, which needs the API running. **The replay** is the website's
-stand-in for it, the **Stepper**: a protection run stepped event by event in
-your browser, with no server, the same PureScript compiled to JavaScript
-against power flows recorded from pandapower (`columns/web/public/how/`
-says how). The operating point, the
+stand-in for it, the **Stepper**, which visitors read as **The Relays**: a
+protection run stepped event by event in your browser, with no server, the
+same PureScript compiled to JavaScript against power flows recorded from
+pandapower (its section `#how`, below the replay, says how). The operating point, the
 verdicts, the relays' runtime, the graph search and the arithmetic are
 PureScript, compiled to Python by [Pythia](https://github.com/afcondon/Pythia)
 (`purepy`). The relays' behaviour is data: two
@@ -155,10 +155,25 @@ backends. It does not say the model is right.
 
 `/stepper/`, static: it runs with no `/api` from any file server
 (`python3 -m http.server` in `columns/web/public` is enough, and so is the
-`stepper/` directory served alone). It says what it is in two sentences: the
+`stepper/` directory served alone, though then the section below the replay
+falls back to system type and its picture is missing). Its visible name is
+**The Relays**. Its job, in order: let a curious programmer play with the
+replay at once, then answer the question that raises. So it opens on its
+name and three sentences for someone who has not met a relay (a small grid
+of 30 buses and 41 lines; take one line out and the others carry its power;
+a relay on each line trips it if the overload lasts too long, may reclose,
+and locks out), then what can be varied, which is exactly what was recorded,
+then the replay. The badge in the masthead says "A replay: no Python is
+running here." and links to `#how`, the section below the replay that
+opens on "Where is the Python?" and answers it: nothing is installed; the
 relays you are stepping through are running in your browser, from the same
 machine files and the same PureScript simulation that run in Python beside
-pandapower; only pandapower's power-flow answers were recorded.
+pandapower; only pandapower's power-flow answers were recorded, from the
+demo. The rest of `#how` is why a replay, one source and two compilers (with
+the architecture drawing), what was recorded, what holds it to the demo,
+asking for something not recorded and what the replay cannot do. `/how/`,
+where that used to be a page of its own, now sends its visitors to
+`/stepper/#how` (a meta refresh on a static host, a 302 from `serve.mjs`).
 
 **How.** `Grid.Stepper.runFrom` is `Grid.Protection.protect`, the function
 behind `POST /api/protection`, compiled by `purs` into the page and handed
@@ -236,7 +251,10 @@ characters); a recording with one loading altered by 0.5 fails it.
 http.server` (no API) and drives the page in headless Chrome: the opening,
 every one of its 18 events (clock, count, list, the machine view's device,
 lit state and marked move, against Python's timeline), the trip's and the
-pick-up's explanations, a kept lane, play, an outage clicked on the diagram,
+pick-up's explanations, the page's name, introduction and recorded choices
+above the controls and `#how` below the replay, the badge's one link to
+`#how` (followed, and `/stepper/#how` opened cold), a kept lane, play, an
+outage clicked on the diagram,
 load factor 1.00, shedding and a preset (each against Python's run), two
 unrecorded states, 390 px with nothing off the side, the directory served
 alone, and no browser errors. Both are in `make check`.
@@ -363,7 +381,7 @@ of line 39 (red at 101.7 %, grey at 18.9 %, the open colour when tripped);
 bus 7 at 0.912 pu marked and darker than the lowest bus within the limits;
 "Taken out" on line 9; the drop-out field, the refusal of a pick-up under
 it with both values, and the run once both are moved; serve.mjs's 502, its
-redirect of `/` to the Stepper, and the Lab's page with no API: behind
+redirect of `/how/` to `/stepper/#how`, and the Lab's page with no API: behind
 serve.mjs with the API down and behind a static host that sends its index
 page for every unknown path, at 1440 and 390 wide, its recording (and the
 still under reduced motion), its run lines against the landing page's, and
@@ -386,8 +404,8 @@ benefits, a worked example in both languages, and a table of the other ways
 to reach a Python library. Then how to run the demo, what is simplified
 (including that it uses two of pandapower's tools and the rest would be
 reached the same way), and, at the end, "Try it in your browser": a short
-pointer to the replay (the Stepper) and to `how/`, a second static page on
-how the replay works. The
+pointer to the replay, The Relays (`stepper/`), and to its section on how
+the replay works (`stepper/#how`); the nav names The Relays beside the Lab. The
 **Glassbox** door (relays as data, the Stepper, the replay) will get a page
 of its own.
 
@@ -418,7 +436,13 @@ line to the sky; elsewhere, and with reduced motion, it rests on the pylons.
 Grain is drawn over it in CSS. No credit is set over the picture; it is in
 the page's credits and in `columns/web/public/CREDITS.md`. `check/landing.mjs`
 holds that every file the page names is there and that it names nothing off
-the site.
+the site. It holds The Relays' static part (`stepper/index.html`) the same
+way, with its one script its own bundle: the app mounts before `#how`;
+`#how` opens on "Where is the Python?" and answers it; its six parts are in
+order, its drawing names the page The Relays, and its figures (8 files,
+3,064 recorded answers, 9.2 MB, 2,624 runs) are the recording's as built.
+Neither page's prose says "Stepper", "seam" or "column", nor do their meta
+descriptions say "seam" or "column"; `how/` only sends its visitors on.
 
 ## What it shows, and how to check it
 
