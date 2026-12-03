@@ -1,10 +1,12 @@
 -- | N-1 contingency analysis: take out one branch at a time and judge what
 -- | the network does.
 -- |
--- | The loop is pandapower's. The sweep is described once (`SweepSpec`: an
+-- | The loop is the solver's. The sweep is described once (`SweepSpec`: an
 -- | operating point and the branches to take out) and handed to the solver,
--- | which runs `pandapower.contingency.run_contingency` over it and hands
--- | back, in one crossing, what each outage left. What is judged, and how,
+-- | which hands back, in one crossing, what each outage left: on Python by
+-- | `pandapower.contingency.run_contingency`, on Julia by a loop over
+-- | PowerModels' power flow (`Grid.PowerModels`), PowerModels having no
+-- | contingency analysis. What is judged, and how,
 -- | is here: the limits, what is charged to an outage and what was already
 -- | there, what an islanded bus costs, the order the outages are read in,
 -- | and each branch's worst case and the outage that causes it.
@@ -17,6 +19,9 @@ module Grid.Contingency
   ( analyse
   , report
   , candidateOutages
+  , loadingResolution
+  , voltageResolution
+  , atResolution
   ) where
 
 import Prelude
@@ -25,6 +30,7 @@ import Data.Array (catMaybes, elem, filter, find, length, mapWithIndex, sortBy)
 import Data.Foldable (foldl, sum)
 import Data.Maybe (Maybe(..), isJust, isNothing, maybe)
 import Data.Newtype (unwrap)
+import Data.Number (floor)
 import Data.Tuple (Tuple(..))
 import Grid.Api (BranchExposure, ContingencyReport, IntactCase, Limits, Overload, OutageVerdict, UnderVoltage)
 import Grid.Dispatch (operatingPoint)
@@ -90,8 +96,8 @@ report limits caseData loadFactor base swept =
     { converged: swept.intact.converged
     , overloads: catMaybes (map intactOverload branchSlots)
     , underVoltages: catMaybes (mapWithIndex intactUnderVoltage busIds)
-    , maxLoadingPercent: _.value <$> heaviest (map (\s -> Tuple s (intactLoading s)) branchSlots)
-    , minVoltagePu: _.value <$> lowest (mapWithIndex (\i b -> Tuple b (intactVoltage i)) busIds)
+    , maxLoadingPercent: _.value <$> heaviest loadingResolution (map (\s -> Tuple s (intactLoading s)) branchSlots)
+    , minVoltagePu: _.value <$> lowest voltageResolution (mapWithIndex (\i b -> Tuple b (intactVoltage i)) busIds)
     }
 
   intactOverload slot = do
@@ -140,8 +146,8 @@ report limits caseData loadFactor base swept =
           underVoltages = catMaybes (mapWithIndex chargedUnderVoltage voltages)
           loadLostMw = loadAtBuses base islanded
           generationLostMw = generationAt islanded
-          worstLoading = heaviest loadings
-          worstVoltage = lowest voltages
+          worstLoading = heaviest loadingResolution loadings
+          worstVoltage = lowest voltageResolution voltages
         in
           { outage: branchIdOf outage
           , kind: outage.kind
@@ -183,13 +189,14 @@ report limits caseData loadFactor base swept =
   count which = length (filter (\v -> v.severity == which) verdicts)
 
   -- A branch's highest loading over every outage that solved, and the
-  -- outage that gives it, the first in sweep order on a tie. Its own
+  -- outage that gives it, the first in sweep order (by branch) on a tie at
+  -- `loadingResolution`. Its own
   -- outage is never a candidate: `loadingIn` gives a branch no loading in
   -- the row where it is the one out.
   exposure :: Slot -> BranchExposure
   exposure slot =
     let
-      worst = heaviest (map (\o -> Tuple o.outage (loadingIn o.row (Just o.outage) slot)) swept.outages)
+      worst = heaviest loadingResolution (map (\o -> Tuple o.outage (loadingIn o.row (Just o.outage) slot)) swept.outages)
     in
       { branch: branchIdOf slot.element
       , intactLoadingPercent: intactLoading slot
@@ -198,31 +205,63 @@ report limits caseData loadFactor base swept =
       , outageSeverity: _.severity <$> find (\v -> v.outage == branchIdOf slot.element) verdicts
       }
 
--- | Worst first; then the most load lost; then the heaviest loading; then
--- | by branch, so the order is total and the same on every backend.
+-- | Worst first; then the most load lost; then the heaviest loading, at
+-- | `loadingResolution`; then by branch, so the order is total and the same
+-- | on every backend and under every solver.
 readingOrder :: OutageVerdict -> OutageVerdict -> Ordering
 readingOrder a b =
   comparing (severityRank <<< _.severity) a b
     <> comparing (negate <<< _.loadLostMw) a b
-    <> comparing (negate <<< maybe (-1.0) identity <<< _.maxLoadingPercent) a b
+    <> comparing (negate <<< maybe (-1.0) (atResolution loadingResolution) <<< _.maxLoadingPercent) a b
     <> comparing (unwrap <<< _.outage) a b
 
--- | The largest value, with what it belongs to; the first on a tie.
-heaviest :: forall k. Array (Tuple k (Maybe Number)) -> Maybe { key :: k, value :: Number }
-heaviest = foldl step Nothing
+-- | How finely a score is ranked. Two scores closer than this are the same
+-- | score, and the tie goes to the first by branch or bus.
+-- |
+-- | Without it, an order depends on the solver's last digits. Outages 10
+-- | and 13 of case30 leave the network loaded the same: pandapower's two
+-- | maxima differ by about 1e-12 %, and which comes first changed from one
+-- | load factor to the next, as it did between pandapower and PowerModels.
+-- | A branch's worst outage had the same fault where two outages give it
+-- | the same loading. The resolution is a millionth of the unit: of a
+-- | branch's rating (1e-4 percentage points) and of a per-unit voltage.
+-- | pandapower and PowerModels differ by at most 1.2e-5 percentage points
+-- | on a loading (columns/julia/README.md, "How close"), so a tie falls on
+-- | both sides of a step of the grid only rarely, and the Julia column's
+-- | check would show it. Two loadings that genuinely differ can fall in
+-- | one step too: the closest such pair in the recorded sweeps is 8.7e-5
+-- | apart (outages 26 and 2 at load factor 0.1), on the same side.
+loadingResolution :: Number
+loadingResolution = 1.0e4
+
+voltageResolution :: Number
+voltageResolution = 1.0e6
+
+-- | A score on the grid of a resolution: whole steps of 1 / `perUnit`.
+-- | `floor (x * perUnit + 0.5)` and not `round`, whose ties differ by
+-- | runtime; multiplication by a power of ten and `floor` are the same IEEE
+-- | operations everywhere.
+atResolution :: Number -> Number -> Number
+atResolution perUnit x = floor (x * perUnit + 0.5)
+
+-- | The largest value at a resolution, with what it belongs to; the first
+-- | on a tie.
+heaviest :: forall k. Number -> Array (Tuple k (Maybe Number)) -> Maybe { key :: k, value :: Number }
+heaviest perUnit = foldl step Nothing
   where
   step acc (Tuple key value') = case value' of
     Nothing -> acc
     Just value -> case acc of
-      Just best | best.value >= value -> acc
+      Just best | atResolution perUnit best.value >= atResolution perUnit value -> acc
       _ -> Just { key, value }
 
--- | The smallest value, with what it belongs to; the first on a tie.
-lowest :: forall k. Array (Tuple k (Maybe Number)) -> Maybe { key :: k, value :: Number }
-lowest = foldl step Nothing
+-- | The smallest value at a resolution, with what it belongs to; the first
+-- | on a tie.
+lowest :: forall k. Number -> Array (Tuple k (Maybe Number)) -> Maybe { key :: k, value :: Number }
+lowest perUnit = foldl step Nothing
   where
   step acc (Tuple key value') = case value' of
     Nothing -> acc
     Just value -> case acc of
-      Just best | best.value <= value -> acc
+      Just best | atResolution perUnit best.value <= atResolution perUnit value -> acc
       _ -> Just { key, value }

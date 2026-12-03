@@ -468,7 +468,11 @@ def pandapower_summary_check(lf, ours):
     The maxima must agree. The causes agree except where pandapower names
     the branch's own outage, which is its bug (the cause is updated only
     where a value beats a stored maximum that is NaN until the second
-    outage is folded in: upstream/pandapower-run-contingency-cause.md).
+    outage is folded in: upstream/pandapower-run-contingency-cause.md),
+    and where two outages tie at the ranking's resolution
+    (`Grid.Contingency.loadingResolution`): pandapower takes the larger by
+    its last digits, ours the first by branch, so pandapower's must then be
+    the later of the two.
     Returns (maxima wrong, causes wrong other than self, self-causes)."""
     from pandapower.contingency.contingency import run_contingency
     net = native.build_net(CASE, lf)
@@ -487,7 +491,10 @@ def pandapower_summary_check(lf, ours):
         if int(cause) == i:
             self_causes.append(i)
         elif int(cause) != mine.get("worstOutage"):
-            causes_wrong.append(i)
+            tied = (native._at(native.LOADING_RESOLUTION, float(mx))
+                    == native._at(native.LOADING_RESOLUTION, mine["worstLoadingPercent"]))
+            if not (tied and mine["worstOutage"] < int(cause)):
+                causes_wrong.append(i)
     return maxima_wrong, causes_wrong, self_causes
 
 
