@@ -13,6 +13,8 @@ mutable struct App
     name::Base.String
     max_body::Base.Int
     routes::Base.Dict{Base.Tuple{Base.String, Base.String}, Any}
+    # HTTP.jl's file server over the pages, if this process serves them.
+    pages::Any
 end
 
 struct Answer
@@ -25,10 +27,18 @@ struct Req
     body::Base.String
 end
 
-createAppImpl(name, max_body) = () -> App(name, max_body, Base.Dict{Base.Tuple{Base.String, Base.String}, Any}())
+createAppImpl(name, max_body) = () -> App(name, max_body, Base.Dict{Base.Tuple{Base.String, Base.String}, Any}(), Base.nothing)
 
 getImpl(app, path, handler) = () -> (app.routes[("GET", path)] = handler; nothing)
 postImpl(app, path, handler) = () -> (app.routes[("POST", path)] = handler; nothing)
+
+# HTTP.jl's own file server: index.html for a directory, a directory without
+# its slash redirected to it, byte ranges (206, 416), HEAD, and nothing
+# outside the directory.
+serveDirectoryImpl(app, directory) = () -> begin
+    app.pages = HTTP.fileserver(directory; cache_control = "no-cache")
+    nothing
+end
 
 respondImpl(status, text) = Answer(Base.Int(status), text)
 
@@ -56,6 +66,8 @@ end
 _failure(status, why) = HTTP.Response(status, ["Content-Type" => "application/json"],
                                       "{\"success\":false,\"error\":" * _quote(why) * "}")
 
+const _not_found = "The requested URL was not found on the server. If you entered the URL manually please check your spelling and try again."
+
 function _handle(app, req)
     uri = HTTP.URI(req.target)
     path = Base.String(uri.path)
@@ -63,8 +75,17 @@ function _handle(app, req)
     handler = Base.get(app.routes, (method, path), nothing)
     if handler === nothing
         other = Base.any(k -> k[2] == path, Base.keys(app.routes))
-        return other ? _failure(405, "The method is not allowed for the requested URL.") :
-                       _failure(404, "The requested URL was not found on the server. If you entered the URL manually please check your spelling and try again.")
+        other && return _failure(405, "The method is not allowed for the requested URL.")
+        # With pages, every other path is a file's, by GET and HEAD only (as
+        # on Python, where the files' route takes every path).
+        app.pages === nothing && return _failure(404, _not_found)
+        (method == "GET" || method == "HEAD") || return _failure(405, "The method is not allowed for the requested URL.")
+        answer = app.pages(req)
+        answer.status == 404 && return _failure(404, _not_found)
+        # HTTP.jl's table of types has no video: the landing page's loop
+        # would go as application/octet-stream.
+        Base.endswith(path, ".mp4") && HTTP.setheader(answer, "Content-Type" => "video/mp4")
+        return answer
     end
     Base.length(req.body) > app.max_body &&
         return _failure(413, "the request body is longer than $(app.max_body) bytes")

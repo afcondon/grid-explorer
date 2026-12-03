@@ -88,7 +88,7 @@ const requireFrom = [process.env.PUPPETEER_DIR, path.join(ROOT, 'check'), '/User
 if (!requireFrom) { console.error('NOT RUN: no puppeteer-core; `cd check && npm ci`, or set PUPPETEER_DIR'); process.exit(2); }
 const puppeteer = (await import(createRequire(path.join(requireFrom, 'package.json')).resolve('puppeteer-core'))).default;
 const CHROME = process.env.CHROME
-  ?? ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/chromium', '/usr/bin/google-chrome'].find((p) => fs.existsSync(p));
+  ?? ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'].find((p) => fs.existsSync(p));
 if (!CHROME) { console.error('NOT RUN: no Chrome found; set CHROME'); process.exit(2); }
 if (spawnSync('ffmpeg', ['-version']).status !== 0) { console.error('NOT RUN: no ffmpeg on PATH'); process.exit(2); }
 

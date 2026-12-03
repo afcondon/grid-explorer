@@ -46,7 +46,7 @@ import Grid.Severity (defaultLimits)
 import Grid.Types (LoadFactor, networkStateCodec)
 import Server.Env (envInt, envString)
 import Server.Files (readTextFile)
-import Server.Http (Request, Response, body, createApp, get, post, queryParam, respond, serve, stopOnSignal)
+import Server.Http (Request, Response, body, createApp, get, post, queryParam, respond, serve, serveDirectory, stopOnSignal)
 
 main :: Effect Unit
 main = do
@@ -92,9 +92,18 @@ api = do
 
   app <- createApp "GridExplorer" maxBodyBytes
 
-  get app "/" \_ ->
-    pure $ answer "IndexResponse" CA.string
-      "Grid Explorer API: GET /api/network, /api/contingency, /api/metrics (?loadFactor=); POST /api/protection"
+  -- The pages too, from this one process, when a directory of them is named
+  -- (the ready-to-run bundles: README, "Run it without building it"); then
+  -- `/` is the landing page. Otherwise `serve.mjs` serves them and `/` is
+  -- the API's own.
+  pages <- envString "GE_STATIC_DIR" ""
+  if pages == "" then
+    get app "/" \_ ->
+      pure $ answer "IndexResponse" CA.string
+        "Grid Explorer API: GET /api/network, /api/contingency, /api/metrics (?loadFactor=); POST /api/protection"
+  else do
+    serveDirectory app pages
+    log ("  pages: " <> pages)
 
   get app networkPath \req -> atLoadFactor req \lf -> do
     state <- network solver caseData lf
