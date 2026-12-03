@@ -3,9 +3,11 @@
 // itself never has to listen on the network.
 //
 //   /           the landing page (static; its clip is served with byte ranges)
-//   /stepper/   the Stepper: static, it never calls /api
+//   /stepper/   the Stepper ("The Relays"): static, it never calls /api;
+//               its section #how says how the replay works
 //   /lab/       the Lab: needs the API
-//   /how/       how the replay works: static
+//   /how/       moved: sent to /stepper/#how (how/index.html does the same
+//               on a plain static host)
 //   /api/...    forwarded to the API
 //
 //   GE_WEB_PORT=3034 GE_API_PORT=3033 node serve.mjs
@@ -50,8 +52,8 @@ const TYPES = {
 // A directory's page is its index.html; a directory asked for without its
 // trailing slash is sent to it, so the page's relative links resolve.
 const PAGES = ['stepper', 'lab'];
-// Directories that are a page without a bundle of their own.
-const STATIC_PAGES = ['how'];
+// Pages that moved, and where they went. A Location may carry a fragment.
+const MOVED = { '/how': '/stepper/#how', '/how/': '/stepper/#how', '/how/index.html': '/stepper/#how' };
 
 function forward(req, res) {
   const upstream = http.request(
@@ -75,7 +77,8 @@ function redirect(res, location) {
 
 function serveStatic(req, res) {
   const pathname = decodeURIComponent(new URL(req.url, 'http://x').pathname);
-  if ([...PAGES, ...STATIC_PAGES].some((page) => pathname === `/${page}`)) return redirect(res, `${pathname}/`);
+  if (Object.hasOwn(MOVED, pathname)) return redirect(res, MOVED[pathname]);
+  if (PAGES.some((page) => pathname === `/${page}`)) return redirect(res, `${pathname}/`);
   const file = path.normalize(path.join(ROOT, pathname.endsWith('/') ? `${pathname}index.html` : pathname));
   if (!file.startsWith(ROOT + path.sep)) {
     res.writeHead(403).end();

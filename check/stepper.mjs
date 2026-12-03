@@ -9,9 +9,12 @@
 // Python against pandapower for the same request (build/stepper-expected,
 // written by check/record_stepper.py), not with anything the page computes:
 //
-//   0. the page opens on line 9 out at 0.70, shedding off, defaults, at its
-//      first event, says what is running in the browser and what was
-//      recorded, and fetches nothing under /api;
+//   0. the page, "The Relays", opens on line 9 out at 0.70, shedding off,
+//      defaults, at its first event, with its name and a few sentences for
+//      someone who has not met a relay above the controls, and what can be
+//      varied (the recorded choices); below the app, the section #how says
+//      what is running in the browser and what was recorded; it fetches
+//      nothing under /api;
 //   1. stepped forward one event at a time through the whole run, at every
 //      step the clock is the entry's time, the event count moves by one, the
 //      list marks the entry, and for a device's move the machine view shows
@@ -26,9 +29,11 @@
 //      run Python gave for them;
 //   5. a state that was not recorded (two lines out; an unrecorded load
 //      factor) says so, and points at the Lab;
-//   5b. the replay badge is there, says it is a replay of the demo, links to
-//      pages that exist, fades in without moving anything, and covers no
-//      control at 1440 or 390 px;
+//   5b. the replay badge is there, says it is a replay with no Python
+//      running, links once, to #how on the same page (which a click brings
+//      into view, leaving the run alone), fades in without moving anything,
+//      and covers no control at 1440 or 390 px; /stepper/#how opens on the
+//      opening run with #how in view;
 //   6. nothing is clipped sideways at 390 px; no browser errors; the
 //      stepper's directory works served on its own;
 //   7. the machine drawing reads: at every event of the opening story and
@@ -202,9 +207,25 @@ try {
   check('the page opens on line 9 out at 0.70, shedding off', (await text('#story-title')) === 'Line 9 out at load factor 0.70, shedding off', await text('#story-title'));
   check('... with the relays at their defaults', await page.$eval('#preset-defaults', (el) => el.getAttribute('aria-pressed') === 'true'));
   check('... at its first event, of as many as Python\'s run has', (await text('#event-count')) === `event 1 of ${entries.length}`, await text('#event-count'));
-  const claim = await text('#claim');
-  check('it says the relays run in the browser, from the same machine files and simulation, and that only the power flows were recorded',
-    claim.includes('running in your browser') && claim.includes('same machine files') && claim.includes('PureScript simulation') && claim.includes('Only pandapower\'s power-flow answers were recorded'), claim);
+  check('the page is called The Relays: its title, its heading, and its tab',
+    (await page.title()) === 'The Relays · Grid Explorer' && (await text('#page-name')) === 'The Relays'
+      && (await text('#tab-stepper')) === 'The Relays' && (await page.$eval('#tab-stepper', (el) => el.getAttribute('aria-current'))) === 'page',
+    `${await page.title()} | ${await text('#page-name')} | ${await text('#tab-stepper')}`);
+  const about = await text('#about');
+  check('above the controls it says, for someone who has not met a relay, what the grid is and what a relay does',
+    ['30 buses joined by 41 lines', 'Take one line out', 'A relay on each line trips it if the overload lasts too long', 'reclose', 'locks it out'].every((w) => about.includes(w)), about);
+  const vary = await text('#recorded-space');
+  check('... and what can be varied, which is what was recorded: the line out, the eight load factors, shedding, the four relay settings, 2,624 runs',
+    ['any one of the 41', '0.70, 0.80, 0.90, 0.95, 1.00, 1.05, 1.10, 1.20', 'shedding, off or on', 'defaults, no reclose, three recloses, 4 s trip delay', '2,624 runs', 'the demo\'s Lab'].every((w) => vary.includes(w)), vary);
+  const placed = await page.evaluate(() => {
+    const top = (sel) => document.querySelector(sel).getBoundingClientRect().top;
+    return { about: top('#about'), controls: top('.st-controls'), how: top('#how'), lanes: top('#lanes') };
+  });
+  check('the introduction is above the controls, and #how below the replay',
+    placed.about < placed.controls && placed.how > placed.lanes, JSON.stringify(placed));
+  const claim = await text('#how-answer');
+  check('#how says the relays run in the browser, from the same machine files and simulation, and that only the power flows were recorded, from the demo',
+    claim.includes('nothing is installed') && claim.includes('running in your browser') && claim.includes('same machine files') && claim.includes('PureScript simulation') && claim.includes('Only pandapower\'s power-flow answers were recorded, from the demo'), claim);
   check('it fetched nothing under /api, and the recording for 0.70 only',
     !asked.some((p) => p.startsWith('/api')) && asked.filter((p) => /\/data\/lf-/.test(p)).every((p) => p.endsWith('lf-070.json')), asked.filter((p) => p.includes('data')).join(' '));
   check('the run on the page is Python\'s: how it ends', (await text('#termination')).startsWith('At 9.000 s every device is at rest'), await text('#termination'));
@@ -327,12 +348,28 @@ try {
         .filter((el) => meet(badge, el.getBoundingClientRect())).map((el) => el.id || el.className);
     });
     if (width === 1440) {
-      check('the replay badge says the Stepper is a replay of the demo, and that the demo runs on your own machine',
-        words === 'A replay of the demo. The demo itself runs on your own machine.', words);
-      check('... it links to how the replay works and to running the demo, both there',
-        links.length === 2 && links[0].endsWith('/how/') && links[1].endsWith('/#run') && answers.every((st) => st === 200), `${links.join(' ')} ${answers.join(' ')}`);
+      check('the replay badge says, in one short statement, that this is a replay with no Python running, then links once, to how this works',
+        words === 'A replay: no Python is running here. How this works', words);
+      check('... its one link goes to #how on this same page, which is there',
+        links.length === 1 && links[0] === `${site.url}/stepper/#how` && answers.every((st) => st === 200) && (await fresh.$('#how')) !== null, `${links.join(' ')} ${answers.join(' ')}`);
       check('... it is transparent at first and shown a moment later, in the same place, with nothing under it moved',
         early.opacity < 0.05 && late.opacity > 0.95 && same(early.box, late.box) && early.title === late.title, `${JSON.stringify(early)} then ${JSON.stringify(late)}`);
+      const before = await fresh.$eval('#event-count', (el) => el.textContent);
+      await fresh.click('#replay-badge a');
+      await new Promise((r) => setTimeout(r, 400));
+      const after = await fresh.evaluate(() => ({ how: Math.round(document.querySelector('#how').getBoundingClientRect().top), count: document.querySelector('#event-count').textContent, title: document.querySelector('#story-title').textContent }));
+      check('... a click on it brings #how into view and leaves the run as it was',
+        after.how >= -1 && after.how < 200 && after.count === before && after.title === 'Line 9 out at load factor 0.70, shedding off', JSON.stringify(after));
+      await fresh.goto('about:blank');
+      await fresh.goto(`${site.url}/stepper/#how`, { waitUntil: 'networkidle0' });
+      await fresh.waitForSelector('#lanes svg');
+      await new Promise((r) => setTimeout(r, 400));
+      const landed = await fresh.evaluate(() => ({ how: Math.round(document.querySelector('#how').getBoundingClientRect().top), title: document.querySelector('#story-title').textContent }));
+      check('/stepper/#how (where /how/ sends) opens on the opening run, with #how in view',
+        landed.title === 'Line 9 out at load factor 0.70, shedding off' && landed.how >= -1 && landed.how < 200, JSON.stringify(landed));
+      await fresh.goto(`${site.url}/stepper/`);
+      await fresh.waitForSelector('#replay-badge');
+      await new Promise((r) => setTimeout(r, 2500));
     }
     check(`... at ${width} px it covers no tab, heading or control`, clashes.length === 0 && late.box[2] > 0 && late.box[0] + late.box[2] <= width, clashes.join(' '));
     await fresh.screenshot({ path: path.join(SHOTS, `stepper-badge-${width}.png`) });

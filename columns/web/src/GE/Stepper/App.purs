@@ -1,4 +1,8 @@
 -- | The Stepper: a protection run, one event at a time, in the browser.
+-- | Visitors read it as "The Relays": the page's name, then a few sentences
+-- | for someone who has not met a relay, then what can be varied (the
+-- | recorded choices), above the controls. How the replay works is static
+-- | HTML below the app (`stepper/index.html`, `#how`).
 -- |
 -- | Nothing here asks a server. The relays run in the page: the device
 -- | artifacts (`data/machines/`), decoded and run by the same PureScript
@@ -181,24 +185,25 @@ render state =
   HH.div [ cls "ge-app st-app" ]
     [ masthead Stepper
     , HH.header [ cls "st-intro" ]
-        [ HH.h1 [ cls "ge-title", HP.id "story-title" ] [ HH.text (titleOf state.scenario) ]
-        , HH.p [ cls "ge-lede", HP.id "claim" ]
-            [ HH.text "The relays you are stepping through are running in your browser, from the same machine files and the same PureScript simulation that run in Python beside pandapower. Only pandapower's power-flow answers were recorded." ]
-        , HH.p [ cls "ge-model", HP.id "recorded-space" ]
+        [ HH.div [ cls "st-intro-text" ]
+            [ HH.h1 [ cls "st-name", HP.id "page-name" ] [ HH.text "The Relays" ]
+            , HH.p [ cls "st-about", HP.id "about" ]
+                [ HH.text "A small power grid: 30 buses joined by 41 lines. Take one line out and the other lines must carry its power, and some may be overloaded. A relay on each line trips it if the overload lasts too long, may try to reclose it, and locks it out if the overload is still there." ]
+            ]
+        , HH.p [ cls "st-vary", HP.id "recorded-space" ]
             [ HH.text
-                ( "Recorded: each of the 41 lines out alone, at load factors "
+                ( "Choose a line and step through what happens. You can vary what was recorded: the line out, any one of the 41; the load factor, which scales every load and generator ("
                     <> joinWith ", " (map showLoadFactor stepperLoadFactors)
-                    <> ", with under-voltage shedding off and on, under "
-                    <> show (length presets)
-                    <> " settings ("
+                    <> "); under-voltage shedding, off or on, a relay on each bus with load that cuts the load off if its voltage stays low; and the relay settings ("
                     <> joinWith ", " (map (String.toLower <<< presetTitle) presets)
-                    <> "): "
-                    <> show (41 * length stepperLoadFactors * 2 * length presets)
+                    <> "). That is "
+                    <> showCount (41 * length stepperLoadFactors * 2 * length presets)
                     <> " runs. Anything else needs the real solver: the demo's "
                 )
             , HH.a [ HP.href "../lab/" ] [ HH.text "Lab" ]
             , HH.text ", on your own machine."
             ]
+        , HH.h2 [ cls "ge-title", HP.id "story-title" ] [ HH.text (titleOf state.scenario) ]
         ]
     , renderControls state
     , case state.showing of
@@ -207,6 +212,12 @@ render state =
         NotRecorded why -> renderNotRecorded why
         Shows shown -> renderShown state shown
     ]
+
+-- | A count as the pages write one, with a thousands comma: 2,624.
+showCount :: Int -> String
+showCount n
+  | n >= 1000 = show (n / 1000) <> "," <> String.drop 1 (show (1000 + n `mod` 1000))
+  | otherwise = show n
 
 titleOf :: Scenario -> String
 titleOf scenario =

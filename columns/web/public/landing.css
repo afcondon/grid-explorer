@@ -272,10 +272,4 @@ p.aside { font-size: 15px; line-height: calc(var(--b) * 3); }
 .still.small { max-width: 30em; }
 .still a { display: block; }
 
-/* ---------- A page without the photograph (how/) ---------- */
-.plain .sheet { grid-template-columns: minmax(0, 1fr); }
-.plain .page { max-width: 1040px; }
-.plain .head { padding-top: calc(var(--b) * 6); }
-.plain .head h1 { font-size: clamp(44px, 9vw, 88px); line-height: 0.95; }
-.plain .still figcaption, .plain .arch figcaption { margin-top: calc(var(--b) * 2); font-size: 15px; line-height: calc(var(--b) * 3); color: var(--grey-3); max-width: 38em; }
 .top a { text-decoration: none; }
