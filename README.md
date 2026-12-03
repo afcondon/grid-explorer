@@ -23,6 +23,11 @@ PureScript, compiled to Python by [Pythia](https://github.com/afcondon/Pythia)
 `devices/machines/`. The power flows, and the N-1 loop itself, are
 pandapower's.
 
+A second backend, **the Julia column** (`columns/julia/`), runs the same
+PureScript compiled by [Jurist](https://github.com/afcondon/Jurist) with
+PowerModels.jl in pandapower's place, behind the same API, and is held to
+the Python column's answers (below, "The Julia column").
+
 ## Build, check, run
 
 ```bash
@@ -34,6 +39,7 @@ make check    # the device machines; the analysis on JS against Python; the API 
               # its native reference; every Stepper run replayed in JS against Python;
               # the Stepper from a plain static server; the Lab
 make run      # API on 127.0.0.1:3033, pages on http://localhost:3034 (/stepper/, /lab/)
+make run-julia  # the Julia API on 127.0.0.1:3035, pages on http://localhost:3036
 ```
 
 You need `spago`, `purs`, `node`, [`uv`](https://docs.astral.sh/uv/), and a
@@ -41,6 +47,13 @@ Pythia checkout with `purepy` built (`stack build` there). The Makefile looks
 for it at `../../purescript-backends/purescript-python`; say
 `make PYTHIA=/path/to/Pythia` if yours is elsewhere, or `make PUREPY=purepy` if
 the binary is on your `PATH`. `make check` also needs Chrome.
+
+Where `julia` runs, `make` also builds the Julia column and `make check`
+checks it; elsewhere both say `SKIP` for it and carry on. It needs a
+[Jurist](https://github.com/afcondon/Jurist) checkout (`make
+JURIST=/path/to/Jurist`; until afcondon/Jurist#15 is merged, on its
+`psobject-dict-access` branch) and `JULIA=/path/to/julia` if that is not on
+your `PATH` (`columns/julia/README.md`).
 
 `columns/python/output-py/PUREPY_REVISION` says which purepy built the API:
 the Pythia checkout's HEAD, the binary's path and build time, and
@@ -91,6 +104,10 @@ columns/python/          the API server
   src/Check/Entry.purs     entry points for native/compare.py and check/record.py
   ffi-py/                  the foreigns (pandapower, Flask, os.environ, open)
 columns/node/            the same core on the stock JS backend, against a transcript
+columns/julia/           the same API on Julia (Jurist), PowerModels.jl as the solver
+  src/Grid/PowerModels.purs  the solver: two foreign calls into PowerModels, the rest PureScript
+  case/                      pandapower's case30, exported for PowerModels, checked against pandapower
+  bench/                     its timings, and the same N-1 and metrics in plain Julia
 columns/web/             the pages, Stepper and Lab: Halogen, drawn with Hylograph's HATS, no
                            D3 and no foreign drawing code (columns/web/README.md)
   machine-drawing/         Glassbox.Draw.Machine: a Glassbox machine as a HATS tree (Glassbox and
@@ -100,7 +117,8 @@ native/                  the same analysis in plain Python, and the differ
   protection_native.py     the protection simulation, with a small Glassbox interpreter
   seam.py                  the protection seam's per-solve figures, measured
 serve.mjs                serves the pages (/ redirects to /stepper/) and forwards /api to the API
-check/                   the HTTP check, the page checks, the transcript and Stepper recorders
+check/                   the HTTP check, the page checks, the transcript and Stepper recorders, and
+                           the Julia API against the Python one (julia_api.py)
 bin/purepy-revision.sh   records which purepy built the API
 upstream/                gaps in pandapower, Pythia, Glassbox and Hylograph, one file
                            each, with a reproduction; the pandapower one filed (upstream/README.md)
@@ -124,9 +142,11 @@ of four operations over JSON descriptions (`Grid.Solver`):
   only, which is all the protection relays read;
 - `sweep` N-1: an operating point and the outages, in one call.
 
-The Python column supplies pandapower (`Grid.Pandapower`). The JS test column
+The Python column supplies pandapower (`Grid.Pandapower`). The Julia column
+supplies PowerModels.jl (`Grid.PowerModels`), with `sweep` a loop over its
+power flow, since it has no contingency analysis. The JS test column
 supplies a transcript. So `core/` compiles under the stock JavaScript backend,
-and the same analysis source runs on both.
+and the same analysis source runs on all three.
 
 ## The analysis on two backends
 
@@ -154,6 +174,33 @@ different questions.
 This is the differential method the backends use one level down, applied to
 this program's logic. It says the PureScript means the same thing on both
 backends. It does not say the model is right.
+
+## The Julia column
+
+`columns/julia/` is the Python column again on another runtime: the same
+`core/`, `api/` and `devices/`, compiled to Julia by Jurist (`purejl`), with
+PowerModels.jl 0.21.7 solving the power flows, behind the same routes and
+codecs. Its network is pandapower's case30 itself, exported once to a
+MATPOWER file and checked against pandapower in `make check`. Its README
+has the detail; in short, where Julia runs `make check` adds:
+
+- the analysis on Julia, replayed against Python's recorded pandapower
+  answers: Python's answers as text, **byte for byte**;
+- the relays' conformance vectors generated on Julia, **byte for byte**,
+  and the device scenarios Julia against Node, line for line;
+- the Julia API against the Python API, 313 requests: statuses, verdicts,
+  orders, timelines, refusals and every number that is not a solver's
+  **exactly**, a solver's numbers **within 1e-5** of each other (or 1e-6
+  apart). Measured worst: 5.1e-7 relative, 1.2e-5 percentage points. The
+  two solve the same network to about 1e-11; the rest is pandapower
+  stopping at its default tolerance.
+
+It starts in about 2.5 s (the generated program is precompiled as a package
+at `make julia`), then answers N-1 in about 0.12 s where Python takes 0.40 s.
+Against a plain-Julia version of the same N-1 its architecture tax is 3.8x
+and of metrics 17x (`columns/julia/README.md`, "What it costs"): PowerModels
+is so much quicker than pandapower that the PureScript becomes most of the
+time.
 
 ## The Stepper
 
@@ -705,7 +752,19 @@ loading under N-1 and the outage that causes it (a fold over the rows in
 first in sweep order on a tie, never the branch's own outage), and the
 verdict on taking it out. `compare.py --sweep` cross-checks pandapower's
 summary against it at every load factor: the maxima agree everywhere, and
-the causes agree except where the library names the branch itself.
+the causes agree except where the library names the branch itself, or
+breaks a tie (below) by its last digits.
+
+**Ties are ties at a stated resolution.** Every ranking of solver numbers
+(the reading order of the outages, each outage's worst branch and bus, each
+branch's worst outage) compares loadings at 1e-4 percentage points and
+voltages at 1e-6 pu, a millionth of the unit, and breaks a tie by id. Before
+3 December 2026 it compared the doubles: outages 10 and 13, which leave
+the network loaded the same, differ in pandapower by about 1e-12 %, and
+which came first changed from one load factor to the next, and between
+pandapower and PowerModels. Making it total moved those two outages' order
+at six load factors, and the worst outage named for three branches (one a
+line carrying ~1e-15 %); nothing else.
 
 Two properties are checked rather than assumed (`compare.py
 --check-independence`): each of the sweep's 41 rows equals a single `runpp`
