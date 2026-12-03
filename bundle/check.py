@@ -13,19 +13,24 @@
 #
 # 2. It runs standing alone. Unpacked into a fresh temporary directory
 #    outside the repository and set up with only what its README says
-#    (Python: a new venv and `pip install -r requirements.txt`; Julia: a new,
+#    (Python: `python run.py`, which makes its own venv and installs
+#    requirements.txt, under each supported Python in turn; Julia: a new,
 #    empty Julia depot and `julia run.jl`), it is started on a spare port and
 #    must answer: the network, an N-1 sweep, the metrics, two protection runs
 #    and a refusal, each the same status and the same text as the
 #    repository's own build answers, and it says which backend it is; the
 #    whole site as published (the hub at /, the two doors /py/ and /jl/, the
 #    Lab and The Relays) with their bundles and the opening recording, byte
-#    for byte the archive's, and /lab, /py, /jl, /how sent on to their pages; then check/page.mjs drives the Lab in a headless browser
-#    against the bundle's URL.
+#    for byte the archive's, and /lab, /py, /jl, /how sent on to their pages;
+#    then check/page.mjs drives the Lab in a headless browser against the
+#    bundle's URL. Python's run.py must also refuse, in one sentence and
+#    before installing anything, a Python it does not support.
 #
 # Environment: PUREPY / PUREJL (the compiler command, as the Makefile has
-# it), JULIA, and BUNDLE_PYTHON (a Python 3.12 for the venv; default
-# `python3.12` on PATH, else `uv python find 3.12`). BUNDLE_JULIA_DEPOT=shared
+# it), JULIA, BUNDLE_PYTHONS (the versions to run the Python bundle under;
+# default every one run.py supports) and BUNDLE_UNSUPPORTED_PYTHON (one it
+# must refuse; default 3.11), each found as `python3.X` on PATH or by
+# `uv python find`. BUNDLE_JULIA_DEPOT=shared
 # uses your own Julia depot instead of an empty one (quicker, less honest).
 # BUNDLE_KEEP=1 keeps the temporary directory.
 #
@@ -159,15 +164,45 @@ def clean_env(**extra):
     return env
 
 
-def bundle_python():
-    if os.environ.get("BUNDLE_PYTHON"):
-        return os.environ["BUNDLE_PYTHON"]
-    found = shutil.which("python3.12")
-    if found:
-        return found
-    if shutil.which("uv"):
-        return run(["uv", "python", "find", "3.12"]).strip()
-    raise SystemExit("FAIL  no Python 3.12 for the bundle's venv: set BUNDLE_PYTHON")
+# What bundle/python/run.py supports, and one Python it must refuse.
+PYTHONS = os.environ.get("BUNDLE_PYTHONS", "3.12 3.13 3.14").split()
+UNSUPPORTED_PYTHON = os.environ.get("BUNDLE_UNSUPPORTED_PYTHON", "3.11")
+
+
+def find_python(version):
+    """A Python of this version, as a visitor would have it: on PATH, else uv's."""
+    found = shutil.which(f"python{version}")
+    if not found and shutil.which("uv"):
+        # --system: never a virtual environment (the repository's own .venv
+        # would otherwise be found, with every package already in it).
+        done = subprocess.run(["uv", "python", "find", "--system", "--no-project", version],
+                              capture_output=True, text=True, cwd=tempfile.gettempdir())
+        found = done.stdout.strip() if done.returncode == 0 else None
+    if not found:
+        raise SystemExit(f"FAIL  no Python {version} here: `uv python install {version}`, or set BUNDLE_PYTHONS")
+    plain = subprocess.run([found, "-c", "import sys; print(sys.prefix == sys.base_prefix)"],
+                           capture_output=True, text=True).stdout.strip()
+    if plain != "True":
+        raise SystemExit(f"FAIL  {found} is inside a virtual environment; the bundle needs a plain Python {version}")
+    return found
+
+
+def unpack(archive, top, place):
+    os.makedirs(place)
+    with tarfile.open(archive) as tar:
+        tar.extractall(place, filter="data")
+    return os.path.join(place, top)
+
+
+def refuses(archive, top, scratch):
+    """run.py under a Python it does not support: one sentence, and nothing installed."""
+    python = find_python(UNSUPPORTED_PYTHON)
+    home = unpack(archive, top, os.path.join(scratch, "unsupported"))
+    done = subprocess.run([python, "run.py"], cwd=home, env=clean_env(), capture_output=True, text=True, timeout=120)
+    said = done.stderr.strip()
+    check(f"under Python {UNSUPPORTED_PYTHON}, `python run.py` stops at once with one sentence and installs nothing",
+          done.returncode != 0 and said.startswith("Grid Explorer runs on Python ") and "\n" not in said
+          and not os.path.exists(os.path.join(home, ".venv")), said[:300])
 
 
 class Server:
@@ -247,26 +282,18 @@ def repository_api(column, scratch):
     return server, f"http://127.0.0.1:{port}"
 
 
-def standalone(column, archive, held, top, scratch):
-    place = os.path.join(scratch, "unpacked")
-    os.makedirs(place)
-    with tarfile.open(archive) as tar:
-        tar.extractall(place, filter="data")
-    home = os.path.join(place, top)
+def standalone(column, archive, held, top, scratch, python=None):
+    home = unpack(archive, top, os.path.join(scratch, f"unpacked-{python or column}"))
     check(f"unpacked outside the repository, in {home}", not os.path.realpath(home).startswith(os.path.realpath(ROOT)))
     port = spare_port()
     base = f"http://127.0.0.1:{port}"
 
     if column == "python":
-        python = bundle_python()
-        version = run([python, "--version"]).strip()
-        env = clean_env()
-        started = time.time()
-        # The README's three lines, as written there.
-        run([python, "-m", "venv", ".venv"], cwd=home, env=env)
-        run([".venv/bin/pip", "install", "--disable-pip-version-check", "-q", "-r", "requirements.txt"], cwd=home, env=env)
-        print(f"      a fresh venv from {version} with requirements.txt installed in {time.time() - started:.0f} s", flush=True)
-        cmd, wait = [".venv/bin/python", "run.py"], 120
+        interpreter = find_python(python)
+        version = run([interpreter, "--version"]).strip()
+        # The README's one line: run.py makes .venv and installs into it.
+        print(f"      {version}: the first run makes .venv and installs requirements.txt", flush=True)
+        cmd, wait = [interpreter, "run.py"], 600
     else:
         julia = os.environ.get("JULIA", "julia")
         version = run([julia, "--version"]).strip()
@@ -283,7 +310,7 @@ def standalone(column, archive, held, top, scratch):
     repository = None
     try:
         up = server.wait(f"{base}/", wait)
-        check(f"`{' '.join(cmd)}` answers at {base}/ ({time.time() - started:.0f} s after starting)", up,
+        check(f"`{' '.join(['python' + python if python else cmd[0], *cmd[1:]])}` answers at {base}/ ({time.time() - started:.0f} s after starting)", up,
               "" if up else server.tail())
         if not up:
             return
@@ -340,7 +367,13 @@ def main():
     try:
         print(f"the {column} bundle, {os.path.basename(archive)} ({os.path.getsize(archive):,} bytes)", flush=True)
         held, top = check_source(column, archive, scratch)
-        standalone(column, archive, held, top, scratch)
+        if column == "python":
+            for python in PYTHONS:
+                print(f"\nunder Python {python}", flush=True)
+                standalone(column, archive, held, top, scratch, python)
+            refuses(archive, top, scratch)
+        else:
+            standalone(column, archive, held, top, scratch)
     finally:
         if os.environ.get("BUNDLE_KEEP"):
             print(f"kept {scratch}")
