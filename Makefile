@@ -40,9 +40,9 @@ SKIP_JULIA = echo "SKIP  the Julia column: $(JULIA_MISSING). Nothing else needs 
 VERSION  ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo unknown)
 DIST     ?= dist
 
-.PHONY: bundles bundle-python bundle-julia check-bundles check-bundle-python check-bundle-julia all env api node web stepper-data julia julia-build check check-devices check-js check-api check-stepper check-page check-landing check-julia-case check-julia check-julia-replay check-julia-vectors check-julia-api run run-julia clean
+.PHONY: bundles bundle-python bundle-julia check-bundles check-bundle-python check-bundle-julia all env api node web stepper-data stepper-data-julia julia julia-build check check-devices check-js check-api check-stepper check-stepper-julia check-page check-landing check-julia-case check-julia check-julia-replay check-julia-vectors check-julia-api run run-julia clean
 
-all: env api node web stepper-data julia
+all: env api node web stepper-data julia stepper-data-julia
 
 env:
 	uv sync --frozen
@@ -88,7 +88,19 @@ stepper-data:
 	cp devices/machines/*.json columns/web/public/stepper/data/machines/
 	.venv/bin/python check/record_stepper.py columns/web/public/stepper/data build/stepper-expected
 
-check: check-devices check-js check-api check-stepper check-page check-landing check-julia-case check-julia check-bundles
+# The Julia replay's data (/jl/stepper/): the same device artifacts, and
+# PowerModels' answers to the same power flows, recorded under purejl
+# (check/record_stepper_julia.sh). A build product, not committed; it needs
+# Julia to rebuild, and a build without Julia has none: the page says so.
+# The answers each run gave on Julia go to build/stepper-expected-julia/ for
+# check-stepper-julia.
+stepper-data-julia:
+	@if [ -n "$(JULIA_MISSING)" ]; then $(SKIP_JULIA); else \
+	  mkdir -p build columns/web/public/jl/stepper/data/machines && \
+	  cp devices/machines/*.json columns/web/public/jl/stepper/data/machines/ && \
+	  JULIA="$(JULIA)" check/record_stepper_julia.sh columns/web/public/jl/stepper/data build/stepper-expected-julia; fi
+
+check: check-devices check-js check-api check-stepper check-page check-landing check-julia-case check-julia check-stepper-julia check-bundles
 
 # The protection devices on their own (devices/README.md): each machine's
 # conformance vectors generated on Node and on Python and compared with the
@@ -119,6 +131,15 @@ check-stepper:
 	node check/stepper-replay.mjs
 	cd check && npm ci --silent
 	node check/stepper.mjs
+
+# The Julia replay, where Julia recorded it: every run replayed by the same
+# compiled JavaScript from PowerModels' recorded answers, byte for byte
+# against Julia's answers; then its page in a headless browser.
+check-stepper-julia:
+	@if [ -n "$(JULIA_MISSING)" ]; then $(SKIP_JULIA); else \
+	  node check/stepper-replay.mjs columns/web/public/jl/stepper/data build/stepper-expected-julia Julia && \
+	  cd check && npm ci --silent && cd .. && \
+	  node check/stepper.mjs julia; fi
 
 check-page:
 	cd check && npm ci --silent
@@ -199,6 +220,7 @@ clean:
 	  columns/web/output columns/web/.spago columns/web/node_modules \
   columns/web/public/lab/bundle.js columns/web/public/lab/ge.css \
   columns/web/public/stepper/bundle.js columns/web/public/stepper/ge.css columns/web/public/stepper/data \
+  columns/web/public/jl/stepper/data \
 	  columns/node/output columns/node/.spago check/node_modules build \
 	  devices/output devices/output-py devices/output-jl devices/.spago \
 	  columns/julia/output columns/julia/output-jl columns/julia/.spago $(DIST)

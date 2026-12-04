@@ -73,7 +73,7 @@ make          # Python environment, API (PureScript -> Python), JS test column, 
 make check    # the device machines; the analysis on JS against Python; the API against
               # its native reference; every Stepper run replayed in JS against Python;
               # the Stepper from a plain static server; the Lab
-make run      # API on 127.0.0.1:3033, pages on http://localhost:3034 (/stepper/, /lab/)
+make run      # API on 127.0.0.1:3033, pages on http://localhost:3034 (/stepper/, /jl/stepper/, /lab/)
 make run-julia  # the Julia API on 127.0.0.1:3035, pages on http://localhost:3036
 ```
 
@@ -398,6 +398,25 @@ trips at 2.0 s, recloses at 7.0 s onto the same overload and locks out at
 9.0 s, and bus 7 is lost. Considered: line 27 at 1.00 (108 events, twelve
 relays) is the richest run recorded but too busy to learn the machine
 from; it is two clicks away.
+
+**Two replays, one app.** Each demo has its replay, and they are the same
+bundle over two recordings. `/stepper/` answers from pandapower's, as
+above. `/jl/stepper/` answers from PowerModels': `make stepper-data-julia`
+(`check/record_stepper_julia.sh`, `main.jl record-stepper`) runs the same
+`Grid.Stepper.recordAt` under purejl, one process a load factor, about half
+a minute in all. The Julia page is `jl/stepper/index.html`, with its own
+`#how` ("Where is the Julia?") and its own drawing; it takes
+`../../stepper/bundle.js` and `ge.css`, and only `data/` is its own. Which
+replay a page is, it says itself (`data-replay` on `#app`, read into
+`GE.Shell.Replay`), and the app's words for the language and the solver,
+its header's links and the command it gives all follow from that. The two
+solvers ask and answer the same 3,064 questions; their numbers differ in
+the last digits, so the recordings differ, and neither page can be served
+the other's. The Julia recording needs Julia: a build without it has the
+page and no recording, and the page says so. `make check-stepper-julia`
+runs the two checks below over it: all 2,624 runs in JavaScript against
+Julia's answers, byte for byte, and the page in a browser
+(`check/stepper.mjs julia`).
 
 **Checks.** `check/stepper-replay.mjs` replays all 2,624 runs with the
 page's own compiled JavaScript (`columns/web/output`, what the bundle is

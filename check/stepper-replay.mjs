@@ -1,7 +1,13 @@
 // The stepper's runs, replayed in JavaScript, against the real solver's answers.
 //
-//   node check/stepper-replay.mjs [data directory] [expected directory]
-//   (or `make check-stepper`; defaults: columns/web/public/stepper/data, build/stepper-expected)
+//   node check/stepper-replay.mjs [data directory] [expected directory] [language]
+//   (or `make check-stepper`; defaults: columns/web/public/stepper/data, build/stepper-expected, Python)
+//
+// `make check-stepper-julia` runs it over the Julia replay's recording
+// (columns/web/public/jl/stepper/data, build/stepper-expected-julia, Julia):
+// PowerModels' answers, recorded under purejl by check/record_stepper_julia.sh,
+// and the answers the API gives on Julia. What follows says Python and
+// pandapower for the default.
 //
 // For every load factor the stepper recorded, reads the recording the page
 // loads (data/lf-NNN.json) and the two device artifacts the page loads
@@ -21,6 +27,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const DATA = path.resolve(process.argv[2] ?? path.join(ROOT, 'columns/web/public/stepper/data'));
 const EXPECTED = path.resolve(process.argv[3] ?? path.join(ROOT, 'build/stepper-expected'));
+const LANGUAGE = process.argv[4] ?? 'Python';
 const OUTPUT = path.join(ROOT, 'columns/web/output');
 
 let failures = 0;
@@ -66,13 +73,13 @@ for (const loadFactor of stepperLoadFactors) {
     if (!want || !answer.recorded) return;
     if (answer.answer !== want.answer) {
       const at = firstDifference(want.answer, answer.answer);
-      differing.push(`${answer.scenario} from character ${at}: python ${want.answer.slice(Math.max(0, at - 30), at + 60)} | js ${answer.answer.slice(Math.max(0, at - 30), at + 60)}`);
+      differing.push(`${answer.scenario} from character ${at}: ${LANGUAGE} ${want.answer.slice(Math.max(0, at - 30), at + 60)} | js ${answer.answer.slice(Math.max(0, at - 30), at + 60)}`);
     }
     scenarios += 1;
     characters += want.answer.length;
   });
   check(`${file}: every scenario's solver calls are in the recording`, unrecorded.length === 0, unrecorded.slice(0, 3).join('; '));
-  check(`${file}: every replayed run gives Python's answer, byte for byte`, differing.length === 0, differing.slice(0, 2).join(' || '));
+  check(`${file}: every replayed run gives ${LANGUAGE}'s answer, byte for byte`, differing.length === 0, differing.slice(0, 2).join(' || '));
 }
 console.log(`  ${scenarios} runs replayed from ${calls} recorded calls, ${characters.toLocaleString('en')} characters of answers`);
 console.log(failures === 0 ? '\nstepper replay: all passed' : `\nstepper replay: ${failures} failed`);

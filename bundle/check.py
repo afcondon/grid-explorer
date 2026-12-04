@@ -340,8 +340,23 @@ def standalone(column, archive, held, top, scratch, python=None):
                                "columns/web/public/stepper/data/machines/overcurrent-relay.json")):
             status, got = ask(base, "GET", path)
             check(f"{path} is served, the archive's file", status == 200 and got == held[held_as], f"{status}")
+        # The Julia replay: its page always, and its recording where the
+        # archive was made with Julia (a build without Julia records none).
+        julia_replay = [("/jl/stepper/", "columns/web/public/jl/stepper/index.html")]
+        if "columns/web/public/jl/stepper/data/lf-070.json" in held:
+            julia_replay += [("/jl/stepper/data/lf-070.json", "columns/web/public/jl/stepper/data/lf-070.json"),
+                             ("/jl/stepper/data/machines/overcurrent-relay.json",
+                              "columns/web/public/jl/stepper/data/machines/overcurrent-relay.json")]
+        else:
+            print("SKIP  /jl/stepper/data/: this archive was made without Julia, so it has no PowerModels recording")
+        check("the Julia bundle carries the Julia replay's recording",
+              column != "julia" or len(julia_replay) == 3)
+        for path, held_as in julia_replay:
+            status, got = ask(base, "GET", path)
+            check(f"{path} is served, the archive's file", status == 200 and got == held[held_as], f"{status}")
         for bare, landing in (("/lab", "columns/web/public/lab/index.html"), ("/py", "columns/web/public/py/index.html"),
-                              ("/jl", "columns/web/public/jl/index.html"), ("/how", "columns/web/public/how/index.html")):
+                              ("/jl", "columns/web/public/jl/index.html"), ("/how", "columns/web/public/how/index.html"),
+                              ("/jl/stepper", "columns/web/public/jl/stepper/index.html")):
             status, got = ask(base, "GET", bare)
             check(f"{bare} is sent to {bare}/ and answers with its page", status == 200 and got == held[landing], f"{status}")
         page = subprocess.run(["node", "check/page.mjs"], cwd=ROOT, env=dict(os.environ, PAGE_URL=base),

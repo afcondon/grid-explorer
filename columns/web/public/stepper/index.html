@@ -34,7 +34,7 @@
     <div class="rl-num">2</div>
     <h3 id="how-compilers-h">One source, two compilers</h3>
     <p>The same PureScript source is compiled twice: by Pythia (<code>purepy</code>) to Python, for the demo, and by <code>purs</code>, the standard compiler, to JavaScript, for this page. Both run the same protection simulation, <code>Grid.Protection.protect</code>, from the same two relay machine files.</p>
-    <p>The same analysis also runs in Julia, compiled by Jurist and driving PowerModels.jl in pandapower’s place: <a href="../jl/">the Julia demo</a>. The answers recorded here are pandapower’s.</p>
+    <p>The same analysis also runs in Julia, compiled by Jurist and driving PowerModels.jl in pandapower’s place: <a href="../jl/">the Julia demo</a>, which has <a href="../jl/stepper/">a replay of its own</a>, answering from PowerModels’ recorded answers. The answers recorded here are pandapower’s.</p>
     <p>The simulation never calls pandapower itself. It asks a solver: an interface in the source with a few operations, describe the network and solve its power flow among them. In the demo the solver is pandapower. In the replay it is a recording (<code>Grid.Transcript.replaying</code>) that answers each question with the answer pandapower gave when it was asked the same question.</p>
         <figure class="arch" aria-labelledby="arch-cap">
           <!-- Wide: the demo on the left, the replay on the right, what they share between them. -->

@@ -17,6 +17,7 @@
 module GE.Stepper.Narrative
   ( Story
   , storyAt
+  , possessive
   , subjectAt
   , deviceName
   , configuredWorld
@@ -46,9 +47,17 @@ import Grid.Devices.Types (Attachment(..), BranchId(..), BusId(..), Cause(..), D
 -- | The event, as a headline and the reasons for it.
 type Story = { headline :: String, reasons :: Array String }
 
--- | The words for the entry at the cursor.
-storyAt :: Run -> Moment -> Story
-storyAt run moment = case moment.entry of
+-- | A name in the possessive, as the pages write it: pandapower's,
+-- | PowerModels'.
+possessive :: String -> String
+possessive name = case String.stripSuffix (Pattern "s") name of
+  Just _ -> name <> "'"
+  Nothing -> name <> "'s"
+
+-- | The words for the entry at the cursor, the solver whose recorded
+-- | answers the run was replayed from named as given.
+storyAt :: String -> Run -> Moment -> Story
+storyAt solver run moment = case moment.entry of
   Nothing -> { headline: "Nothing has happened yet.", reasons: [] }
   Just entry -> case entry of
     DeviceMoved move -> deviceMoved run moment move
@@ -85,7 +94,7 @@ storyAt run moment = case moment.entry of
       , reasons: case find (\f -> f.index == r.frame) run.answer.timeline.frames of
           Nothing -> []
           Just frame ->
-            [ "pandapower's answer, recorded: " <> megawatts frame.servedMw <> " served, " <> megawatts frame.shedMw <> " shed, " <> megawatts frame.lostMw <> " lost." ]
+            [ possessive solver <> " answer, recorded: " <> megawatts frame.servedMw <> " served, " <> megawatts frame.shedMw <> " shed, " <> megawatts frame.lostMw <> " lost." ]
               <> heaviest frame
               <> [ "Every relay is now told its line's loading or its bus's voltage." ]
       }

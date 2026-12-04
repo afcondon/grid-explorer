@@ -8,6 +8,7 @@ node_modules/
 columns/web/public/*/bundle.js
 columns/web/public/*/ge.css
 columns/web/public/stepper/data/
+columns/web/public/jl/stepper/data/
 __pycache__/
 *.pyc
 .DS_Store

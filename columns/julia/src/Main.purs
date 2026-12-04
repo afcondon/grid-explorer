@@ -8,6 +8,12 @@
 -- |       requiring Python's answers as text (`check-julia-replay`)
 -- |   julia main.jl record <machines> <out.json>
 -- |       the same scenarios against PowerModels, written as a transcript
+-- |   julia main.jl record-stepper <machines> <load factor> <data> <expected>
+-- |       The Relays' runs at one load factor against PowerModels: the
+-- |       recording the Julia page loads and every run's answer
+-- |       (`check/record_stepper_julia.sh`)
+-- |   julia main.jl stepper-load-factors
+-- |       the load factors that takes, one a line
 -- |   julia main.jl warm-up
 -- |       one answer of each kind (`Check.Entry.warmUp`), from the
 -- |       repository root
@@ -25,7 +31,8 @@ import Data.Codec.Argonaut as CA
 import Data.Either (Either(..))
 import Data.Newtype (unwrap)
 import Data.String (joinWith)
-import Data.Array (index, length)
+import Data.Array (find, index, length)
+import Data.Foldable (traverse_)
 import Data.Argonaut.Parser (jsonParser)
 import Data.Maybe (Maybe(..))
 import Data.String.CodeUnits (charAt, drop, take)
@@ -43,6 +50,7 @@ import Grid.Protection (Machines, describeProblem, machinesFrom, machineFile, pr
 import Grid.Request (loadFactorIn, protectionRequestIn)
 import Grid.Scenarios (answers, demoCase, demoLoadFactor, network)
 import Grid.Severity (defaultLimits)
+import Grid.Stepper (expectedCodec, loadFactorName, recordAt, recordingCodec, recordingFile, stepperLoadFactors)
 import Grid.Types (LoadFactor, networkStateCodec)
 import Server.Env (envInt, envString)
 import Server.Files (readTextFile)
@@ -54,6 +62,8 @@ main = do
   case index args 0 of
     Just "replay" -> replay args
     Just "record" -> record args
+    Just "record-stepper" -> recordStepper args
+    Just "stepper-load-factors" -> traverse_ (log <<< loadFactorName) stepperLoadFactors
     Just "warm-up" -> warmUp "." >>= \n -> log ("warm: " <> show n <> " characters of answers")
     _ -> api
 
@@ -183,6 +193,32 @@ record args = case index args 1, index args 2 of
     writeText out (stringify (CA.encode transcriptCodec { calls, answers: result }))
     log ("recorded " <> show (length calls) <> " solver calls to " <> out)
   _, _ -> fail "usage: main.jl record <machines directory> <out.json>"
+
+-- | The Relays' runs at one load factor (named as `Grid.Stepper.loadFactorName`
+-- | names it) against PowerModels, as `check/record_stepper.py` records them
+-- | against pandapower on Python: the recording the Julia page loads, and
+-- | every run's answer for the check that replays them in JavaScript
+-- | (`check/stepper-replay.mjs`). One load factor a process, so that
+-- | `check/record_stepper_julia.sh` can run them side by side.
+recordStepper :: Array String -> Effect Unit
+recordStepper args = case index args 1, index args 2, index args 3, index args 4 of
+  Just machinesDirectory, Just name, Just dataDirectory, Just expectedDirectory ->
+    case find (\lf -> loadFactorName lf == name) stepperLoadFactors of
+      Nothing -> fail ("not a load factor The Relays records: " <> name)
+      Just loadFactor -> do
+        machines <- machinesIn machinesDirectory
+        casesDirectory <- envString "GE_CASES_DIR" "columns/julia/case"
+        solver <- makeSolver casesDirectory
+        recorded <- recordAt solver machines loadFactor
+        let file = recordingFile loadFactor
+        writeText (dataDirectory <> "/" <> file) (stringify (CA.encode recordingCodec recorded.recording))
+        writeText (expectedDirectory <> "/" <> file) (stringify (CA.encode expectedCodec recorded.expected))
+        log
+          ( "recorded " <> file <> ": " <> show (length recorded.expected) <> " runs, "
+              <> show (length recorded.recording.calls)
+              <> " distinct solver calls"
+          )
+  _, _, _, _ -> fail "usage: main.jl record-stepper <machines directory> <load factor> <data directory> <expected directory>"
 
 -- | The analysis on Julia against pandapower's answers recorded on Python:
 -- | the same scenarios, compiled by purejl, with a solver that answers from
