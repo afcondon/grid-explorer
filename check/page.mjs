@@ -707,11 +707,14 @@ try {
     // The Lab with nothing answering, as a visitor to the hosted site meets it.
     const landingHtml = fs.readFileSync(path.join(ROOT, 'columns/web/public/py/index.html'), 'utf8');
     const julia = fs.readFileSync(path.join(ROOT, 'columns/web/public/jl/index.html'), 'utf8');
-    const juliaLines = ((/<section id="run"[\s\S]*?<pre><code>([\s\S]*?)<\/code><\/pre>/.exec(julia) ?? ['', ''])[1]).split('\n').map((l) => l.split('#')[0].trim());
+    // Each door's "Run the demo" has two blocks of commands: the ready-to-run
+    // archive first, then building from source. The Lab quotes the second.
+    const sourceBlock = (html) => ([...((/<section id="run"[\s\S]*?<\/section>/.exec(html) ?? [''])[0]).matchAll(/<pre><code>([\s\S]*?)<\/code><\/pre>/g)].map((m) => m[1]).find((t) => t.includes('git clone')) ?? '');
+    const juliaLines = sourceBlock(julia).split('\n').map((l) => l.split('#')[0].trim());
     const landingRun = (/<section id="run"[\s\S]*?<\/section>/.exec(landingHtml) ?? [''])[0];
     const plain = (h) => h.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
     const landingNeeds = [...((/<ul class="needs">([\s\S]*?)<\/ul>/.exec(landingRun) ?? ['', ''])[1]).matchAll(/<li>([\s\S]*?)<\/li>/g)].map((m) => plain(m[1]));
-    const landingLines = plain((/<pre><code>([\s\S]*?)<\/code><\/pre>/.exec(landingRun) ?? ['', ''])[1].replace(/\n/g, '\u0000')).split('\u0000').map((l) => l.trim());
+    const landingLines = plain(([...landingRun.matchAll(/<pre><code>([\s\S]*?)<\/code><\/pre>/g)].map((m) => m[1]).find((t) => t.includes('git clone')) ?? '').replace(/\n/g, '\u0000')).split('\u0000').map((l) => l.trim());
     const commandOf = (line) => line.split('#')[0].trim();
     const awayPage = async (origin, label, width) => {
       const p = await newPage(browser);

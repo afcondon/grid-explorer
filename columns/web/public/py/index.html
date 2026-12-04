@@ -402,7 +402,15 @@ def _worse(a, b):
       <h2 id="run-h">Run the demo</h2>
       <p>The demo is the Python program and its page, the Lab: move the load factor, take out any line, change every relay setting, and read N-1 over all 41 lines, every answer solved by pandapower on your own machine.</p>
       <p>The code is public, at <a href="https://github.com/afcondon/grid-explorer">github.com/afcondon/grid-explorer</a>.</p>
-      <h3>What you need</h3>
+      <!-- download: the ready-to-run archive of release v1.0.0. -->
+      <h3>Without building it</h3>
+      <p>Download <a href="https://github.com/afcondon/grid-explorer/releases/download/v1.0.0/grid-explorer-python-v1.0.0.tar.gz">grid-explorer-python-v1.0.0.tar.gz</a> (7 MB). It holds the compiled program, the relays and these pages, and needs only Python 3.12, 3.13 or 3.14.</p>
+      <pre><code>tar xzf grid-explorer-python-v1.0.0.tar.gz
+cd grid-explorer-python-v1.0.0
+python3 run.py</code></pre>
+      <p>The first run makes its own environment and installs pandapower, Flask and waitress at pinned versions, about 50 MB. Then open <code>http://localhost:3034/lab/</code>.</p>
+      <h3>Building it from source</h3>
+      <p>What you need:</p>
       <ul class="needs">
         <li><code>spago</code>, <code>purs</code>, <code>node</code> and <code>uv</code></li>
         <li>a Pythia checkout with <code>purepy</code> built (<code>stack build</code> there); give its path with <code>make PYTHIA=/path/to/Pythia</code></li>
@@ -415,8 +423,7 @@ make check    # the machines; JavaScript against Python; the API
               # against its native reference; the pages
 make run      # API on 127.0.0.1:3033, pages on http://localhost:3034</code></pre>
       <p>Then open <code>http://localhost:3034/lab/</code>. Nothing built is committed: <code>make</code> produces the Python and the page bundles from the source every time.</p>
-      <!-- download: a ready-to-run bundle of the Python demo will be linked here (branch run-bundles). No link until it is published. -->
-      <p>After <code>make</code>, <code>make bundles</code> packs a ready-to-run archive of the demo in <code>dist/</code>.</p>
+      <p>After <code>make</code>, <code>make bundles</code> packs the same kind of archive in <code>dist/</code>.</p>
       <p class="lead-links"><a class="secondary" href="../lab/">Open the Lab</a> <span class="aside">Without the demo running, it shows a recording and how to run it.</span></p>
     </section>
 

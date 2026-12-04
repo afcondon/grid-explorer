@@ -30,7 +30,8 @@ the Python column's answers (below, "The Julia column").
 
 ## Run it without building it
 
-Each release carries two ready-to-run archives: the program already
+Each [release](https://github.com/afcondon/grid-explorer/releases/latest)
+carries two ready-to-run archives: the program already
 compiled, the pages already built, with a start script that serves both
 from one process. Neither needs Node, PureScript or Haskell.
 
