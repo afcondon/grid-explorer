@@ -742,6 +742,11 @@ try {
           lines: (q('#lab-commands')?.textContent ?? '').split('\n').map((l) => l.replace(/\s+/g, ' ').trim()),
           alive: q('#lab-alive')?.textContent ?? '',
           repository: q('#lab-repository')?.href ?? '',
+          downloads: {
+            python: q('#lab-download-python')?.href ?? '', julia: q('#lab-download-julia')?.href ?? '',
+            text: q('#lab-download')?.textContent ?? '',
+            before: !!q('#lab-download') && !!q('#lab-needs') && !!(q('#lab-download').compareDocumentPosition(q('#lab-needs')) & Node.DOCUMENT_POSITION_FOLLOWING),
+          },
           replay: q('#lab-to-replay')?.href ?? '', overview: q('#lab-to-overview')?.href ?? '',
           julia: q('#lab-julia')?.textContent.replace(/\s+/g, ' ').trim() ?? '',
           pyRun: q('#lab-to-py-run')?.href ?? '', jlRun: q('#lab-to-jl-run')?.href ?? '',
@@ -774,6 +779,12 @@ try {
           && wide.alive.includes('http://localhost:3034/lab/'),
         `${JSON.stringify(wide.needs)} / ${JSON.stringify(landingNeeds)}; ${JSON.stringify(wide.lines)}`);
       check(`${label}: it links the repository`, wide.repository === 'https://github.com/afcondon/grid-explorer', wide.repository);
+      const downloads = wide.downloads;
+      check(`${label}: before the build instructions it offers the ready-to-run archives, the two the doors link, with their start commands`,
+        downloads.before && downloads.python.endsWith('/releases/download/v1.0.0/grid-explorer-python-v1.0.0.tar.gz') && downloads.julia.endsWith('/releases/download/v1.0.0/grid-explorer-julia-v1.0.0.tar.gz')
+          && landingHtml.includes(`href="${downloads.python}"`) && julia.includes(`href="${downloads.julia}"`)
+          && downloads.text.includes('python3 run.py') && downloads.text.includes('julia run.jl'),
+        JSON.stringify(downloads));
       check(`${label}: it names the Julia demo's run lines, the Julia door's, and links each door's instructions`,
         juliaLines.includes('make web julia') && juliaLines.includes('make run-julia')
           && wide.julia.includes('make web julia and make run-julia, then http://localhost:3036/lab/')
