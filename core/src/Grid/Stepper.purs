@@ -285,9 +285,8 @@ expectedCodec :: CA.JsonCodec Expected
 expectedCodec = CA.array (CAR.object "ExpectedAnswer" { scenario: CA.string, answer: CA.string })
 
 -- | Run every scenario at a load factor against a real solver, writing its
--- | calls down. The Python column calls this with pandapower
--- | (`Check.Entry.stepperRecording`), the Julia column with PowerModels
--- | (`Main.recordStepper`).
+-- | calls down: pandapower's on Python (`Check.Entry.stepperRecording`),
+-- | PowerModels' on Julia (`Main.recordStepper`).
 recordAt :: Solver Effect -> Machines -> LoadFactor -> Effect { recording :: Recording, expected :: Expected }
 recordAt inner machines loadFactor = do
   recorder <- recording inner
