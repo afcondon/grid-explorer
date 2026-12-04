@@ -129,7 +129,15 @@ const E = G.Check_Entry
       <div class="num">5</div>
       <h2 id="run-h">Run the demo</h2>
       <p>The demo is the Julia program and its page, the Lab: move the load factor, take out any line, change every relay setting, and read <span class="nw">N-1</span> over all 41 lines, every answer solved by PowerModels on your own machine. The code is public, at <a href="https://github.com/afcondon/grid-explorer">github.com/afcondon/grid-explorer</a>.</p>
-      <h3>What you need</h3>
+      <!-- download: the ready-to-run archive of release v1.0.0. -->
+      <h3>Without building it</h3>
+      <p>Download <a href="https://github.com/afcondon/grid-explorer/releases/download/v1.0.0/grid-explorer-julia-v1.0.0.tar.gz">grid-explorer-julia-v1.0.0.tar.gz</a> (7 MB). It holds the compiled program, the relays and these pages, and needs only Julia 1.13.</p>
+      <pre><code>tar xzf grid-explorer-julia-v1.0.0.tar.gz
+cd grid-explorer-julia-v1.0.0
+julia run.jl</code></pre>
+      <p>The first run downloads and precompiles its packages, which takes a few minutes. Then open <code>http://localhost:3036/lab/</code>.</p>
+      <h3>Building it from source</h3>
+      <p>What you need:</p>
       <ul class="needs">
         <li><code>spago</code>, <code>purs</code> and <code>node</code></li>
         <li>Julia <span data-figure="julia-min">1.12</span> or later; give its path with <code>make JULIA=/path/to/julia</code> if it is not on your <code>PATH</code></li>
@@ -140,8 +148,7 @@ cd grid-explorer
 make web julia   # the pages; the API (PureScript -> Julia), precompiled
 make run-julia   # API on 127.0.0.1:3035, pages on http://localhost:3036</code></pre>
       <p>Then open <code>http://localhost:3036/lab/</code>. <code>make check</code> compares the two demos, so it needs the Python one built too: see <a href="../py/#run">its instructions</a>.</p>
-      <!-- download: a ready-to-run bundle of the Julia demo will be linked here (branch run-bundles). No link until it is published. -->
-      <p>Once both demos are built, <code>make bundles</code> packs a ready-to-run archive of each in <code>dist/</code>.</p>
+      <p>Once both demos are built, <code>make bundles</code> packs the same kind of archive of each in <code>dist/</code>.</p>
       <p class="lead-links"><a class="secondary" href="../lab/">Open the Lab</a> <span class="aside">Without the demo running, it shows a recording and how to run it.</span></p>
     </section>
 

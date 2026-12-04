@@ -318,9 +318,21 @@ check('the worked example is titled and introduced as asked',
   why.includes('<h3>Example of the costs and benefits</h3>') && why.includes('Here’s how this all looks in practice: the code in each language, side by side, showing which limit a loading crosses and how two levels compare.'));
 check('the pandapower issue it names is the one the upstream note records',
   live.includes('https://github.com/e2nIEE/pandapower/issues/3388') && read('upstream/pandapower-run-contingency-cause.md').includes('e2nIEE/pandapower/issues/3388'));
-check('"Run the demo" keeps a marked place for the ready-to-run download, links none yet, and says make bundles builds one, which the Makefile does, into dist/',
-  /<!-- download: [^>]*-->\s*<p>After <code>make<\/code>, <code>make bundles<\/code> packs a ready-to-run archive of the demo in <code>dist\/<\/code>\.<\/p>/.test(sectionOf(html)('run')) && !/\.(zip|tar\.gz|tgz|dmg)"/.test(section('run'))
-  && /^bundles:/m.test(read('Makefile')) && /^DIST\s*\?= dist$/m.test(read('Makefile')));
+// The ready-to-run archive: release v1.0.0's, by its exact name, started as
+// the bundle's own README and run.py say, on the port run.py opens.
+const downloadChecks = (label, run, archive, start, readme, runner, port, sentence) => {
+  const pre = unescape((/<pre><code>([\s\S]*?)<\/code><\/pre>/.exec(run) ?? ['', ''])[1]).split('\n').map((l) => l.trim());
+  check(`"Run the demo" (${label}) offers the ready-to-run archive first: release v1.0.0's, unpacked and started as its README says, on its own port; and says make bundles builds the same`,
+    run.includes(`<!-- download: the ready-to-run archive of release v1.0.0. -->`)
+    && run.includes(`href="https://github.com/afcondon/grid-explorer/releases/download/v1.0.0/${archive}"`)
+    && run.indexOf('<h3>Without building it</h3>') >= 0 && run.indexOf('<h3>Without building it</h3>') < run.indexOf('<h3>Building it from source</h3>')
+    && JSON.stringify(pre) === JSON.stringify([`tar xzf ${archive}`, `cd ${archive.replace('.tar.gz', '')}`, start])
+    && read(readme).includes(start) && new RegExp(`"GE_PORT", "${port}"`).test(read(runner)) && run.includes(`http://localhost:${port}/lab/`)
+    && run.includes(sentence) && /^bundles:/m.test(read('Makefile')) && /^DIST\s*\?= dist$/m.test(read('Makefile')),
+    JSON.stringify(pre));
+};
+downloadChecks('Python', sectionOf(html)('run'), 'grid-explorer-python-v1.0.0.tar.gz', 'python3 run.py', 'bundle/python/README.md', 'bundle/python/run.py', 3034,
+  '<p>After <code>make</code>, <code>make bundles</code> packs the same kind of archive in <code>dist/</code>.</p>');
 
 // The Lab, looping in "What it does": a local MP4, small, that a browser can
 // start before it has the whole file, playing like a GIF (autoplay, loop,
@@ -469,7 +481,7 @@ check('"What it costs, in numbers": one small table, the Julia README\'s rows fo
 checkFigures('the Julia door', jlLive, ['solve-jl', 'tax-n1', 'tax-metrics', 'n1-py', 'n1-jl', 'start-jl', 'ffi-jl',
   'requests', 'tol-rel', 'tol-abs', 'worst-rel', 'same-net', 'pp-diff', 'pp-tol', 'tight-tol', 'tight-worst', 'tight-cases', 'replay-chars', 'julia-version', 'julia-min']);
 const jlRun = jlSection('run');
-const runLines = unescape((/<pre><code>([\s\S]*?)<\/code><\/pre>/.exec(jlRun) ?? ['', ''])[1]).split('\n').map((l) => l.split('#')[0].trim());
+const runLines = unescape(([...jlRun.matchAll(/<pre><code>([\s\S]*?)<\/code><\/pre>/g)].map((m) => m[1]).find((t) => t.includes('git clone')) ?? '')).split('\n').map((l) => l.split('#')[0].trim());
 const makefile = read('Makefile');
 check('"Run the demo" (Julia): clone, then make web julia and make run-julia, targets the Makefile has, on the ports it uses, and the Julia README\'s own lines',
   JSON.stringify(runLines) === JSON.stringify(['git clone https://github.com/afcondon/grid-explorer', 'cd grid-explorer', 'make web julia', 'make run-julia'])
@@ -480,8 +492,8 @@ check('"Run the demo" (Julia): clone, then make web julia and make run-julia, ta
 check('it says what you need as the Julia README does: Julia, a Jurist checkout at or after #15, JULIA= and JURIST=',
   ['make JULIA=/path/to/julia', 'make JURIST=/path/to/Jurist', 'at or after Jurist #15', '<code>purejl</code>'].every((w) => jlRun.includes(w))
   && ['JULIA=/path/to/julia', 'JURIST=/path/to/Jurist', 'afcondon/Jurist#15'].every((w) => jlReadme.includes(w)));
-check('"Run the demo" (Julia) keeps a marked place for the ready-to-run download, links none yet, and says make bundles builds one',
-  /<!-- download: [^>]*-->\s*<p>Once both demos are built, <code>make bundles<\/code> packs a ready-to-run archive of each in <code>dist\/<\/code>\.<\/p>/.test(sectionOf(jl)('run')) && !/\.(zip|tar\.gz|tgz|dmg)"/.test(jlRun));
+downloadChecks('Julia', sectionOf(jl)('run'), 'grid-explorer-julia-v1.0.0.tar.gz', 'julia run.jl', 'bundle/julia/README.md', 'bundle/julia/run.jl', 3036,
+  '<p>Once both demos are built, <code>make bundles</code> packs the same kind of archive of each in <code>dist/</code>.</p>');
 check('"What is not checked" names what the Julia README lists as not verified: transformers, other cases, near collapse, one request at a time, Julia versions; five items at most',
   ['no transformers', 'Only case30', 'near collapse', 'one request at a time', 'Julia <span data-figure="julia-version">'].every((w) => jlSection('limits').includes(w))
   && ['**Transformers.**', '**Other cases.**', '**Non-convergence beyond the request set.**', '**Concurrency.**', '**Julia versions.**'].every((w) => jlReadme.includes(w))

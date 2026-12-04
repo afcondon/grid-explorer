@@ -707,11 +707,14 @@ try {
     // The Lab with nothing answering, as a visitor to the hosted site meets it.
     const landingHtml = fs.readFileSync(path.join(ROOT, 'columns/web/public/py/index.html'), 'utf8');
     const julia = fs.readFileSync(path.join(ROOT, 'columns/web/public/jl/index.html'), 'utf8');
-    const juliaLines = ((/<section id="run"[\s\S]*?<pre><code>([\s\S]*?)<\/code><\/pre>/.exec(julia) ?? ['', ''])[1]).split('\n').map((l) => l.split('#')[0].trim());
+    // Each door's "Run the demo" has two blocks of commands: the ready-to-run
+    // archive first, then building from source. The Lab quotes the second.
+    const sourceBlock = (html) => ([...((/<section id="run"[\s\S]*?<\/section>/.exec(html) ?? [''])[0]).matchAll(/<pre><code>([\s\S]*?)<\/code><\/pre>/g)].map((m) => m[1]).find((t) => t.includes('git clone')) ?? '');
+    const juliaLines = sourceBlock(julia).split('\n').map((l) => l.split('#')[0].trim());
     const landingRun = (/<section id="run"[\s\S]*?<\/section>/.exec(landingHtml) ?? [''])[0];
     const plain = (h) => h.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
     const landingNeeds = [...((/<ul class="needs">([\s\S]*?)<\/ul>/.exec(landingRun) ?? ['', ''])[1]).matchAll(/<li>([\s\S]*?)<\/li>/g)].map((m) => plain(m[1]));
-    const landingLines = plain((/<pre><code>([\s\S]*?)<\/code><\/pre>/.exec(landingRun) ?? ['', ''])[1].replace(/\n/g, '\u0000')).split('\u0000').map((l) => l.trim());
+    const landingLines = plain(([...landingRun.matchAll(/<pre><code>([\s\S]*?)<\/code><\/pre>/g)].map((m) => m[1]).find((t) => t.includes('git clone')) ?? '').replace(/\n/g, '\u0000')).split('\u0000').map((l) => l.trim());
     const commandOf = (line) => line.split('#')[0].trim();
     const awayPage = async (origin, label, width) => {
       const p = await newPage(browser);
@@ -739,6 +742,11 @@ try {
           lines: (q('#lab-commands')?.textContent ?? '').split('\n').map((l) => l.replace(/\s+/g, ' ').trim()),
           alive: q('#lab-alive')?.textContent ?? '',
           repository: q('#lab-repository')?.href ?? '',
+          downloads: {
+            python: q('#lab-download-python')?.href ?? '', julia: q('#lab-download-julia')?.href ?? '',
+            text: q('#lab-download')?.textContent ?? '',
+            before: !!q('#lab-download') && !!q('#lab-needs') && !!(q('#lab-download').compareDocumentPosition(q('#lab-needs')) & Node.DOCUMENT_POSITION_FOLLOWING),
+          },
           replay: q('#lab-to-replay')?.href ?? '', overview: q('#lab-to-overview')?.href ?? '',
           julia: q('#lab-julia')?.textContent.replace(/\s+/g, ' ').trim() ?? '',
           pyRun: q('#lab-to-py-run')?.href ?? '', jlRun: q('#lab-to-jl-run')?.href ?? '',
@@ -771,6 +779,12 @@ try {
           && wide.alive.includes('http://localhost:3034/lab/'),
         `${JSON.stringify(wide.needs)} / ${JSON.stringify(landingNeeds)}; ${JSON.stringify(wide.lines)}`);
       check(`${label}: it links the repository`, wide.repository === 'https://github.com/afcondon/grid-explorer', wide.repository);
+      const downloads = wide.downloads;
+      check(`${label}: before the build instructions it offers the ready-to-run archives, the two the doors link, with their start commands`,
+        downloads.before && downloads.python.endsWith('/releases/download/v1.0.0/grid-explorer-python-v1.0.0.tar.gz') && downloads.julia.endsWith('/releases/download/v1.0.0/grid-explorer-julia-v1.0.0.tar.gz')
+          && landingHtml.includes(`href="${downloads.python}"`) && julia.includes(`href="${downloads.julia}"`)
+          && downloads.text.includes('python3 run.py') && downloads.text.includes('julia run.jl'),
+        JSON.stringify(downloads));
       check(`${label}: it names the Julia demo's run lines, the Julia door's, and links each door's instructions`,
         juliaLines.includes('make web julia') && juliaLines.includes('make run-julia')
           && wide.julia.includes('make web julia and make run-julia, then http://localhost:3036/lab/')

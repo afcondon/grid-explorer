@@ -21,6 +21,8 @@ module GE.Shell
   , mastheadWith
   , labInstallUrl
   , repositoryUrl
+  , pythonArchiveUrl
+  , juliaArchiveUrl
   , replayBadge
   ) where
 
@@ -39,6 +41,17 @@ derive instance eqPage :: Eq Page
 -- | The repository, public.
 repositoryUrl :: String
 repositoryUrl = "https://github.com/afcondon/grid-explorer"
+
+-- | The ready-to-run archives of the current release, as both front doors
+-- | link them (`check/page.mjs` holds these to the doors' own links).
+releaseUrl :: String
+releaseUrl = repositoryUrl <> "/releases/download/v1.0.0/"
+
+pythonArchiveUrl :: String
+pythonArchiveUrl = releaseUrl <> "grid-explorer-python-v1.0.0.tar.gz"
+
+juliaArchiveUrl :: String
+juliaArchiveUrl = releaseUrl <> "grid-explorer-julia-v1.0.0.tar.gz"
 
 -- | Where the instructions for running the Lab locally are.
 labInstallUrl :: String

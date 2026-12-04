@@ -35,7 +35,7 @@ import Effect.Class (liftEffect)
 import GE.Data.Loader as Loader
 import GE.Diagram.Draw (LegendMode(..), diagramTree, legendTrees)
 import GE.Diagram.Scene (ColourBy(..), Focus(..), analysisScene, outagesAffectingBus, protectionScene)
-import GE.Shell (Page(..), labInstallUrl, masthead, repositoryUrl)
+import GE.Shell (Page(..), juliaArchiveUrl, labInstallUrl, masthead, pythonArchiveUrl, repositoryUrl)
 import GE.Protection.Timeline (Moment, Run, describeEntry, endingText, entryCount, formatTime, instants, momentAt, runOf)
 import GE.Types (AppPhase(..))
 import Glassbox.Spec (ConfigId(..), Spec, Value(..))
@@ -299,6 +299,17 @@ renderAway =
     , HH.section [ cls "ge-away-section", HP.id "lab-run", HP.attr (HH.AttrName "aria-labelledby") "lab-run-title" ]
         [ HH.div [ cls "ge-away-num" ] [ HH.text "1" ]
         , HH.h2 [ HP.id "lab-run-title" ] [ HH.text "Run it yourself" ]
+        , HH.p [ HP.id "lab-download" ]
+            [ HH.text "The quickest way is a ready-to-run archive, already compiled: "
+            , HH.a [ HP.href pythonArchiveUrl, HP.id "lab-download-python" ] [ HH.text "the Python demo" ]
+            , HH.text ", which needs only Python 3.12, 3.13 or 3.14, or "
+            , HH.a [ HP.href juliaArchiveUrl, HP.id "lab-download-julia" ] [ HH.text "the Julia demo" ]
+            , HH.text ", which needs only Julia 1.13. Unpack it and run "
+            , HH.code_ [ HH.text "python3 run.py" ]
+            , HH.text " or "
+            , HH.code_ [ HH.text "julia run.jl" ]
+            , HH.text ". Or build it from source:"
+            ]
         , HH.p_
             [ HH.text "The code is public: "
             , HH.a [ HP.href repositoryUrl, HP.id "lab-repository" ] [ HH.text "github.com/afcondon/grid-explorer" ]
