@@ -63,7 +63,7 @@ host = os.environ.setdefault("GE_API_HOST", "127.0.0.1")
 shown = "localhost" if host in ("127.0.0.1", "0.0.0.0") else host
 print(f"Grid Explorer: once it says 'Serving on', open http://{shown}:{port}/", flush=True)
 print(f"  the Lab:        http://{shown}:{port}/lab/", flush=True)
-print(f"  The Relays:     http://{shown}:{port}/stepper/", flush=True)
+print(f"  The Relays:     http://{shown}:{port}/py/stepper/", flush=True)
 print("  Ctrl-C stops it.", flush=True)
 
 sys.argv = ["output-py"]

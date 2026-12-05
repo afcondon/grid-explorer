@@ -36,10 +36,11 @@ LEFT_OUT = {"PUREPY_REVISION", "PUREJL_REVISION", ".DS_Store"}
 PAGE_PRODUCTS = [
     "columns/web/public/lab/bundle.js",
     "columns/web/public/lab/ge.css",
-    "columns/web/public/stepper/bundle.js",
-    "columns/web/public/stepper/ge.css",
+    "columns/web/public/py/stepper/bundle.js",
 ]
-RECORDING = "columns/web/public/stepper/data"
+# The two replays' recordings: pandapower's, and PowerModels' where Julia
+# recorded it (a build without Julia has none, and its Julia replay says so).
+RECORDINGS = ["columns/web/public/py/stepper/data", "columns/web/public/jl/stepper/data"]
 
 
 def name(column, version):
@@ -64,10 +65,10 @@ def walk(directory):
 def contents(column):
     """The bundle's files: {path in the bundle: path in the repository}."""
     files = {}
-    # The pages: the committed ones, their build products, and the recording.
+    # The pages: the committed ones, their build products, and the recordings.
     for path in git("ls-files", "columns/web/public").splitlines():
         files[path] = path
-    for path in PAGE_PRODUCTS + walk(RECORDING):
+    for path in PAGE_PRODUCTS + [f for recording in RECORDINGS for f in walk(recording)]:
         files[path] = path
     for path in git("ls-files", "devices/machines").splitlines():
         if path.endswith(".json"):

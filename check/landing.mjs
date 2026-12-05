@@ -5,7 +5,7 @@
 //   /py/       the Python door (py/index.html): Pythia and pandapower; it was
 //              the front page until December 2026
 //   /jl/       the Julia door (jl/index.html): Jurist and PowerModels.jl
-//   /stepper/  the static part of The Relays (its section #how, on how the
+//   /py/stepper/  the static part of The Relays (its section #how, on how the
 //              replay works)
 //   /how/      only sends its visitors to that section
 //
@@ -38,7 +38,7 @@ const check = (name, ok, detail) => {
 
 // The checks every static page of the site gets: everything it loads is on
 // the site and there, and it has no script (or only the one it is allowed).
-const staticPage = (rel, label, { stylesheet = path.join(root, 'landing.css'), script = null, inline = false, handful = 6 } = {}) => {
+const staticPage = (rel, label, { stylesheet = path.join(root, 'landing.css'), script = null, inline = false, handful = 6, styledFrom = null } = {}) => {
   const html = fs.readFileSync(path.join(root, rel), 'utf8');
   const dir = path.dirname(path.join(root, rel));
   const css = fs.readFileSync(stylesheet, 'utf8');
@@ -61,8 +61,9 @@ const staticPage = (rel, label, { stylesheet = path.join(root, 'landing.css'), s
   // A file the build writes (a bundle, the copied stylesheet) is there once
   // `make` has run; the stylesheet's own references resolve from the
   // stylesheet's directory: the root for landing.css, the page's directory
-  // for the copy of ge.css beside a bundle.
-  const missing = [...loaded.filter((ref) => !exists(dir, ref)), ...fromCss.filter((ref) => !exists(script ? dir : root, ref))];
+  // for the copy of ge.css beside a bundle, or `styledFrom` where a page
+  // takes another page's copy (the replays take lab/'s).
+  const missing = [...loaded.filter((ref) => !exists(dir, ref)), ...fromCss.filter((ref) => !exists(styledFrom ?? (script ? dir : root), ref))];
   check(`${label}: every file it names exists`, missing.length === 0, missing.join(' '));
   check(`${label}: it names at least ${handful} files`, loaded.length >= handful, `${loaded.length}`);
   // A link into another page's part (../py/#run) lands on an id that page has;
@@ -212,7 +213,7 @@ const html = staticPage('py/index.html', 'the Python door (py/)');
 const live = html.replace(/<!--[\s\S]*?-->/g, '');
 const section = sectionOf(live);
 check('the Python door links to The Relays, the Lab and how the replay works, relatively, and not to the old how/',
-  html.includes('href="../stepper/"') && html.includes('href="../lab/"') && html.includes('href="../stepper/#how"') && !/href="(\.\.\/)?how\/"/.test(html));
+  html.includes('href="stepper/"') && html.includes('href="../lab/"') && html.includes('href="stepper/#how"') && !html.includes('href="../stepper/') && !/href="(\.\.\/)?how\/"/.test(html));
 check('it links back to the hub (Overview) and across to the Julia door', html.includes('<a href="../">Overview</a>') && html.includes('href="../jl/"'));
 check('its claim names Pythia and pandapower, and the line under it says why pandapower and that the demo runs on your machine',
   /<p class="claim">A demo of <a href="https:\/\/github\.com\/afcondon\/Pythia">Pythia<\/a>, a Python backend for PureScript\. Write PureScript; use pandapower\.<\/p>/.test(html)
@@ -220,23 +221,23 @@ check('its claim names Pythia and pandapower, and the line under it says why pan
 check('it leads with running the demo, not with the replay',
   /<div class="head">[\s\S]*?<p class="lead-links"><a class="primary" href="#run">/.test(live));
 check('the replay is pointed to from one section near the end, with The Relays and its #how',
-  section('replay').includes('href="../stepper/"') && section('replay').includes('href="../stepper/#how"')
-  && ['what', 'seam', 'python', 'why', 'others'].every((id) => section(id) && !section(id).includes('href="../stepper/')));
+  section('replay').includes('href="stepper/"') && section('replay').includes('href="stepper/#how"')
+  && ['what', 'seam', 'python', 'why', 'others'].every((id) => section(id) && !section(id).includes('href="stepper/')));
 check('"Try it in your browser": short, the replay named as such and by its page\'s name, with The Relays and its #how, and no relay or Glassbox detail',
   /<h2 id="replay-h">Try it in your browser<\/h2>/.test(section('replay')) && section('replay').includes('a replay of the demo, on a page called The Relays')
-  && /<a class="secondary" href="\.\.\/stepper\/">Open The Relays<\/a><a class="quiet" href="\.\.\/stepper\/#how">How the replay works<\/a>/.test(section('replay'))
+  && /<a class="secondary" href="stepper\/">Open The Relays<\/a><a class="quiet" href="stepper\/#how">How the replay works<\/a>/.test(section('replay'))
   && !/Glassbox|relay|state machine|<img/i.test(section('replay').replace(/The Relays/g, '').replace(/replay/g, '')));
 check('the two pandapower tools "What is simplified" names are the ones the foreign file calls, on a network from pandapower.networks',
   ((f) => f.includes('pp.runpp(net') && f.includes('run_contingency(net') && f.includes('import pandapower.networks as pn'))(read(foreignFile.py))
   && section('limits').includes('two of pandapower’s tools, its AC power flow and its contingency analysis, on one of the test networks it ships'));
 check('the hero points to it, and the nav names the hub, then The Relays beside the Lab, both pages',
-  /<a class="quiet" href="#replay">or try it in your browser<\/a>/.test(live) && /<nav[^>]*><a href="\.\.\/">Overview<\/a>[\s\S]*?<a href="\.\.\/lab\/">Lab<\/a><a href="\.\.\/stepper\/">The Relays<\/a><\/nav>/.test(live));
+  /<a class="quiet" href="#replay">or try it in your browser<\/a>/.test(live) && /<nav[^>]*><a href="\.\.\/">Overview<\/a>[\s\S]*?<a href="\.\.\/lab\/">Lab<\/a><a href="stepper\/">The Relays<\/a><\/nav>/.test(live));
 check('section 2 is "Bridging PureScript analysis code to pandapower", with the four operations as a list, and the nav calls it "The bridge"',
   /<h2 id="seam-h">Bridging PureScript analysis code to pandapower<\/h2>/.test(section('seam'))
   && ['describe', 'solve', 'flows', 'sweep'].every((op) => new RegExp(`<li><code>${op}</code>: `).test(section('seam')))
   && /<a href="#seam">The bridge<\/a>/.test(live));
 check('the Python door\'s prose says neither "seam" nor "column"', jargon(html).length === 0, jargon(html).join(' | '));
-const relaysHtml = fs.readFileSync(path.join(root, 'stepper', 'index.html'), 'utf8');
+const relaysHtml = fs.readFileSync(path.join(root, 'py', 'stepper', 'index.html'), 'utf8');
 check('nor does The Relays\' section on how the replay works', jargon(relaysHtml).length === 0, jargon(relaysHtml).join(' | '));
 check('neither page\'s prose says "Stepper"', [html, relaysHtml].every((page) => stepperWord(page).length === 0), [html, relaysHtml].flatMap(stepperWord).join(' | '));
 check('the sections run in the order of the story',
@@ -404,7 +405,7 @@ check(`the Julia door names Python at most five times in what a visitor reads ($
   pythonMentions <= 5 && !/Python/.test(descriptionOf(jl)), `${pythonMentions}`);
 check('it leads with running the demo, then the loop of the Lab', /<div class="head">[\s\S]*?<p class="lead-links"><a class="primary" href="#run">[\s\S]*?<figure class="still loop" id="what">/.test(jlLive));
 check('the nav names the hub, the bridge, running it, the Lab and The Relays',
-  /<nav[^>]*><a href="\.\.\/">Overview<\/a><a href="#seam">The bridge<\/a><a href="#run">Run it<\/a><a href="\.\.\/lab\/">Lab<\/a><a href="\.\.\/stepper\/">The Relays<\/a><\/nav>/.test(jlLive));
+  /<nav[^>]*><a href="\.\.\/">Overview<\/a><a href="#seam">The bridge<\/a><a href="#run">Run it<\/a><a href="\.\.\/lab\/">Lab<\/a><a href="stepper\/">The Relays<\/a><\/nav>/.test(jlLive));
 const jlOrder = ['both', 'seam', 'held', 'costs', 'run', 'limits', 'replay', 'credits'];
 const jlHeadings = ['Both directions', 'Two calls into PowerModels', 'Held to a second implementation', 'What it costs, in numbers', 'Run the demo', 'What is not checked', 'Try it in your browser', 'Credits'];
 check('its eight sections run in its own order, each with its plain heading, numbered 1 to 8',
@@ -500,9 +501,10 @@ check('"What is not checked" names what the Julia README lists as not verified: 
   && !jlReadme.includes('**The Lab against this API in a browser.**') && /runs `check\/page\.mjs`\s+against it/.test(jlReadme)
   && (jlSection('limits').match(/<li>/g) ?? []).length <= 5
   && jlSection('limits').includes('The two agreeing says the source means the same in both. It does not say the model is right.'));
-check('"Try it in your browser" (Julia) says the recorded answers are pandapower\'s, not PowerModels\'',
-  jlSection('replay').includes('Its recorded power flows are pandapower’s, from the Python demo, not PowerModels’.')
-  && /<a class="secondary" href="\.\.\/stepper\/">Open The Relays<\/a><a class="quiet" href="\.\.\/stepper\/#how">How the replay works<\/a>/.test(jlSection('replay')));
+check('"Try it in your browser" (Julia) leads to the Julia demo\'s own replay, of PowerModels\' recorded answers, and not to the Python demo\'s',
+  jlSection('replay').includes('PowerModels’ answers from the demo were recorded')
+  && /<a class="secondary" href="stepper\/">Open The Relays<\/a><a class="quiet" href="stepper\/#how">How the replay works<\/a>/.test(jlSection('replay'))
+  && !jl.includes('href="../stepper/'));
 check('Jurist, PowerModels.jl and the photograph are credited', /<dt>Jurist<\/dt><dd>[^<]*<code>purejl<\/code>[^<]*<a href="https:\/\/github\.com\/afcondon\/Jurist">/.test(jlSection('credits'))
   && /<dt>PowerModels\.jl<\/dt>/.test(jlSection('credits')) && /<dt>Photograph<\/dt><dd>[^<]*Andrew Condon/.test(jlSection('credits')));
 check('its photograph is the Python door\'s, flipped and on the right, and its accent is its own colour',
@@ -523,7 +525,7 @@ check('the hub\'s claim is the one neither door makes: one analysis, compiled tw
 check('two doors, Python then Julia, each naming its compiler and its library',
   /<a class="door py-door" href="py\/">[\s\S]*?Pythia, with pandapower[\s\S]*?<\/a>\s*<a class="door jl-door" href="jl\/">[\s\S]*?Jurist, with PowerModels\.jl[\s\S]*?<\/a>/.test(hubLive));
 check('a quieter way to The Relays, nothing to install, and links to the source, Pythia and Jurist',
-  /<a class="quiet" href="stepper\/">[^<]*nothing to install[^<]*The Relays<\/a>/.test(hubLive)
+  /<a class="quiet" href="py\/stepper\/">[^<]*nothing to install[^<]*The Relays<\/a>/.test(hubLive)
   && ['https://github.com/afcondon/grid-explorer', 'https://github.com/afcondon/Pythia', 'https://github.com/afcondon/Jurist'].every((u) => hubLive.includes(`href="${u}"`)));
 check('the hub\'s prose says neither "seam" nor "column", nor "Stepper", nor "simulation", and has no em-dash',
   [jargon, stepperWord, simulationWord, dashes].every((f) => f(hub).length === 0), [jargon, stepperWord, simulationWord, dashes].flatMap((f) => f(hub)).join(' | '));
@@ -548,40 +550,74 @@ check('its one script sends the old front page\'s anchors (/#run, /#seam, /#limi
 
 // ---------------------------------------------------------------- The Relays' #how
 
-// How the replay works: the section #how of The Relays (stepper/index.html),
+// How the replay works: the section #how of The Relays (py/stepper/index.html),
 // static HTML after the app's mount point. The same rules as the doors, but
 // for its one script, the page's own bundle.
-const relays = staticPage('stepper/index.html', 'The Relays', { stylesheet: path.join(repo, 'columns/web/style/ge.css'), script: 'bundle.js' });
-const howSection = (/<section id="how"[\s\S]*<\/section>\s*<script/.exec(relays) ?? [''])[0];
-check('The Relays is its title, and the app mounts in #app, before the section #how',
-  /<title>The Relays · Grid Explorer<\/title>/.test(relays) && relays.indexOf('<div id="app"></div>') > 0 && relays.indexOf('<div id="app"></div>') < relays.indexOf('<section id="how"')
-  && read('columns/web/src/GE/Stepper/Main.purs').includes('HA.selectElement (QuerySelector "#app")'));
-const howAnswer = (/<p class="rl-claim" id="how-answer">([\s\S]*?)<\/p>/.exec(howSection) ?? ['', ''])[1];
-check('#how opens on the reader\'s question and answers it at once: nothing installed, the relays running in the browser, pandapower\'s answers recorded from the demo',
-  /<h2 id="how-h">Where is the Python\?<\/h2>/.test(howSection)
-  && ['nothing is installed', 'running in your browser', 'same machine files', 'same PureScript simulation', 'Only pandapower\'s power-flow answers were recorded, from the demo'].every((w) => howAnswer.includes(w)), howAnswer);
-const howParts = ['how-why', 'how-compilers', 'how-recorded', 'how-held', 'how-unrecorded', 'how-cannot'];
-check('then the six parts, in order: why a replay, one source two compilers, what was recorded, what holds it to the demo, asking for something not recorded, what the replay cannot do',
-  howParts.map((id) => howSection.indexOf(`<section id="${id}"`)).every((at, i, all) => at > 0 && (i === 0 || at > all[i - 1])));
-check('the architecture is drawn there, wide and narrow, naming the page The Relays',
-  /<figure class="arch"[\s\S]*<svg class="wide"[\s\S]*<svg class="narrow"/.test(howSection) && (howSection.match(/>The Relays<\/text>/g) ?? []).length === 2);
-check('it links back to the replay and to running the demo, the Python door\'s, since the recorded answers are pandapower\'s',
-  howSection.includes('href="#app"') && (howSection.match(/href="\.\.\/py\/#run">Run the demo yourself</g) ?? []).length === 2 && !howSection.includes('href="../#'));
-check('it says in one sentence that the same analysis also runs in Julia, linking the Julia door',
-  (howSection.match(/href="\.\.\/jl\/"/g) ?? []).length === 1 && /<p>The same analysis also runs in Julia, compiled by Jurist and driving PowerModels\.jl[^<]*<a href="\.\.\/jl\/">/.test(howSection));
-check('its picture of a state not recorded is there', howSection.includes('src="../images/replay-not-recorded.jpg"') && fs.existsSync(path.join(root, 'images/replay-not-recorded.jpg')));
-const data = path.join(root, 'stepper', 'data');
-const recordings = fs.existsSync(data) ? fs.readdirSync(data).filter((f) => /^lf-\d{3}\.json$/.test(f)) : [];
-if (recordings.length === 0) {
-  console.log('SKIP  the recording\'s figures: no recordings (run `make` first)');
-} else {
-  const texts = recordings.map((f) => fs.readFileSync(path.join(data, f)));
-  const calls = texts.reduce((n, t) => n + JSON.parse(t).calls.length, 0);
-  const megabytes = (texts.reduce((n, t) => n + t.length, 0) / 1e6).toFixed(1);
-  check('the figures #how quotes are the recording\'s: 8 files, its count of answers, its size',
-    recordings.length === 8 && howSection.includes(`${calls.toLocaleString('en')} recorded answers`) && howSection.includes(`${megabytes} MB as written`) && howSection.includes('2,624 runs'),
-    `${recordings.length} files, ${calls} answers, ${megabytes} MB`);
-}
+// Both replays' pages say the same things of two demos, so one set of rules
+// reads both: the Python demo's (py/stepper/, pandapower's answers) and the
+// Julia demo's (jl/stepper/, PowerModels' answers, the same bundle).
+const relaysHow = ({ rel, label, title, mount, bundle, stylesheet, styledFrom = null, language, solver, solvers, compiler, door, other, still, recorder }) => {
+  const relays = staticPage(rel, label, { stylesheet, script: bundle, styledFrom });
+  const up = path.posix.relative(path.posix.dirname(rel), '.') + '/';
+  const howSection = (/<section id="how"[\s\S]*<\/section>\s*<script/.exec(relays) ?? [''])[0];
+  check(`${label}: its title names it, it takes the replay's bundle, and the app mounts in #app, before the section #how`,
+    relays.includes(`<title>${title}</title>`) && relays.includes(`<script type="module" src="${bundle}"></script>`)
+    && relays.indexOf(mount) > 0 && relays.indexOf(mount) < relays.indexOf('<section id="how"')
+    && read('columns/web/src/GE/Stepper/Main.purs').includes('HA.selectElement (QuerySelector "#app")'));
+  const howAnswer = (/<p class="rl-claim" id="how-answer">([\s\S]*?)<\/p>/.exec(howSection) ?? ['', ''])[1];
+  check(`${label}: #how opens on the reader's question and answers it at once: nothing installed, the relays running in the browser, ${solvers} answers recorded from the demo`,
+    howSection.includes(`<h2 id="how-h">Where is the ${language}?</h2>`)
+    && ['nothing is installed', 'running in your browser', 'same machine files', 'same PureScript simulation', `Only ${solvers} power-flow answers were recorded, from the demo`].every((w) => howAnswer.includes(w)), howAnswer);
+  const howParts = ['how-why', 'how-compilers', 'how-recorded', 'how-held', 'how-unrecorded', 'how-cannot'];
+  check(`${label}: then the six parts, in order: why a replay, one source two compilers, what was recorded, what holds it to the demo, asking for something not recorded, what the replay cannot do`,
+    howParts.map((id) => howSection.indexOf(`<section id="${id}"`)).every((at, i, all) => at > 0 && (i === 0 || at > all[i - 1])));
+  const drawing = (/<figure class="arch"[\s\S]*?<\/figure>/.exec(howSection) ?? [''])[0];
+  check(`${label}: the architecture is drawn there, wide and narrow, naming the page The Relays, its demo's language, compiler and solver, and no other demo's solver as its own`,
+    /<svg class="wide"[\s\S]*<svg class="narrow"/.test(drawing) && (drawing.match(/>The Relays<\/text>/g) ?? []).length === 2
+    && [`>The demo, in ${language}</text>`, `>${compiler.name} (${compiler.binary})</text>`, `>to ${language}</text>`, `>compiled to ${language}</text>`, `>${solver}</text>`, `>${solvers}, as JSON</text>`, `>JavaScript = ${language}</text>`].every((w) => drawing.includes(w))
+    && !drawing.includes(`>${other.solver}</text>`),
+    [`>The demo, in ${language}</text>`, `>${compiler.name} (${compiler.binary})</text>`, `>to ${language}</text>`, `>compiled to ${language}</text>`, `>${solver}</text>`, `>${solvers}, as JSON</text>`, `>JavaScript = ${language}</text>`].filter((w) => !drawing.includes(w)).join(' '));
+  check(`${label}: it links back to the replay and to running the demo, its own door's, since the recorded answers are ${solvers}`,
+    howSection.includes('href="#app"') && howSection.split(`href="${door}#run">Run the demo yourself<`).length - 1 === 2 && !howSection.includes(`href="${up}#`));
+  check(`${label}: it says in one sentence that the same analysis also runs in ${other.language}, linking that door and that demo's own replay`,
+    howSection.split(`href="${other.door}"`).length - 1 === 1 && howSection.split(`href="${other.replay}"`).length - 1 === 1
+    && new RegExp(`<p>The same analysis also runs in ${other.language}, compiled by ${other.compiler} and driving ${other.solver.replace('.', '\\.')}[^<]*<a href="${other.door.replaceAll('.', '\\.')}">[^<]*</a>, which has <a href="${other.replay.replaceAll('.', '\\.')}">a replay of its own</a>`).test(howSection));
+  check(`${label}: its picture of a state not recorded is there`, howSection.includes(`src="${up}images/${still}"`) && fs.existsSync(path.join(root, 'images', still)));
+  check(`${label}: it names the recorder that made its recording, which exists`, howSection.includes(`<code>${recorder}</code>`) && fs.existsSync(path.join(repo, recorder)));
+  const data = path.join(root, path.dirname(rel), 'data');
+  const recordings = fs.existsSync(data) ? fs.readdirSync(data).filter((f) => /^lf-\d{3}\.json$/.test(f)) : [];
+  if (recordings.length === 0) {
+    console.log(`SKIP  ${label}: the recording's figures: no recordings (run \`make\` first${language === 'Julia' ? ', with Julia' : ''})`);
+  } else {
+    const texts = recordings.map((f) => fs.readFileSync(path.join(data, f)));
+    const calls = texts.reduce((n, t) => n + JSON.parse(t).calls.length, 0);
+    const megabytes = (texts.reduce((n, t) => n + t.length, 0) / 1e6).toFixed(1);
+    check(`${label}: the figures #how quotes are the recording's: 8 files, its count of answers, its size`,
+      recordings.length === 8 && howSection.includes(`${calls.toLocaleString('en')} recorded answers`) && howSection.includes(`${megabytes} MB as written`) && howSection.includes('2,624 runs'),
+      `${recordings.length} files, ${calls} answers, ${megabytes} MB`);
+  }
+  return relays;
+};
+relaysHow({
+  rel: 'py/stepper/index.html', label: 'The Relays', title: 'The Relays · Grid Explorer', mount: '<div id="app" data-replay="pandapower"></div>',
+  bundle: 'bundle.js', stylesheet: path.join(repo, 'columns/web/style/ge.css'), styledFrom: path.join(root, 'lab'),
+  language: 'Python', solver: 'pandapower', solvers: 'pandapower\'s', compiler: { name: 'Pythia', binary: 'purepy' }, door: '../',
+  other: { language: 'Julia', compiler: 'Jurist', solver: 'PowerModels.jl', door: '../../jl/', replay: '../../jl/stepper/' },
+  still: 'replay-not-recorded.jpg', recorder: 'check/record_stepper.py',
+});
+const relaysJulia = relaysHow({
+  rel: 'jl/stepper/index.html', label: 'The Relays, from Julia', title: 'The Relays, from Julia · Grid Explorer', mount: '<div id="app" data-replay="powermodels"></div>',
+  bundle: '../../py/stepper/bundle.js', stylesheet: path.join(repo, 'columns/web/style/ge.css'), styledFrom: path.join(root, 'lab'),
+  language: 'Julia', solver: 'PowerModels.jl', solvers: 'PowerModels\'', compiler: { name: 'Jurist', binary: 'purejl' }, door: '../',
+  other: { language: 'Python', compiler: 'Pythia', solver: 'pandapower', door: '../../py/', replay: '../../py/stepper/' },
+  still: 'replay-not-recorded-julia.jpg', recorder: 'check/record_stepper_julia.sh',
+});
+check('the Julia replay\'s page says neither "seam" nor "column", nor "Stepper", and has no em-dash; nor does its meta description',
+  [jargon, stepperWord, dashes].every((f) => f(relaysJulia).length === 0) && descriptionOf(relaysJulia).length > 40 && !/\b(seams?|columns?)\b/i.test(descriptionOf(relaysJulia)),
+  [jargon, stepperWord, dashes].flatMap((f) => f(relaysJulia)).join(' | '));
+check('the two replays are named apart wherever the site lists its pages: the hub and the page for an address that is not there',
+  /<a class="quiet" href="jl\/stepper\/">[^<]*The Relays[^<]*Julia[^<]*<\/a>/.test(hubLive)
+  && read('columns/web/public/404.html').includes('<a href="/py/stepper/">') && read('columns/web/public/404.html').includes('<a href="/jl/stepper/">'));
 const descriptions = [html, relaysHtml].map(descriptionOf);
 const describedJargon = descriptions.flatMap((d) => [...d.matchAll(/[^.]{0,40}\b(seams?|columns?)\b[^.]{0,30}/gi)].map((m) => m[0].trim()));
 check('nor do the Python door\'s and The Relays\' meta descriptions say "seam" or "column"', descriptions.every((d) => d.length > 40) && describedJargon.length === 0, describedJargon.join(' | '));
@@ -590,8 +626,22 @@ check('nor do the Python door\'s and The Relays\' meta descriptions say "seam" o
 // link to follow by hand, and nothing else.
 const moved = staticPage('how/index.html', 'how/, moved', { handful: 1 });
 check('how/ sends its visitors to The Relays\' #how, by a meta refresh and a visible link',
-  /<meta http-equiv="refresh" content="0; url=\.\.\/stepper\/#how">/.test(moved) && /<body>[\s\S]*<a href="\.\.\/stepper\/#how">/.test(moved)
+  /<meta http-equiv="refresh" content="0; url=\.\.\/py\/stepper\/#how">/.test(moved) && /<body>[\s\S]*<a href="\.\.\/py\/stepper\/#how">/.test(moved)
   && !/<section\b/.test(moved));
+
+// stepper/ moved too, when each demo got its own replay: its page sends the
+// visitor to the Python demo's, which it was, and links both; where the host
+// reads _redirects (Cloudflare Pages) the redirect comes first, and keeps
+// the part of an old link after #, which names a run.
+const movedRelays = staticPage('stepper/index.html', 'stepper/, moved', { handful: 2 });
+const redirects = read('columns/web/public/_redirects').split('\n').filter(Boolean).map((line) => line.split(/\s+/));
+check('stepper/ sends its visitors to the Python demo\'s replay, by a meta refresh and visible links to both replays, and has no app',
+  /<meta http-equiv="refresh" content="0; url=\.\.\/py\/stepper\/">/.test(movedRelays) && /<body>[\s\S]*<a href="\.\.\/py\/stepper\/">[\s\S]*<a href="\.\.\/jl\/stepper\/">/.test(movedRelays)
+  && !/<section\b|<script\b/.test(movedRelays));
+check('_redirects sends the old addresses, /stepper and /how, with and without the slash, to where the pages say they went',
+  ['/stepper', '/stepper/'].every((from) => redirects.some(([f, to, code]) => f === from && to === '/py/stepper/' && code === '301'))
+  && ['/how', '/how/'].every((from) => redirects.some(([f, to, code]) => f === from && to === '/py/stepper/#how' && code === '301')),
+  redirects.map((r) => r.join(' ')).join('; '));
 
 console.log(failed === 0 ? '\nlanding check: all passed' : `\nlanding check: ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

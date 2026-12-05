@@ -101,7 +101,7 @@ const duration = (file) => +spawnSync('ffprobe', ['-v', 'error', '-show_entries'
 // The pages: served here unless BASE says where they already are.
 let server = null;
 const BASE = (process.env.BASE ?? 'http://127.0.0.1:3158').replace(/\/$/, '');
-const up = async () => { try { return (await fetch(`${BASE}/stepper/`)).ok; } catch { return false; } };
+const up = async () => { try { return (await fetch(`${BASE}/py/stepper/`)).ok; } catch { return false; } };
 if (!process.env.BASE) {
   if (await up()) { console.error(`something already answers on ${BASE}; set BASE to use it, or free the port`); process.exit(2); }
   const port = new URL(BASE).port;
@@ -217,7 +217,7 @@ try {
     const beats = JSON.parse(fs.readFileSync(path.join(HERE, 'beats.json'), 'utf8'));
     const page = await browser.newPage();
     await page.setViewport({ ...beats.viewport, deviceScaleFactor: web.width / beats.viewport.width });
-    await page.goto(`${BASE}/stepper/`, { waitUntil: 'networkidle0' });
+    await page.goto(`${BASE}/py/stepper/`, { waitUntil: 'networkidle0' });
     await page.waitForSelector('#lanes svg', { timeout: 20000 });
     await page.evaluate(() => document.fonts.ready);
     for (let i = 0; i < web.posterSteps; i++) { await page.click('#step-forward'); await new Promise((r) => setTimeout(r, 150)); }

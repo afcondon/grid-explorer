@@ -22,7 +22,7 @@ several minutes, once. Later runs answer a few seconds after starting.
 
 Then open **http://localhost:3036/**: the front page, the **Lab** at
 `/lab/` (the demo itself: every answer is asked of PowerModels, live) and
-**The Relays** at `/stepper/` (a replay that runs in your browser). The
+**The Relays** at `/jl/stepper/` (a replay that runs in your browser). The
 front page is the whole site's: it introduces this demo at `/jl/` and its
 Python sibling at `/py/`. The API
 answers under `/api/` on the same port. `GE_PORT=8000 julia run.jl` takes

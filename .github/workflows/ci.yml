@@ -9,8 +9,9 @@
 #   python     `make` and `make check` with no Julia, on Ubuntu and macOS:
 #              the Python column, the pages, and the Python bundle
 #   julia      the Julia column and its checks, on Ubuntu
-#   bundles    both ready-to-run archives built and each checked standing
-#              alone (bundle/check.py), on Ubuntu
+#   bundles    the whole build with Julia: the Julia replay's recording and
+#              its checks, then both ready-to-run archives built and each
+#              checked standing alone (bundle/check.py), on Ubuntu
 name: CI
 
 on:
@@ -150,6 +151,10 @@ jobs:
       - uses: julia-actions/cache@9353db09a0f2bbbdec6f41791918c75d37391b36 # v3.5.0
       - name: make
         run: make
+      # The one job with both Julia and the pages: the Julia replay's
+      # recording (made by `make`), replayed in JavaScript and in a browser.
+      - name: the Julia replay
+        run: make check-stepper-julia
       - name: make bundles
         run: make bundles
       - name: each bundle standing alone

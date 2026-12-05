@@ -269,7 +269,7 @@ renderAway =
             [ HH.text "The Lab is the demo itself. It asks a power-flow library for every answer, pandapower in Python or PowerModels.jl in Julia, so it runs where they do: on your own machine. Nothing is wrong here; this copy of the site simply has no solver behind it." ]
         , HH.p [ cls "ge-away-links" ]
             [ HH.a [ cls "ge-away-primary", HP.href "#lab-run" ] [ HH.text "Run it yourself" ]
-            , HH.a [ cls "ge-away-quiet", HP.href "../stepper/" ] [ HH.text "or try the replay in your browser" ]
+            , HH.a [ cls "ge-away-quiet", HP.href "../py/stepper/" ] [ HH.text "or try the replay in your browser" ]
             ]
         ]
     , HH.figure [ cls "ge-away-loop" ]
@@ -358,7 +358,7 @@ renderAway =
         , HH.p_
             [ HH.text "The replay steps through runs of the demo in your browser, with pandapower’s answers recorded: the same PureScript, compiled to JavaScript." ]
         , HH.p [ cls "ge-away-links" ]
-            [ HH.a [ cls "ge-away-primary", HP.href "../stepper/", HP.id "lab-to-replay" ] [ HH.text "Try the replay in your browser" ]
+            [ HH.a [ cls "ge-away-primary", HP.href "../py/stepper/", HP.id "lab-to-replay" ] [ HH.text "Try the replay in your browser" ]
             , HH.a [ cls "ge-away-quiet", HP.href "../", HP.id "lab-to-overview" ] [ HH.text "Back to the overview" ]
             ]
         ]

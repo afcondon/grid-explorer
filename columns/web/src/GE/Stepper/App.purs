@@ -3,14 +3,17 @@
 -- | one thing at a time: a panel over the page on a cold visit (what the
 -- | page is, then Start), the run chooser, the transport bar (sticky), the
 -- | network, every event, and the machine beside them. How the replay works
--- | is static HTML below the app (`stepper/index.html`, `#how`).
+-- | is static HTML below the app (the page's `index.html`, `#how`).
 -- |
 -- | Nothing here asks a server. The relays run in the page: the device
 -- | artifacts (`data/machines/`), decoded and run by the same PureScript
 -- | simulation the API runs under purepy (`Grid.Stepper.runFrom`, which is
--- | `Grid.Protection.protect`), against pandapower's answers recorded for
+-- | `Grid.Protection.protect`), against a solver's answers recorded for
 -- | the stepper's scenarios, one file per load factor (`data/lf-NNN.json`,
--- | loaded when that load factor is first shown). A state whose power flows
+-- | loaded when that load factor is first shown). Whose answers they are,
+-- | pandapower's or PowerModels', is the page's to say (`GE.Shell.Replay`,
+-- | the component's input): the two replays are this one app over two
+-- | `data/` directories. A state whose power flows
 -- | were not recorded says so, and points at the Lab.
 -- |
 -- | **What it shows.** The steps are the thing to press, in a bar that
@@ -64,10 +67,10 @@ import Foreign (unsafeToForeign)
 import GE.Diagram.Draw (LegendMode(..), diagramTree, legendTrees)
 import GE.Diagram.Scene (Focus(..), protectionScene)
 import GE.Protection.Timeline (Moment, Run, describeEntry, endingText, entryCount, formatTime, machineFor, momentAt, runOf)
-import GE.Shell (Page(..), labInstallUrl, mastheadWith)
+import GE.Shell (Page(..), Replay, labInstallUrl, mastheadWith, replayAbsent, replayLab, replayRun, replaySolver)
 import GE.Stepper.Data (fetchMachines, fetchRecording)
 import GE.Stepper.Lanes (Lane, lanesOf, lanesTree)
-import GE.Stepper.Narrative (configuredWorld, deviceName, shortLabel, storyAt, subjectAt)
+import GE.Stepper.Narrative (configuredWorld, deviceName, possessive, shortLabel, storyAt, subjectAt)
 import Glassbox.Draw.Machine (Direction(..), Highlight, Laid, LayoutOptions, Style, configured, defaultLayoutOptions, defaultStyle, fittedLayout, machineKey, machineTree)
 import Glassbox.Spec (ConfigId(..), Spec, Value(..), deadlineFor)
 import Grid.Api (DeviceLayout, ProtectionRequest, underVoltageShedding, machineIdOf)
@@ -131,7 +134,8 @@ data Showing
   | Broken String
 
 type State =
-  { machines :: Maybe Machines
+  { replay :: Replay
+  , machines :: Maybe Machines
   , recordings :: Map String Recording
   , scenario :: Scenario
   , showing :: Showing
@@ -174,10 +178,11 @@ data Action
 opening :: Scenario
 opening = { forcedOut: [ BranchId 9 ], loadFactor: LoadFactor 0.7, shedding: false, preset: Defaults }
 
-component :: forall q i o m. MonadAff m => H.Component q i o m
+component :: forall q o m. MonadAff m => H.Component q Replay o m
 component = H.mkComponent
-  { initialState: \_ ->
-      { machines: Nothing
+  { initialState: \replay ->
+      { replay
+      , machines: Nothing
       , recordings: Map.empty
       , scenario: opening
       , showing: Waiting "Loading the relays"
@@ -203,7 +208,7 @@ cls = HP.class_ <<< H.ClassName
 render :: forall m. State -> H.ComponentHTML Action () m
 render state =
   HH.div [ cls "ge-app st-app" ]
-    [ mastheadWith Stepper
+    [ mastheadWith (Stepper state.replay)
         [ HH.button
             [ HP.id "about-open", HP.type_ HP.ButtonButton, cls "st-about-open", HE.onClick \_ -> OpenPanel ]
             [ HH.text "About" ]
@@ -214,7 +219,7 @@ render state =
     , case state.showing of
         Waiting words -> HH.p [ cls "ge-waiting", HP.id "status" ] [ HH.text words ]
         Broken why -> HH.p [ cls "ge-problem", HP.id "broken" ] [ HH.text why ]
-        NotRecorded why -> renderNotRecorded why
+        NotRecorded why -> renderNotRecorded state.replay why
         Shows shown -> renderShown state shown
     ]
 
@@ -416,17 +421,17 @@ renderControls state =
           )
       ]
 
-renderNotRecorded :: forall m. String -> H.ComponentHTML Action () m
-renderNotRecorded why =
+renderNotRecorded :: forall m. Replay -> String -> H.ComponentHTML Action () m
+renderNotRecorded replay why =
   HH.section [ cls "st-absent", HP.id "not-recorded" ]
     [ HH.h2 [ cls "st-absent-title" ] [ HH.text "This state was not recorded" ]
     , HH.p [ HP.id "not-recorded-why" ] [ HH.text why ]
     , HH.p_
-        [ HH.text "The replay answers only from pandapower's recorded power flows; this one needs the real solver, which is the demo. Run it in the demo's "
-        , HH.a [ HP.href "../lab/" ] [ HH.text "Lab" ]
+        [ HH.text ("The replay answers only from " <> possessive (replaySolver replay) <> " recorded power flows; this one needs the real solver, which is the demo. Run it in the demo's ")
+        , HH.a [ HP.href (replayLab replay) ] [ HH.text "Lab" ]
         , HH.text ", on your own machine once "
         , HH.a [ HP.href labInstallUrl ] [ HH.text "Grid Explorer is installed" ]
-        , HH.text " (make, then make run), or go "
+        , HH.text (" (" <> replayRun replay <> "), or go ")
         , HH.button [ HP.id "back-to-opening-absent", cls "ge-button ge-button--quiet", HE.onClick \_ -> BackToOpening ] [ HH.text "back to the opening run" ]
         , HH.text "."
         ]
@@ -507,7 +512,7 @@ renderShown state shown =
         )
   total = entryCount shown.run
   moment = momentAt shown.run state.cursor
-  story = storyAt shown.run moment
+  story = storyAt (replaySolver state.replay) shown.run moment
   subject = subjectDevice state shown
   -- The current event's row is opened out: what "This event" said, the
   -- reasons under the headline; at the last event, how the run ends.
@@ -572,7 +577,9 @@ handleAction = case _ of
     seen <- liftEffect introSeen
     when (Array.elem fragment [ "", "#" ] && not seen) openPanel
     liftAff fetchMachines >>= case _ of
-      Left why -> H.modify_ _ { showing = Broken ("The relays' machine files did not load: " <> why) }
+      Left why -> do
+        replay <- H.gets _.replay
+        H.modify_ _ { showing = Broken ("The relays' machine files did not load: " <> why <> replayAbsent replay) }
       Right machines -> do
         H.modify_ _ { machines = Just machines }
         showScenario scenario

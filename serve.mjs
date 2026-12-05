@@ -6,10 +6,13 @@
 //   /py/        the Python door, Pythia and pandapower (static; its clip is
 //               served with byte ranges)
 //   /jl/        the Julia door, Jurist and PowerModels.jl (static, the same)
-//   /stepper/   the Stepper ("The Relays"): static, it never calls /api;
+//   /py/stepper/  the Stepper ("The Relays"): static, it never calls /api;
+//                 /jl/stepper/ is the same app over PowerModels' recording;
+//   /stepper/   moved: sent to /py/stepper/ (stepper/index.html does the
+//               same on a plain static host);
 //               its section #how says how the replay works
 //   /lab/       the Lab: needs the API
-//   /how/       moved: sent to /stepper/#how (how/index.html does the same
+//   /how/       moved: sent to /py/stepper/#how (how/index.html does the same
 //               on a plain static host)
 //   /api/...    forwarded to the API
 //
@@ -55,10 +58,13 @@ const TYPES = {
 // A directory's page is its index.html; a directory asked for without its
 // trailing slash is sent to it, so the page's relative links resolve. The
 // two app pages need their bundles; the two doors are plain HTML.
-const PAGES = ['stepper', 'lab'];
-const DIRECTORIES = [...PAGES, 'py', 'jl'];
+const PAGES = ['py/stepper', 'lab'];
+const DIRECTORIES = [...PAGES, 'py', 'jl', 'jl/stepper'];
 // Pages that moved, and where they went. A Location may carry a fragment.
-const MOVED = { '/how': '/stepper/#how', '/how/': '/stepper/#how', '/how/index.html': '/stepper/#how' };
+const MOVED = {
+  '/how': '/py/stepper/#how', '/how/': '/py/stepper/#how', '/how/index.html': '/py/stepper/#how',
+  '/stepper': '/py/stepper/', '/stepper/': '/py/stepper/', '/stepper/index.html': '/py/stepper/',
+};
 
 function forward(req, res) {
   const upstream = http.request(
@@ -146,7 +152,7 @@ const server = http.createServer((req, res) => {
 server.requestTimeout = 60_000;
 
 server.listen(WEB_PORT, WEB_HOST, () => {
-  console.log(`Grid Explorer on http://${WEB_HOST}:${WEB_PORT} (/, /py/, /jl/, /stepper/, /lab/), API at 127.0.0.1:${API_PORT}`);
+  console.log(`Grid Explorer on http://${WEB_HOST}:${WEB_PORT} (/, /py/, /jl/, /py/stepper/, /jl/stepper/, /lab/), API at 127.0.0.1:${API_PORT}`);
 });
 
 for (const signal of ['SIGTERM', 'SIGINT']) {

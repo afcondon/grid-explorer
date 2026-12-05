@@ -6,8 +6,8 @@
    custom properties, here and nowhere else, so a page that wants another
    voice (the overview, later) changes them in one place.
 
-   Built: `make web` copies this file beside each page (stepper/ge.css,
-   lab/ge.css), so each page's directory is complete on its own. */
+   Built: `make web` copies this file beside the Lab (lab/ge.css), whose
+   fonts are one directory up; the two replays take that copy. */
 
 :root {
   /* Colour: ink for text and structure, grey for the quiet, two hues for

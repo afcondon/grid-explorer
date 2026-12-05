@@ -6,9 +6,9 @@
 -- | API runs under purepy, handed a solver that answers from a recording
 -- | (`Grid.Transcript.replaying`). Only the power flows were recorded.
 -- |
--- | The recorded space is fixed here, so the recorder (Python, against
--- | pandapower), the page, and the check that holds the two to the same
--- | answers all read one list:
+-- | The recorded space is fixed here, so the recorders (Python against
+-- | pandapower, Julia against PowerModels: one replay each), the page, and
+-- | the check that holds a replay to its demo's answers all read one list:
 -- |
 -- | - every single first outage of the case (41 branches);
 -- | - at each of `stepperLoadFactors`;
@@ -285,8 +285,8 @@ expectedCodec :: CA.JsonCodec Expected
 expectedCodec = CA.array (CAR.object "ExpectedAnswer" { scenario: CA.string, answer: CA.string })
 
 -- | Run every scenario at a load factor against a real solver, writing its
--- | calls down. The Python column calls this with pandapower
--- | (`Check.Entry.stepperRecording`).
+-- | calls down: pandapower's on Python (`Check.Entry.stepperRecording`),
+-- | PowerModels' on Julia (`Main.recordStepper`).
 recordAt :: Solver Effect -> Machines -> LoadFactor -> Effect { recording :: Recording, expected :: Expected }
 recordAt inner machines loadFactor = do
   recorder <- recording inner

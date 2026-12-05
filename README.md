@@ -73,7 +73,7 @@ make          # Python environment, API (PureScript -> Python), JS test column, 
 make check    # the device machines; the analysis on JS against Python; the API against
               # its native reference; every Stepper run replayed in JS against Python;
               # the Stepper from a plain static server; the Lab
-make run      # API on 127.0.0.1:3033, pages on http://localhost:3034 (/stepper/, /lab/)
+make run      # API on 127.0.0.1:3033, pages on http://localhost:3034 (/stepper/, /jl/stepper/, /lab/)
 make run-julia  # the Julia API on 127.0.0.1:3035, pages on http://localhost:3036
 ```
 
@@ -184,7 +184,7 @@ columns/web/             the pages, Stepper and Lab: Halogen, drawn with Hylogra
 native/                  the same analysis in plain Python, and the differ
   protection_native.py     the protection simulation, with a small Glassbox interpreter
   seam.py                  the protection seam's per-solve figures, measured
-serve.mjs                serves the pages (/ redirects to /stepper/) and forwards /api to the API
+serve.mjs                serves the pages (the hub at /, the doors, the replays, the Lab) and forwards /api to the API
 check/                   the HTTP check, the page checks, the transcript and Stepper recorders, and
                            the Julia API against the Python one (julia_api.py)
 bin/purepy-revision.sh   records which purepy built the API
@@ -272,10 +272,13 @@ time.
 
 ## The Stepper
 
-`/stepper/`, static: it runs with no `/api` from any file server
-(`python3 -m http.server` in `columns/web/public` is enough, and so is the
-`stepper/` directory served alone, though then the section below the replay
-falls back to system type and its picture is missing). Its visible name is
+`/py/stepper/` and `/jl/stepper/`, a replay of each demo, static: they run
+with no `/api` from any file server (`python3 -m http.server` in
+`columns/web/public` is enough). What follows describes the Python demo's;
+"Two replays, one app", below, says what differs. `/stepper/`, where the
+Python demo's replay was until each demo had its own, sends its visitors on
+(`_redirects` on Cloudflare Pages and a 302 from `serve.mjs`, both of which
+keep the run an old link names; a meta refresh on a plain host). Its visible name is
 **The Relays**. Its job, in order: let a curious programmer play with the
 replay at once, then answer the question that raises. It is a teaching
 page, so it leads through one thing at a time, pictures first, with the
@@ -327,7 +330,7 @@ demo. The rest of `#how` is why a replay, one source and two compilers (with
 the architecture drawing), what was recorded, what holds it to the demo,
 asking for something not recorded and what the replay cannot do. `/how/`,
 where that used to be a page of its own, now sends its visitors to
-`/stepper/#how` (a meta refresh on a static host, a 302 from `serve.mjs`).
+`/py/stepper/#how` (a meta refresh on a static host, a 302 from `serve.mjs`).
 
 **How.** `Grid.Stepper.runFrom` is `Grid.Protection.protect`, the function
 behind `POST /api/protection`, compiled by `purs` into the page and handed
@@ -399,6 +402,26 @@ trips at 2.0 s, recloses at 7.0 s onto the same overload and locks out at
 relays) is the richest run recorded but too busy to learn the machine
 from; it is two clicks away.
 
+**Two replays, one app.** Each demo has its replay, and they are the same
+bundle over two recordings. `/py/stepper/` answers from pandapower's, as
+above. `/jl/stepper/` answers from PowerModels': `make stepper-data-julia`
+(`check/record_stepper_julia.sh`, `main.jl record-stepper`) runs the same
+`Grid.Stepper.recordAt` under purejl, one process a load factor, about half
+a minute in all. The Julia page is `jl/stepper/index.html`, with its own
+`#how` ("Where is the Julia?") and its own drawing; it takes
+`../../py/stepper/bundle.js`, both take the Lab's copy of `ge.css`, and
+only `data/` is each page's own. Which
+replay a page is, it says itself (`data-replay` on `#app`, read into
+`GE.Shell.Replay`), and the app's words for the language and the solver,
+its header's links and the command it gives all follow from that. The two
+solvers ask and answer the same 3,064 questions; their numbers differ in
+the last digits, so the recordings differ, and neither page can be served
+the other's. The Julia recording needs Julia: a build without it has the
+page and no recording, and the page says so. `make check-stepper-julia`
+runs the two checks below over it: all 2,624 runs in JavaScript against
+Julia's answers, byte for byte, and the page in a browser
+(`check/stepper.mjs julia`).
+
 **Checks.** `check/stepper-replay.mjs` replays all 2,624 runs with the
 page's own compiled JavaScript (`columns/web/output`, what the bundle is
 made of) from the very files the page loads, and requires each answer to
@@ -425,7 +448,7 @@ more than twice the machine's area, and the machine's box never scrolling
 at any event of three runs; the machine's status never putting a deadline
 still running in the past; the badge's one
 link to `#how` (followed, keeping the run in the address through a reload,
-and `/stepper/#how` opened cold); the keys left to the browser while `#how`
+and `/py/stepper/#how` opened cold); the keys left to the browser while `#how`
 is read; a kept lane, play, an outage clicked on the diagram,
 load factor 1.00, shedding and a preset (each against Python's run), two
 unrecorded states, 390 px with nothing off the side, the directory served
@@ -568,7 +591,7 @@ of line 39 (red at 101.7 %, grey at 18.9 %, the open colour when tripped);
 bus 7 at 0.912 pu marked and darker than the lowest bus within the limits;
 "Taken out" on line 9; the drop-out field, the refusal of a pick-up under
 it with both values, and the run once both are moved; serve.mjs's 502, its
-redirect of `/how/` to `/stepper/#how`, and the Lab's page with no API: behind
+redirect of `/how/` to `/py/stepper/#how`, and the Lab's page with no API: behind
 serve.mjs with the API down and behind a static host that sends its index
 page for every unknown path, at 1440 and 390 wide, its recording (and the
 still under reduced motion), its run lines against the Python door's and the Julia door's, and
@@ -623,8 +646,8 @@ benefits, a worked example in both languages, and a table of the other ways
 to reach a Python library. Then how to run the demo, what is simplified
 (including that it uses two of pandapower's tools and the rest would be
 reached the same way), and, at the end, "Try it in your browser": a short
-pointer to the replay, The Relays (`stepper/`), and to its section on how
-the replay works (`stepper/#how`); the nav names The Relays beside the Lab. The
+pointer to the replay, The Relays (`py/stepper/`), and to its section on how
+the replay works (`py/stepper/#how`); the nav names The Relays beside the Lab. The
 **Glassbox** door (relays as data, the Stepper, the replay) will get a page
 of its own.
 
@@ -659,7 +682,7 @@ line to the sky; elsewhere, and with reduced motion, it rests on the pylons.
 Grain is drawn over it in CSS. No credit is set over the picture; it is in
 the page's credits and in `columns/web/public/CREDITS.md`. `check/landing.mjs`
 holds that every file the page names is there and that it names nothing off
-the site. It holds The Relays' static part (`stepper/index.html`) the same
+the site. It holds The Relays' static part (`py/stepper/index.html`) the same
 way, with its one script its own bundle: the app mounts before `#how`;
 `#how` opens on "Where is the Python?" and answers it; its six parts are in
 order, its drawing names the page The Relays, and its figures (8 files,

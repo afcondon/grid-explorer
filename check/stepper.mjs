@@ -2,9 +2,19 @@
 // server with no API behind it.
 //
 //   node check/stepper.mjs          (after `make`; or `make check-stepper`)
+//   node check/stepper.mjs julia    the Julia demo's replay, /jl/stepper/
+//                                   (without it, the Python demo's, /py/stepper/)
+//                                   (`make check-stepper-julia`)
+//
+// The two replays are one app over two recordings, and this is one check
+// over both: below, "Python" and "pandapower" stand for the demo and solver
+// of the replay being checked (Julia and PowerModels with `julia`, compared
+// with build/stepper-expected-julia from check/record_stepper_julia.sh). The
+// figures the story is held to (line 39 trips at 2.0 s, ...) are asked of
+// both.
 //
 // Serves columns/web/public with `python3 -m http.server` on a spare port,
-// so there is no /api and no serve.mjs, and drives /stepper/ as a visitor
+// so there is no /api and no serve.mjs, and drives /py/stepper/ as a visitor
 // would. The run the page shows is compared with the answer the API gave on
 // Python against pandapower for the same request (build/stepper-expected,
 // written by check/record_stepper.py), not with anything the page computes:
@@ -32,7 +42,7 @@
 //   5b. the replay badge is there, says it is a replay with no Python
 //      running, links once, to #how on the same page (which a click brings
 //      into view, leaving the run alone), fades in without moving anything,
-//      and covers no control at 1440 or 390 px; /stepper/#how opens on the
+//      and covers no control at 1440 or 390 px; /py/stepper/#how opens on the
 //      opening run with #how in view;
 //   6. nothing is clipped sideways at 390 px; no browser errors; the
 //      stepper's directory works served on its own;
@@ -59,7 +69,16 @@ import { launch, newPage } from './browser.mjs';
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const PUBLIC = path.join(ROOT, 'columns/web/public');
 const SHOTS = path.join(ROOT, 'build', 'page-screenshots');
-const EXPECTED = path.join(ROOT, 'build', 'stepper-expected');
+// Which replay: its address, the answers its demo gave, and the words its
+// page uses for the demo's language and solver.
+const REPLAY = process.argv[2] === 'julia'
+  ? { at: '/jl/stepper/', directory: 'jl/stepper', expected: 'stepper-expected-julia', title: 'The Relays, from Julia · Grid Explorer', language: 'Julia', solvers: 'PowerModels\'', shots: 'stepper-julia' }
+  : { at: '/py/stepper/', directory: 'py/stepper', expected: 'stepper-expected', title: 'The Relays · Grid Explorer', language: 'Python', solvers: 'pandapower\'s', shots: 'stepper' };
+if (process.argv[2] !== undefined && process.argv[2] !== 'julia') {
+  console.error('usage: stepper.mjs [julia]');
+  process.exit(2);
+}
+const EXPECTED = path.join(ROOT, 'build', REPLAY.expected);
 const CHROME = process.env.CHROME
   ?? ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium']
     .find((p) => fs.existsSync(p));
@@ -111,9 +130,7 @@ let browser;
 try {
   const site = await staticServer(PUBLIC);
   servers.push(site.child);
-  const alone = await staticServer(path.join(PUBLIC, 'stepper'));
-  servers.push(alone.child);
-  console.log(`checking ${site.url}/stepper/ (python3 -m http.server, no API)`);
+  console.log(`checking ${site.url}${REPLAY.at} (python3 -m http.server, no API)`);
   fs.mkdirSync(SHOTS, { recursive: true });
 
   browser = await launch(CHROME);
@@ -206,7 +223,7 @@ try {
   // 0. the opening: a cold visit (this browser has no storage yet) opens
   // the panel over the page, which says what the page is and offers Start
   // once the replay is in.
-  await page.goto(`${site.url}/stepper/`, { waitUntil: 'networkidle0' });
+  await page.goto(`${site.url}${REPLAY.at}`, { waitUntil: 'networkidle0' });
   await page.waitForSelector('#lanes svg');
   await page.waitForSelector('#about-start');
   await settle();
@@ -227,7 +244,7 @@ try {
     ['the line that goes out', 'how heavily the grid is loaded', 'shed load', 'settings', 'the 2,624 runs that were recorded', 'step through'].every((w) => vary.includes(w)), vary);
   check('the page has no introduction or "The Relays" heading of its own: it is in the panel',
     (await page.$('#page-name')) === null && (await page.$('#recorded-space')) === null && (await page.$('.st-intro')) === null);
-  await page.screenshot({ path: path.join(SHOTS, 'stepper-panel-1440.png') });
+  await page.screenshot({ path: path.join(SHOTS, `${REPLAY.shots}-panel-1440.png`) });
   await page.click('#about-start');
   await settle();
   const started = await panelNow();
@@ -246,7 +263,7 @@ try {
   check('... and "Change run" folds the choices away again', (await page.$('#chooser')) === null);
   check('... at its first event, of as many as Python\'s run has', (await text('#event-count')) === `event 1 of ${entries.length}`, await text('#event-count'));
   check('the page is called The Relays: its title and its tab',
-    (await page.title()) === 'The Relays · Grid Explorer' && (await text('#tab-stepper')) === 'The Relays' && (await page.$eval('#tab-stepper', (el) => el.getAttribute('aria-current'))) === 'page',
+    (await page.title()) === REPLAY.title && (await text('#tab-stepper')) === 'The Relays' && (await page.$eval('#tab-stepper', (el) => el.getAttribute('aria-current'))) === 'page',
     `${await page.title()} | ${await text('#tab-stepper')}`);
   const order = await page.evaluate(() => {
     const top = (sel) => document.querySelector(sel)?.getBoundingClientRect().top ?? null;
@@ -276,7 +293,7 @@ try {
   check('the event\'s headline captions the network, and the served, shed and lost figures sit under it', caption.inNetwork && caption.before && caption.after, JSON.stringify(caption));
   const claim = await text('#how-answer');
   check('#how says the relays run in the browser, from the same machine files and simulation, and that only the power flows were recorded, from the demo',
-    claim.includes('nothing is installed') && claim.includes('running in your browser') && claim.includes('same machine files') && claim.includes('PureScript simulation') && claim.includes('Only pandapower\'s power-flow answers were recorded, from the demo'), claim);
+    claim.includes('nothing is installed') && claim.includes('running in your browser') && claim.includes('same machine files') && claim.includes('PureScript simulation') && claim.includes(`Only ${REPLAY.solvers} power-flow answers were recorded, from the demo`), claim);
   check('it fetched nothing under /api, and the recording for 0.70 only',
     !asked.some((p) => p.startsWith('/api')) && asked.filter((p) => /\/data\/lf-/.test(p)).every((p) => p.endsWith('lf-070.json')), asked.filter((p) => p.includes('data')).join(' '));
   const sticky = await page.evaluate(() => getComputedStyle(document.querySelector('#transport')).position);
@@ -290,7 +307,7 @@ try {
   check('the current event\'s row is opened out with its reasons, and no other row is',
     (await page.$$eval('#events .ge-event', (rows) => rows.filter((r) => r.querySelector('ul')).map((r) => r.classList.contains('is-current')))).join() === 'true'
       && (await page.$$('#now-reasons')).length === 1 && (await page.$('#events .is-current #now-reasons')) !== null);
-  await shot('stepper-opening-1440.png');
+  await shot(`${REPLAY.shots}-opening-1440.png`);
 
   // 1. step through the whole run
   const mismatches = [];
@@ -338,7 +355,7 @@ try {
   check('... and at no event of the run does it put a deadline still running in the past', pastWhileWaiting.length === 0, pastWhileWaiting.join('; '));
   const invite = await page.evaluate(() => ({ text: document.querySelector('#change-run').textContent, invite: document.querySelector('#change-run').classList.contains('st-change--invite'), weight: getComputedStyle(document.querySelector('#change-run')).fontWeight }));
   check('at the last event the run line invites another: "Try another run", louder', invite.text === 'Try another run' && invite.invite && Number(invite.weight) >= 600, JSON.stringify(invite));
-  await shot('stepper-last-1440.png');
+  await shot(`${REPLAY.shots}-last-1440.png`);
   await page.click('#step-back'); await settle();
   check('stepping back returns one event', (await text('#event-count')) === `event ${entries.length - 1} of ${entries.length}`);
   await page.click('#step-first'); await settle();
@@ -377,7 +394,7 @@ try {
   await settle();
   const opened = await page.evaluate(() => ({ expanded: document.querySelector('#change-run').getAttribute('aria-expanded'), controls: ['#outage', '#lf-100', '#shedding-on', '#preset-no-reclose'].every((sel) => document.querySelector(`#chooser ${sel}`)) }));
   check('"Change run" opens the four choices under the bar', opened.expanded === 'true' && opened.controls, JSON.stringify(opened));
-  await shot('stepper-chooser-1440.png');
+  await shot(`${REPLAY.shots}-chooser-1440.png`);
   await page.click('#lf-100');
   await page.waitForFunction(() => document.querySelector('#story-title')?.textContent.includes('1.00'));
   await page.waitForSelector('#lanes svg');
@@ -399,7 +416,7 @@ try {
   await settle();
   const r3 = pythonAnswer('out=27&lf=100&shedding=on&preset=three-recloses');
   check('shedding on and three recloses: Python\'s run', (await text('#event-count')) === `event 1 of ${r3.timeline.entries.length}`, await text('#event-count'));
-  await shot('stepper-line27-1.00-1440.png');
+  await shot(`${REPLAY.shots}-line27-1.00-1440.png`);
 
   // The replay badge: present from the first render, transparent, then
   // shown about a second later without moving anything; it links to pages
@@ -408,7 +425,7 @@ try {
     const fresh = await newPage(browser);
     fresh.on('pageerror', (e) => errors.push(e.message));
     await fresh.setViewport({ width, height: 900 });
-    await fresh.goto(`${site.url}/stepper/`);
+    await fresh.goto(`${site.url}${REPLAY.at}`);
     await fresh.waitForSelector('#replay-badge');
     const look = () => fresh.evaluate(() => {
       const b = document.querySelector('#replay-badge');
@@ -430,9 +447,9 @@ try {
     });
     if (width === 1440) {
       check('the replay badge says, in one short statement, that this is a replay with no Python running, then links once, to how this works',
-        words === 'A replay: no Python is running here. How this works', words);
+        words === `A replay: no ${REPLAY.language} is running here. How this works`, words);
       check('... its one link goes to #how on this same page, which is there',
-        links.length === 1 && links[0] === `${site.url}/stepper/#how` && answers.every((st) => st === 200) && (await fresh.$('#how')) !== null, `${links.join(' ')} ${answers.join(' ')}`);
+        links.length === 1 && links[0] === `${site.url}${REPLAY.at}#how` && answers.every((st) => st === 200) && (await fresh.$('#how')) !== null, `${links.join(' ')} ${answers.join(' ')}`);
       check('... it is transparent at first and shown a moment later, in the same place, with nothing under it moved',
         early.opacity < 0.05 && late.opacity > 0.95 && same(early.box, late.box) && early.title === late.title, `${JSON.stringify(early)} then ${JSON.stringify(late)}`);
       const before = await fresh.$eval('#event-count', (el) => el.textContent);
@@ -442,18 +459,18 @@ try {
       check('... a click on it brings #how into view and leaves the run as it was',
         after.how >= -1 && after.how < 200 && after.count === before && after.title === 'Line 9 out · load factor 0.70 · shedding off · default settings', JSON.stringify(after));
       await fresh.goto('about:blank');
-      await fresh.goto(`${site.url}/stepper/#how`, { waitUntil: 'networkidle0' });
+      await fresh.goto(`${site.url}${REPLAY.at}#how`, { waitUntil: 'networkidle0' });
       await fresh.waitForSelector('#lanes svg');
       await new Promise((r) => setTimeout(r, 400));
       const landed = await fresh.evaluate(() => ({ how: Math.round(document.querySelector('#how').getBoundingClientRect().top), title: document.querySelector('#story-title').textContent }));
-      check('/stepper/#how (where /how/ sends) opens on the opening run, with #how in view',
+      check('#how on this page (where /how/ sends, for the Python replay) opens on the opening run, with #how in view',
         landed.title === 'Line 9 out · load factor 0.70 · shedding off · default settings' && landed.how >= -1 && landed.how < 200, JSON.stringify(landed));
-      await fresh.goto(`${site.url}/stepper/`);
+      await fresh.goto(`${site.url}${REPLAY.at}`);
       await fresh.waitForSelector('#replay-badge');
       await new Promise((r) => setTimeout(r, 2500));
     }
     check(`... at ${width} px it covers no tab, heading or control`, clashes.length === 0 && late.box[2] > 0 && late.box[0] + late.box[2] <= width, clashes.join(' '));
-    await fresh.screenshot({ path: path.join(SHOTS, `stepper-badge-${width}.png`) });
+    await fresh.screenshot({ path: path.join(SHOTS, `${REPLAY.shots}-badge-${width}.png`) });
     await fresh.close();
   }
 
@@ -464,7 +481,7 @@ try {
     const p = await newPage(browser);
     p.on('pageerror', (e) => errors.push(e.message));
     await p.setViewport({ width: 1440, height: 900 });
-    await p.goto(`${site.url}/stepper/#out=27&lf=070&shedding=off&preset=defaults`, { waitUntil: 'networkidle0' });
+    await p.goto(`${site.url}${REPLAY.at}#out=27&lf=070&shedding=off&preset=defaults`, { waitUntil: 'networkidle0' });
     await p.waitForSelector('#lanes svg');
     await p.waitForFunction(() => getComputedStyle(document.querySelector('#replay-badge')).opacity > 0.95);
     await p.click('#replay-badge a');
@@ -514,7 +531,7 @@ try {
         else req.continue();
       });
     }
-    await p.goto(`${site.url}/stepper/${fragment}`, { waitUntil: 'domcontentloaded' });
+    await p.goto(`${site.url}${REPLAY.at}${fragment}`, { waitUntil: 'domcontentloaded' });
     await p.waitForSelector('#about-panel');
     return { p, context, pageErrors, release };
   };
@@ -530,7 +547,7 @@ try {
     }));
     check('while the replay loads the panel says so, pulsing, as a status, and offers no Start',
       waiting.loading === 'Loading the replay…' && waiting.pulse === 'st-pulse' && !waiting.start && waiting.role === 'status', JSON.stringify(waiting));
-    await p.screenshot({ path: path.join(SHOTS, 'stepper-panel-loading-1440.png') });
+    await p.screenshot({ path: path.join(SHOTS, `${REPLAY.shots}-panel-loading-1440.png`) });
     await p.click('#about-close');
     check('its × closes it at any time, even while loading', !(await isOpen(p)));
     release();
@@ -590,14 +607,14 @@ try {
   // A fragment alone does not reload a page: leave it first.
   const open = async (fragment) => {
     await page.goto('about:blank');
-    await page.goto(`${site.url}/stepper/${fragment}`, { waitUntil: 'networkidle0' });
+    await page.goto(`${site.url}${REPLAY.at}${fragment}`, { waitUntil: 'networkidle0' });
   };
   await open('#out=9,35&lf=070&shedding=off&preset=defaults');
   await page.waitForSelector('#not-recorded');
   const why = await text('#not-recorded');
   check('two lines out was not recorded, and the page says so, the power flow it needed, and points at the Lab',
-    why.includes('This state was not recorded') && why.includes('line 9, 35 out') && why.includes('Lab') && why.includes('real solver'), why);
-  await shot('stepper-not-recorded-1440.png');
+    why.includes('This state was not recorded') && why.includes('line 9, 35 out') && why.includes('Lab') && why.includes('real solver') && why.includes(`only from ${REPLAY.solvers} recorded power flows`), why);
+  await shot(`${REPLAY.shots}-not-recorded-1440.png`);
   await open('#out=9&lf=075&shedding=off&preset=defaults');
   await page.waitForSelector('#not-recorded');
   check('an unrecorded load factor says so', (await text('#not-recorded-why')).includes('Load factor 0.75 was not recorded'), await text('#not-recorded-why'));
@@ -647,7 +664,7 @@ try {
   const midFold = await fold();
   check('... and at event 7 the bar, the network and the machine are still in the first 900 px',
     midFold.bar <= 900 && midFold.headline <= 900 && midFold.network <= 900 && midFold.machineNow <= 900, JSON.stringify(midFold));
-  await shot('stepper-mid-1440.png');
+  await shot(`${REPLAY.shots}-mid-1440.png`);
 
   await open('#out=27&lf=100&shedding=off&preset=defaults');
   await page.waitForSelector('#machine svg');
@@ -666,7 +683,7 @@ try {
   });
   check('... in a busy run the network and the machine are still in the first 900 px, and the machine, stuck beside the list, fits under the bar',
     busyFold.network <= 900 && busyFold.machineNow <= 900 && busyStuck.top + busyStuck.height <= 900, `${JSON.stringify(busyFold)} ${JSON.stringify(busyStuck)}`);
-  await shot('stepper-busy-1440.png');
+  await shot(`${REPLAY.shots}-busy-1440.png`);
   await open('#out=27&lf=100&shedding=on&preset=defaults');
   await page.waitForSelector('#machine svg');
   const shedCount = pythonAnswer('out=27&lf=100&shedding=on&preset=defaults').timeline.entries.length;
@@ -681,7 +698,7 @@ try {
   await settle(); await settle();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   check('at 390 px nothing runs off the side', overflow <= 0, `${overflow} px`);
-  await shot('stepper-opening-390.png');
+  await shot(`${REPLAY.shots}-opening-390.png`);
   check('at 390 px the machine is drawn top to bottom', await page.$eval('#machine svg', (el) => el.getAttribute('data-direction') === 'top-to-bottom'));
   const story390 = await machineAtEveryEvent(entries.length);
   check('every event of the opening story at 390: edge labels at least 12 px, state names at least 14, no label touching a label, a state or an edge',
@@ -703,7 +720,7 @@ try {
   await page.click('#step-first');
   for (let k = 0; k < 6; k++) await page.click('#step-forward');
   await settle();
-  await shot('stepper-mid-390.png');
+  await shot(`${REPLAY.shots}-mid-390.png`);
   await open('#out=27&lf=100&shedding=off&preset=defaults');
   await page.waitForSelector('#machine svg');
   const busy390 = await machineAtEveryEvent(busyCount);
@@ -711,15 +728,19 @@ try {
   await page.click('#step-first');
   for (let k = 0; k < 3; k++) await page.click('#step-forward');
   await settle();
-  await shot('stepper-busy-390.png');
+  await shot(`${REPLAY.shots}-busy-390.png`);
   await page.setViewport({ width: 1440, height: 1000 });
 
-  const lone = await newPage(browser);
-  const loneErrors = [];
-  lone.on('pageerror', (e) => loneErrors.push(e.message));
-  await lone.goto(`${alone.url}/`, { waitUntil: 'networkidle0' });
-  await lone.waitForSelector('#lanes svg', { timeout: 10000 });
-  check('the stepper\'s directory served on its own works', loneErrors.length === 0 && (await lone.$eval('#event-count', (el) => el.textContent)) === `event 1 of ${entries.length}`, loneErrors.join(' | '));
+  {
+    // The header's links, which are relative: from two directories down they
+    // must still reach the site's own pages, and the Relays tab this page.
+    const tabs = await page.$$eval('.ge-masthead-name, .ge-page-tab', (as) => as.map((a) => new URL(a.href).pathname));
+    check('the header\'s links reach the overview, this replay and the Lab from two directories down',
+      same(tabs, ['/', '/', REPLAY.at, '/lab/']), tabs.join(' '));
+    const taken = [...new Set(asked.filter((p) => /bundle\.js$|ge\.css$/.test(p)))].sort();
+    check('the page\'s code is the one bundle both replays take, and its stylesheet the Lab\'s copy', same(taken, ['/lab/ge.css', '/py/stepper/bundle.js']), taken.join(' '));
+    check('its recordings and machine files are its own', asked.filter((p) => p.includes('/data/')).every((p) => p.startsWith(`${REPLAY.at}data/`)) && asked.some((p) => p.startsWith(`${REPLAY.at}data/machines/`)), [...new Set(asked.filter((p) => p.includes('/data/')))].slice(0, 4).join(' '));
+  }
 
   check('no browser errors', errors.length === 0, errors.join(' | '));
 } catch (err) {
