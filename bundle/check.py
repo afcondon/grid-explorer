@@ -104,15 +104,14 @@ def fresh_build(column, scratch):
                 made[f"{target}/{os.path.relpath(full, out)}"] = fh.read()
     web = os.path.join(ROOT, "columns/web")
     run(["spago", "build"], cwd=web)
-    for page, module in (("lab", "GE.Main"), ("stepper", "GE.Stepper.Main")):
-        bundle = os.path.join(scratch, f"{page}.js")
+    for page, module in (("lab", "GE.Main"), ("py/stepper", "GE.Stepper.Main")):
+        bundle = os.path.join(scratch, f"{page.replace('/', '-')}.js")
         run(["spago", "bundle", "-p", "grid-explorer-web", "--module", module, "--outfile", bundle, "--minify"], cwd=web)
         with open(bundle, "rb") as fh:
             made[f"columns/web/public/{page}/bundle.js"] = fh.read()
     with open(os.path.join(web, "style/ge.css"), "rb") as fh:
         css = fh.read()
     made["columns/web/public/lab/ge.css"] = css
-    made["columns/web/public/stepper/ge.css"] = css
     return made, target
 
 
@@ -333,11 +332,11 @@ def standalone(column, archive, held, top, scratch, python=None):
                               ("/video/lab-loop-julia.mp4", "columns/web/public/video/lab-loop-julia.mp4"),
                               ("/lab/", "columns/web/public/lab/index.html"),
                               ("/lab/bundle.js", "columns/web/public/lab/bundle.js"),
-                              ("/stepper/", "columns/web/public/stepper/index.html"),
-                              ("/stepper/bundle.js", "columns/web/public/stepper/bundle.js"),
-                              ("/stepper/data/lf-070.json", "columns/web/public/stepper/data/lf-070.json"),
-                              ("/stepper/data/machines/overcurrent-relay.json",
-                               "columns/web/public/stepper/data/machines/overcurrent-relay.json")):
+                              ("/py/stepper/", "columns/web/public/py/stepper/index.html"),
+                              ("/py/stepper/bundle.js", "columns/web/public/py/stepper/bundle.js"),
+                              ("/py/stepper/data/lf-070.json", "columns/web/public/py/stepper/data/lf-070.json"),
+                              ("/py/stepper/data/machines/overcurrent-relay.json",
+                               "columns/web/public/py/stepper/data/machines/overcurrent-relay.json")):
             status, got = ask(base, "GET", path)
             check(f"{path} is served, the archive's file", status == 200 and got == held[held_as], f"{status}")
         # The Julia replay: its page always, and its recording where the
@@ -356,7 +355,9 @@ def standalone(column, archive, held, top, scratch, python=None):
             check(f"{path} is served, the archive's file", status == 200 and got == held[held_as], f"{status}")
         for bare, landing in (("/lab", "columns/web/public/lab/index.html"), ("/py", "columns/web/public/py/index.html"),
                               ("/jl", "columns/web/public/jl/index.html"), ("/how", "columns/web/public/how/index.html"),
-                              ("/jl/stepper", "columns/web/public/jl/stepper/index.html")):
+                              ("/jl/stepper", "columns/web/public/jl/stepper/index.html"),
+                              ("/py/stepper", "columns/web/public/py/stepper/index.html"),
+                              ("/stepper", "columns/web/public/stepper/index.html")):
             status, got = ask(base, "GET", bare)
             check(f"{bare} is sent to {bare}/ and answers with its page", status == 200 and got == held[landing], f"{status}")
         page = subprocess.run(["node", "check/page.mjs"], cwd=ROOT, env=dict(os.environ, PAGE_URL=base),

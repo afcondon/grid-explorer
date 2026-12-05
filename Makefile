@@ -67,16 +67,16 @@ julia-build:
 	@./bin/purejl-revision.sh $(JURIST) columns/julia/output-jl/PUREJL_REVISION
 	$(JULIA) --project=columns/julia -e 'using Pkg; Pkg.instantiate(); Pkg.precompile()'
 
-# Two pages, two bundles, one stylesheet copied beside each so that each
-# page's directory is complete on its own (the Stepper is served as static
-# files; see README, "The Stepper").
+# Two bundles: the Lab's, and the replays', which both replay pages take
+# (py/stepper/ has it; jl/stepper/ names it there). One stylesheet, copied
+# beside the Lab, where its fonts are one directory up; the replays take
+# that copy.
 web:
 	cd columns/web && npm ci --silent
 	cd columns/web && spago build
 	cd columns/web && spago bundle -p grid-explorer-web --module GE.Main --outfile public/lab/bundle.js --minify
-	cd columns/web && spago bundle -p grid-explorer-web --module GE.Stepper.Main --outfile public/stepper/bundle.js --minify
+	cd columns/web && spago bundle -p grid-explorer-web --module GE.Stepper.Main --outfile public/py/stepper/bundle.js --minify
 	cp columns/web/style/ge.css columns/web/public/lab/ge.css
-	cp columns/web/style/ge.css columns/web/public/stepper/ge.css
 
 # The Stepper's data: the device artifacts as they are, and pandapower's
 # answers to every power flow the Stepper's scenarios ask for, recorded under
@@ -84,9 +84,9 @@ web:
 # pandapower to rebuild. The answers each scenario gave go to
 # build/stepper-expected/ for check-stepper.
 stepper-data:
-	@mkdir -p build columns/web/public/stepper/data/machines
-	cp devices/machines/*.json columns/web/public/stepper/data/machines/
-	.venv/bin/python check/record_stepper.py columns/web/public/stepper/data build/stepper-expected
+	@mkdir -p build columns/web/public/py/stepper/data/machines
+	cp devices/machines/*.json columns/web/public/py/stepper/data/machines/
+	.venv/bin/python check/record_stepper.py columns/web/public/py/stepper/data build/stepper-expected
 
 # The Julia replay's data (/jl/stepper/): the same device artifacts, and
 # PowerModels' answers to the same power flows, recorded under purejl
@@ -219,7 +219,7 @@ clean:
 	rm -rf .venv columns/python/output columns/python/output-py columns/python/.spago \
 	  columns/web/output columns/web/.spago columns/web/node_modules \
   columns/web/public/lab/bundle.js columns/web/public/lab/ge.css \
-  columns/web/public/stepper/bundle.js columns/web/public/stepper/ge.css columns/web/public/stepper/data \
+  columns/web/public/py/stepper/bundle.js columns/web/public/py/stepper/data \
   columns/web/public/jl/stepper/data \
 	  columns/node/output columns/node/.spago check/node_modules build \
 	  devices/output devices/output-py devices/output-jl devices/.spago \

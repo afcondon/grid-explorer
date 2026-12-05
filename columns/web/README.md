@@ -7,11 +7,12 @@ read is typed against `api/` and `devices/`.
 
 | Path | Module | Needs |
 |---|---|---|
-| `public/stepper/` | `GE.Stepper.Main` | nothing but static files: `data/` (built by `make stepper-data`) |
+| `public/py/stepper/`, `public/jl/stepper/` | `GE.Stepper.Main` | nothing but static files: one bundle (in `py/stepper/`), each its own `data/` (`make stepper-data`, `make stepper-data-julia`) |
 | `public/lab/` | `GE.Main` | the API behind `/api` (`serve.mjs`) |
 | `public/index.html` | | nothing: the hub, static HTML and `landing.css` (one inline script: old `/#anchors` to `/py/`) |
 | `public/py/index.html`, `public/jl/index.html` | | nothing: the two front doors, Python and Julia, static HTML and `landing.css` |
-| `public/how/` | | nothing: a page that sends its visitors to `stepper/#how` |
+| `public/how/` | | nothing: a page that sends its visitors to `py/stepper/#how` |
+| `public/stepper/` | | nothing: the Python replay's old address, which sends its visitors to `py/stepper/` |
 
 Visitors read the Stepper as **The Relays**: its title, its heading and its
 tab say so. The module, the URL, the files and the checks keep "Stepper".
@@ -30,7 +31,7 @@ from GitHub, pinned by commit at the head of their fix branches
 
 ## The Stepper ("The Relays")
 
-`stepper/index.html` holds two things: `#app`, where `GE.Stepper.Main`
+`py/stepper/index.html` (and `jl/stepper/index.html`, the same for Julia) holds two things: `#app`, where `GE.Stepper.Main`
 mounts the app, and below it `#how`, static HTML with no script: how the
 replay works (it was its own page, `how/`, until December 2026). `#how` is
 styled in `ge.css` under `.rl-how`, in the light voice of the Glassbox mock

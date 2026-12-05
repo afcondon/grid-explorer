@@ -28,7 +28,7 @@ host = get!(ENV, "GE_API_HOST", "127.0.0.1")
 shown = host in ("127.0.0.1", "0.0.0.0") ? "localhost" : host
 println("Grid Explorer: once it says 'Serving on', open http://$shown:$port/")
 println("  the Lab:        http://$shown:$port/lab/")
-println("  The Relays:     http://$shown:$port/stepper/")
+println("  The Relays:     http://$shown:$port/jl/stepper/")
 println("  Ctrl-C stops it.")
 flush(stdout)
 

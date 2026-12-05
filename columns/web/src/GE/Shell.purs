@@ -9,12 +9,12 @@
 -- | stand-in for it, the Stepper, which visitors read as "The Relays": the
 -- | same PureScript compiled to JavaScript, stepping through a solver's
 -- | recorded answers. There are two replays, one a demo (`Replay`):
--- | pandapower's answers at `/stepper/`, PowerModels' at `/jl/stepper/`.
+-- | pandapower's answers at `/py/stepper/`, PowerModels' at `/jl/stepper/`.
 -- | The module, the URL and the check names keep "Stepper"; only the words
 -- | on the page changed.
 -- |
--- | Each page is its own directory with its own bundle (`/stepper/`,
--- | `/jl/stepper/`, `/lab/`); the overview is the site's root, a hub with
+-- | Each page is its own directory (`/py/stepper/`, `/jl/stepper/`,
+-- | `/lab/`; the two replays share one bundle); the overview is the site's root, a hub with
 -- | the two doors, `/py/` and `/jl/`. The links are relative, so the
 -- | pages work wherever the directory is served from.
 module GE.Shell
@@ -49,7 +49,7 @@ data Page
 derive instance eqPage :: Eq Page
 
 -- | Whose recorded power flows a replay answers from, which is also which
--- | demo it stands in for: the Python demo's pandapower (`/stepper/`) or
+-- | demo it stands in for: the Python demo's pandapower (`/py/stepper/`) or
 -- | the Julia demo's PowerModels.jl (`/jl/stepper/`). The page's HTML says
 -- | which it is (`data-replay` on `#app`); everything the app says about
 -- | the language and the solver follows from it.
@@ -97,17 +97,17 @@ replayAbsent = case _ of
 replayLab :: Replay -> String
 replayLab replay = home (Stepper replay) <> "lab/"
 
--- | The site's root, from a page: every page is one directory down, but
--- | the Julia replay, which is two.
+-- | The site's root, from a page: the Lab is one directory down, a replay
+-- | two, under its demo's door.
 home :: Page -> String
 home = case _ of
-  Stepper OfPowerModels -> "../../"
+  Stepper _ -> "../../"
   _ -> "../"
 
 -- | A replay's own address, from the site's root.
 replayPath :: Replay -> String
 replayPath = case _ of
-  OfPandapower -> "stepper/"
+  OfPandapower -> "py/stepper/"
   OfPowerModels -> "jl/stepper/"
 
 -- | The repository, public.
@@ -174,7 +174,7 @@ mastheadWith current extras =
 
 -- | The Stepper is not the demo, and says so: one short statement and one
 -- | link down the same page, to the section on how the replay works
--- | (`#how`, static HTML after the app in `stepper/index.html`). In the
+-- | (`#how`, static HTML after the app in the replay's `index.html`). In the
 -- | landing page's accent, it fades in a moment after the page opens (at
 -- | once with reduced motion) and stays. It is in the page from the first
 -- | render, only transparent, so its arrival moves nothing (`ge.css`,

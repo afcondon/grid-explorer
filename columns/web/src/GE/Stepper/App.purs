@@ -3,7 +3,7 @@
 -- | one thing at a time: a panel over the page on a cold visit (what the
 -- | page is, then Start), the run chooser, the transport bar (sticky), the
 -- | network, every event, and the machine beside them. How the replay works
--- | is static HTML below the app (`stepper/index.html`, `#how`).
+-- | is static HTML below the app (the page's `index.html`, `#how`).
 -- |
 -- | Nothing here asks a server. The relays run in the page: the device
 -- | artifacts (`data/machines/`), decoded and run by the same PureScript

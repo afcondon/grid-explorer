@@ -6,15 +6,15 @@
 <title>The Relays, from Julia · Grid Explorer</title>
 <meta name="description" content="Protection relays on a 30-bus power grid, stepped event by event in your browser: the Julia demo's own PureScript compiled to JavaScript, answering from PowerModels.jl's recorded power flows. Below the replay, how it works with nothing installed.">
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="../../stepper/ge.css">
+<link rel="stylesheet" href="../../lab/ge.css">
 </head>
 <body>
 <div id="app" data-replay="powermodels"></div>
 
 <!-- How the replay works, for the Julia demo's replay: static HTML, no
-     script. The counterpart of stepper/index.html's #how, which is the
+     script. The counterpart of py/stepper/index.html's #how, which is the
      Python demo's; the two say the same things of two demos. The app is
-     the same bundle as that page's (../../stepper/bundle.js), told here
+     the same bundle as that page's (../../py/stepper/bundle.js), told here
      which replay it is; only data/ is this page's own. Styled by ge.css
      under .rl-how; check/landing.mjs holds its figures to the
      recording and check/stepper.mjs reads it in a browser. -->
@@ -37,7 +37,7 @@
     <div class="rl-num">2</div>
     <h3 id="how-compilers-h">One source, two compilers</h3>
     <p>The same PureScript source is compiled twice: by Jurist (<code>purejl</code>) to Julia, for the demo, and by <code>purs</code>, the standard compiler, to JavaScript, for this page. Both run the same protection simulation, <code>Grid.Protection.protect</code>, from the same two relay machine files.</p>
-    <p>The same analysis also runs in Python, compiled by Pythia and driving pandapower in PowerModels' place: <a href="../../py/">the Python demo</a>, which has <a href="../../stepper/">a replay of its own</a>, answering from pandapower's recorded answers. The answers recorded here are PowerModels'.</p>
+    <p>The same analysis also runs in Python, compiled by Pythia and driving pandapower in PowerModels' place: <a href="../../py/">the Python demo</a>, which has <a href="../../py/stepper/">a replay of its own</a>, answering from pandapower's recorded answers. The answers recorded here are PowerModels'.</p>
     <p>The simulation never calls PowerModels itself. It asks a solver: an interface in the source with a few operations, describe the network and solve its power flow among them. In the demo the solver is PowerModels. In the replay it is a recording (<code>Grid.Transcript.replaying</code>) that answers each question with the answer PowerModels gave when it was asked the same question.</p>
         <figure class="arch" aria-labelledby="arch-cap">
           <!-- Wide: the demo on the left, the replay on the right, what they share between them. -->
@@ -181,7 +181,7 @@
       <li>under four relay settings: the defaults, no reclose, three recloses, a 4 s trip delay.</li>
     </ul>
     <p>That is 2,624 runs, and they are what the choices above the replay offer. A question many runs ask, such as the intact network at a load factor, is kept once: 3,064 recorded answers in all, in one file per load factor, 9.0 MB as written or about 1.5 MB gzipped. The page loads only the file for the load factor it shows, so a first visit is about 140 KB gzipped, the page's code included.</p>
-    <p>They are the same runs and the same questions as <a href="../../stepper/#how-recorded">the Python demo's replay</a> records of pandapower. The answers are PowerModels' own: the two solvers agree closely, not to the last digit, and <a href="../#held">the Julia demo's page says how closely</a>.</p>
+    <p>They are the same runs and the same questions as <a href="../../py/stepper/#how-recorded">the Python demo's replay</a> records of pandapower. The answers are PowerModels' own: the two solvers agree closely, not to the last digit, and <a href="../#held">the Julia demo's page says how closely</a>.</p>
   </section>
 
   <section id="how-held" aria-labelledby="how-held-h">
@@ -215,6 +215,6 @@
   </section>
 </section>
 
-<script type="module" src="../../stepper/bundle.js"></script>
+<script type="module" src="../../py/stepper/bundle.js"></script>
 </body>
 </html>

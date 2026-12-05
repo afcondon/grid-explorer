@@ -36,12 +36,11 @@ LEFT_OUT = {"PUREPY_REVISION", "PUREJL_REVISION", ".DS_Store"}
 PAGE_PRODUCTS = [
     "columns/web/public/lab/bundle.js",
     "columns/web/public/lab/ge.css",
-    "columns/web/public/stepper/bundle.js",
-    "columns/web/public/stepper/ge.css",
+    "columns/web/public/py/stepper/bundle.js",
 ]
 # The two replays' recordings: pandapower's, and PowerModels' where Julia
 # recorded it (a build without Julia has none, and its Julia replay says so).
-RECORDINGS = ["columns/web/public/stepper/data", "columns/web/public/jl/stepper/data"]
+RECORDINGS = ["columns/web/public/py/stepper/data", "columns/web/public/jl/stepper/data"]
 
 
 def name(column, version):

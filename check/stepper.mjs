@@ -3,6 +3,7 @@
 //
 //   node check/stepper.mjs          (after `make`; or `make check-stepper`)
 //   node check/stepper.mjs julia    the Julia demo's replay, /jl/stepper/
+//                                   (without it, the Python demo's, /py/stepper/)
 //                                   (`make check-stepper-julia`)
 //
 // The two replays are one app over two recordings, and this is one check
@@ -13,7 +14,7 @@
 // both.
 //
 // Serves columns/web/public with `python3 -m http.server` on a spare port,
-// so there is no /api and no serve.mjs, and drives /stepper/ as a visitor
+// so there is no /api and no serve.mjs, and drives /py/stepper/ as a visitor
 // would. The run the page shows is compared with the answer the API gave on
 // Python against pandapower for the same request (build/stepper-expected,
 // written by check/record_stepper.py), not with anything the page computes:
@@ -41,7 +42,7 @@
 //   5b. the replay badge is there, says it is a replay with no Python
 //      running, links once, to #how on the same page (which a click brings
 //      into view, leaving the run alone), fades in without moving anything,
-//      and covers no control at 1440 or 390 px; /stepper/#how opens on the
+//      and covers no control at 1440 or 390 px; /py/stepper/#how opens on the
 //      opening run with #how in view;
 //   6. nothing is clipped sideways at 390 px; no browser errors; the
 //      stepper's directory works served on its own;
@@ -71,8 +72,8 @@ const SHOTS = path.join(ROOT, 'build', 'page-screenshots');
 // Which replay: its address, the answers its demo gave, and the words its
 // page uses for the demo's language and solver.
 const REPLAY = process.argv[2] === 'julia'
-  ? { at: '/jl/stepper/', directory: 'jl/stepper', expected: 'stepper-expected-julia', title: 'The Relays, from Julia · Grid Explorer', language: 'Julia', solvers: 'PowerModels\'', shots: 'stepper-julia', standsAlone: false }
-  : { at: '/stepper/', directory: 'stepper', expected: 'stepper-expected', title: 'The Relays · Grid Explorer', language: 'Python', solvers: 'pandapower\'s', shots: 'stepper', standsAlone: true };
+  ? { at: '/jl/stepper/', directory: 'jl/stepper', expected: 'stepper-expected-julia', title: 'The Relays, from Julia · Grid Explorer', language: 'Julia', solvers: 'PowerModels\'', shots: 'stepper-julia' }
+  : { at: '/py/stepper/', directory: 'py/stepper', expected: 'stepper-expected', title: 'The Relays · Grid Explorer', language: 'Python', solvers: 'pandapower\'s', shots: 'stepper' };
 if (process.argv[2] !== undefined && process.argv[2] !== 'julia') {
   console.error('usage: stepper.mjs [julia]');
   process.exit(2);
@@ -129,10 +130,6 @@ let browser;
 try {
   const site = await staticServer(PUBLIC);
   servers.push(site.child);
-  // Python's replay is complete in its own directory. Julia's is not: it is
-  // the same bundle and stylesheet, taken from ../../stepper/.
-  const alone = REPLAY.standsAlone ? await staticServer(path.join(PUBLIC, REPLAY.directory)) : null;
-  if (alone) servers.push(alone.child);
   console.log(`checking ${site.url}${REPLAY.at} (python3 -m http.server, no API)`);
   fs.mkdirSync(SHOTS, { recursive: true });
 
@@ -466,7 +463,7 @@ try {
       await fresh.waitForSelector('#lanes svg');
       await new Promise((r) => setTimeout(r, 400));
       const landed = await fresh.evaluate(() => ({ how: Math.round(document.querySelector('#how').getBoundingClientRect().top), title: document.querySelector('#story-title').textContent }));
-      check('/stepper/#how (where /how/ sends) opens on the opening run, with #how in view',
+      check('#how on this page (where /how/ sends, for the Python replay) opens on the opening run, with #how in view',
         landed.title === 'Line 9 out · load factor 0.70 · shedding off · default settings' && landed.how >= -1 && landed.how < 200, JSON.stringify(landed));
       await fresh.goto(`${site.url}${REPLAY.at}`);
       await fresh.waitForSelector('#replay-badge');
@@ -734,21 +731,14 @@ try {
   await shot(`${REPLAY.shots}-busy-390.png`);
   await page.setViewport({ width: 1440, height: 1000 });
 
-  if (alone) {
-    const lone = await newPage(browser);
-    const loneErrors = [];
-    lone.on('pageerror', (e) => loneErrors.push(e.message));
-    await lone.goto(`${alone.url}/`, { waitUntil: 'networkidle0' });
-    await lone.waitForSelector('#lanes svg', { timeout: 10000 });
-    check('the stepper\'s directory served on its own works', loneErrors.length === 0 && (await lone.$eval('#event-count', (el) => el.textContent)) === `event 1 of ${entries.length}`, loneErrors.join(' | '));
-  } else {
+  {
     // The header's links, which are relative: from two directories down they
     // must still reach the site's own pages, and the Relays tab this page.
     const tabs = await page.$$eval('.ge-masthead-name, .ge-page-tab', (as) => as.map((a) => new URL(a.href).pathname));
     check('the header\'s links reach the overview, this replay and the Lab from two directories down',
       same(tabs, ['/', '/', REPLAY.at, '/lab/']), tabs.join(' '));
     const taken = [...new Set(asked.filter((p) => /bundle\.js$|ge\.css$/.test(p)))].sort();
-    check('the page\'s code and stylesheet are the Python replay\'s own files', same(taken, ['/stepper/bundle.js', '/stepper/ge.css']), taken.join(' '));
+    check('the page\'s code is the one bundle both replays take, and its stylesheet the Lab\'s copy', same(taken, ['/lab/ge.css', '/py/stepper/bundle.js']), taken.join(' '));
     check('its recordings and machine files are its own', asked.filter((p) => p.includes('/data/')).every((p) => p.startsWith(`${REPLAY.at}data/`)) && asked.some((p) => p.startsWith(`${REPLAY.at}data/machines/`)), [...new Set(asked.filter((p) => p.includes('/data/')))].slice(0, 4).join(' '));
   }
 

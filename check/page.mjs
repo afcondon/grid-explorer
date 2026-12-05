@@ -650,7 +650,7 @@ try {
       answer.status === 502 && !body.includes('null') && JSON.parse(body).success === false && typeof JSON.parse(body).error === 'string', `${answer.status} ${body.slice(0, 80)}`);
     const root = await fetch(`http://127.0.0.1:${lonePort}/`, { redirect: 'manual' });
     const rootText = root.status === 200 ? await root.text() : '';
-    check('serve.mjs serves the hub at /, with its two doors and The Relays', root.status === 200 && rootText.includes('href="py/"') && rootText.includes('href="jl/"') && rootText.includes('href="stepper/"'), `${root.status}`);
+    check('serve.mjs serves the hub at /, with its two doors and The Relays', root.status === 200 && rootText.includes('href="py/"') && rootText.includes('href="jl/"') && rootText.includes('href="py/stepper/"') && rootText.includes('href="jl/stepper/"'), `${root.status}`);
     // The two doors, at their directories, and sent there without the slash.
     const doors = await Promise.all(['/py/', '/jl/'].map((p) => fetch(`http://127.0.0.1:${lonePort}${p}`)));
     const doorTexts = await Promise.all(doors.map((d) => d.text()));
@@ -671,13 +671,13 @@ try {
       check('the old /#run lands on /py/#run, in view; / itself stays the hub',
         landed.url === '/py/#run' && landed.top >= -1 && landed.top < 200 && stays === '/', `${JSON.stringify(landed)} ${stays}`);
     }
-    // How the replay works moved into The Relays (/stepper/#how); the old
+    // How the replay works moved into The Relays (/py/stepper/#how); the old
     // addresses are sent there, and the page they land on carries it.
     const moved = await Promise.all(['/how/', '/how'].map((p) => fetch(`http://127.0.0.1:${lonePort}${p}`, { redirect: 'manual' })));
-    const relays = await fetch(`http://127.0.0.1:${lonePort}/stepper/`);
+    const relays = await fetch(`http://127.0.0.1:${lonePort}/py/stepper/`);
     const relaysText = relays.status === 200 ? await relays.text() : '';
-    check('serve.mjs sends /how/ and /how to /stepper/#how, where the section on how the replay works is',
-      moved.every((m) => m.status === 302 && m.headers.get('location') === '/stepper/#how')
+    check('serve.mjs sends /how/ and /how to /py/stepper/#how, where the section on how the replay works is',
+      moved.every((m) => m.status === 302 && m.headers.get('location') === '/py/stepper/#how')
         && relays.status === 200 && relays.headers.get('content-type').startsWith('text/html') && relaysText.includes('<section id="how"') && relaysText.includes('How the replay works'),
       `${moved.map((m) => `${m.status} ${m.headers.get('location')}`).join(', ')}; ${relays.status}`);
     const photo = await fetch(`http://127.0.0.1:${lonePort}/images/line-760.jpg`);
@@ -793,7 +793,7 @@ try {
       const answers = await Promise.all([wide.replay, wide.overview, wide.pyRun.split('#')[0], wide.jlRun.split('#')[0], new URL('../video/lab-loop.mp4', `${origin}/lab/`).href, new URL('../images/lab-loop.jpg', `${origin}/lab/`).href]
         .map(async (u) => [u, u ? (await fetch(u, { method: 'HEAD' }).catch(() => ({ status: 0 }))).status : 0]));
       check(`${label}: the replay and the overview are its ways on, and they, the recording and its still answer 200`,
-        wide.replay === `${origin}/stepper/` && wide.overview === `${origin}/` && answers.every(([, st]) => st === 200), answers.map(([u, st]) => `${u} ${st}`).join(', '));
+        wide.replay === `${origin}/py/stepper/` && wide.overview === `${origin}/` && answers.every(([, st]) => st === 200), answers.map(([u, st]) => `${u} ${st}`).join(', '));
       check(`${label}: it is set in the landing page's type`, /Plex Sans/.test(wide.font), wide.font);
       const jargon = [...wide.prose.matchAll(/[^.]{0,40}\b(seams?|columns?)\b[^.]{0,30}/gi)].map((m) => m[0].trim());
       check(`${label}: its prose says neither "seam" nor "column"`, jargon.length === 0, jargon.join(' | '));

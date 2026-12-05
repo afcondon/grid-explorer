@@ -1,7 +1,7 @@
 // The stepper's runs, replayed in JavaScript, against the real solver's answers.
 //
 //   node check/stepper-replay.mjs [data directory] [expected directory] [language]
-//   (or `make check-stepper`; defaults: columns/web/public/stepper/data, build/stepper-expected, Python)
+//   (or `make check-stepper`; defaults: columns/web/public/py/stepper/data, build/stepper-expected, Python)
 //
 // `make check-stepper-julia` runs it over the Julia replay's recording
 // (columns/web/public/jl/stepper/data, build/stepper-expected-julia, Julia):
@@ -25,7 +25,7 @@ import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const DATA = path.resolve(process.argv[2] ?? path.join(ROOT, 'columns/web/public/stepper/data'));
+const DATA = path.resolve(process.argv[2] ?? path.join(ROOT, 'columns/web/public/py/stepper/data'));
 const EXPECTED = path.resolve(process.argv[3] ?? path.join(ROOT, 'build/stepper-expected'));
 const LANGUAGE = process.argv[4] ?? 'Python';
 const OUTPUT = path.join(ROOT, 'columns/web/output');

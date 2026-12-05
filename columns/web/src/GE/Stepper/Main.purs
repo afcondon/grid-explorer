@@ -1,5 +1,5 @@
 -- | The Stepper page, whose visible name is "The Relays": pandapower's
--- | replay at `/stepper/`, PowerModels' at `/jl/stepper/`.
+-- | replay at `/py/stepper/`, PowerModels' at `/jl/stepper/`.
 -- |
 -- | The app is mounted in `#app`, not appended to the body: the page's
 -- | static section on how the replay works (`#how`) follows it in the
