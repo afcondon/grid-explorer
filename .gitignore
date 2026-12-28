@@ -17,3 +17,7 @@ __pycache__/
 build/
 dist/
 .compilers/
+
+# Wrangler cache from a Pages deploy; the site bundle at the root of public/
+.wrangler/
+columns/web/public/bundle.js
