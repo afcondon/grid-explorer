@@ -55,7 +55,7 @@ package:
 
 workspace:
   packageSet:
-    registry: 85.2.0
+    registry: 88.0.1
   extraPackages:
     grid-explorer-api:
       path: ../../api
