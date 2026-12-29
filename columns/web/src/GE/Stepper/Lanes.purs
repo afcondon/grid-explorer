@@ -111,7 +111,7 @@ lanesTree { run, lanes, until, moment, selected, width } =
     ]
     [ elem Group [ staticStr "class" "st-axis" ] (axis <> [ elem Line [ staticNum "x1" plotLeft, staticNum "y1" axisBottom, staticNum "x2" plotRight, staticNum "y2" axisBottom, staticStr "class" "st-axis-rule" ] [] ])
     , elem Group [ staticStr "class" "st-lane-rows" ]
-        [ forEach "lanes" Group (mapWithIndex (\i l -> { i, l }) lanes) (\r -> unDevice r.l.device.id) laneGroup ]
+        [ forEach "lanes" (mapWithIndex (\i l -> { i, l }) lanes) (\r -> unDevice r.l.device.id) laneGroup ]
     , elem Rect [ staticNum "x" (xOf now), staticNum "y" (axisBottom + 1.0), staticNum "width" (max 0.0 (plotRight - xOf now)), staticNum "height" (height - axisBottom - 1.0), staticStr "class" "st-future" ] []
     , elem Line [ staticNum "x1" (xOf now), staticNum "y1" (axisBottom - 6.0), staticNum "x2" (xOf now), staticNum "y2" height, staticStr "class" "st-cursor" ] []
     , elem Group [ staticStr "class" "st-current-move" ] currentMark

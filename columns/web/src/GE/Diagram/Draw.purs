@@ -69,16 +69,16 @@ diagramTree caption scene =
     ]
     [ elem Group [ str "class" "ge-zones" ] (map zone zoneRegions)
     , elem Group [ str "class" "ge-halos" ]
-        [ forEach "halos" Line (filter (\b -> b.pattern == Closed && (b.emphasis == Focused || b.emphasis == Affected)) scene.branches)
+        [ forEach "halos" (filter (\b -> b.pattern == Closed && (b.emphasis == Focused || b.emphasis == Affected)) scene.branches)
             (\b -> show (unwrap b.id))
             halo
         ]
     , elem Group [ str "class" "ge-branches" ]
-        [ forEach "branches" Group scene.branches (\b -> show (unwrap b.id)) branchMark ]
+        [ forEach "branches" scene.branches (\b -> show (unwrap b.id)) branchMark ]
     , elem Group [ str "class" "ge-buses" ]
-        [ forEach "buses" Group scene.buses (\b -> show (unwrap b.id)) busMark ]
+        [ forEach "buses" scene.buses (\b -> show (unwrap b.id)) busMark ]
     , elem Group [ str "class" "ge-tags" ]
-        [ forEach "tags" Group (placeTags scene) _.key tagMark ]
+        [ forEach "tags" (placeTags scene) _.key tagMark ]
     ]
   where
   zone region =
