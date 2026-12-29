@@ -64,25 +64,10 @@ workspace:
       path: ../../core
     grid-explorer-devices:
       path: ../../devices
-    # The pin devices/spago.yaml uses.
-    glassbox:
-      git: https://github.com/afcondon/purescript-glassbox.git
-      ref: 31150a4595ed9953bce4054b291af1bac1d54844
-      subdir: core
     # The machine drawing's adapter (Glassbox's edge set to Hylograph's
     # state-machine layout), at the same pin as the core.
     glassbox-draw:
       git: https://github.com/afcondon/purescript-glassbox.git
       ref: 31150a4595ed9953bce4054b291af1bac1d54844
       subdir: draw
-    # TEMPORARY, until hylograph-selection and hylograph-components release
-    # 0.8.0: the unreleased fixes for the gaps in upstream/HYLOGRAPH-GAPS.md,
-    # pinned to the head of each library's fix branch
-    # (fix/hats-rerender-and-friends, fix/legend-exports-and-ramps), so a
-    # fresh clone builds without local checkouts of either.
-    hylograph-selection:
-      git: https://github.com/afcondon/purescript-hylograph-selection.git
-      ref: a3ec8bcb8dc8d42cc8983071fea69d12be5877b4
-    hylograph-components:
-      git: https://github.com/afcondon/purescript-hylograph-components.git
-      ref: db83407be7ae225b6b12f740f0d71dde956605c7
+    hylograph-components: "0.1.5"

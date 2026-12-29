@@ -762,11 +762,6 @@
       }
     },
     "extra_packages": {
-      "glassbox": {
-        "git": "https://github.com/afcondon/purescript-glassbox.git",
-        "ref": "31150a4595ed9953bce4054b291af1bac1d54844",
-        "subdir": "core"
-      },
       "glassbox-draw": {
         "git": "https://github.com/afcondon/purescript-glassbox.git",
         "ref": "31150a4595ed9953bce4054b291af1bac1d54844",
@@ -781,14 +776,7 @@
       "grid-explorer-devices": {
         "path": "../../devices"
       },
-      "hylograph-components": {
-        "git": "https://github.com/afcondon/purescript-hylograph-components.git",
-        "ref": "db83407be7ae225b6b12f740f0d71dde956605c7"
-      },
-      "hylograph-selection": {
-        "git": "https://github.com/afcondon/purescript-hylograph-selection.git",
-        "ref": "a3ec8bcb8dc8d42cc8983071fea69d12be5877b4"
-      }
+      "hylograph-components": "0.1.5"
     }
   },
   "packages": {
@@ -1132,6 +1120,19 @@
         "unsafe-coerce"
       ]
     },
+    "fixed-points": {
+      "type": "registry",
+      "version": "7.0.0",
+      "integrity": "sha256-Mj1281KvhL/l8GKKL0ZSdOUunz7J0/xn7O5yQgTKBpc=",
+      "dependencies": [
+        "control",
+        "exists",
+        "newtype",
+        "prelude",
+        "transformers",
+        "tuples"
+      ]
+    },
     "foldable-traversable": {
       "type": "registry",
       "version": "6.0.1",
@@ -1296,10 +1297,9 @@
       ]
     },
     "glassbox": {
-      "type": "git",
-      "url": "https://github.com/afcondon/purescript-glassbox.git",
-      "rev": "31150a4595ed9953bce4054b291af1bac1d54844",
-      "subdir": "core",
+      "type": "registry",
+      "version": "0.1.0",
+      "integrity": "sha256-RuCSXzDJqcDNHDhz73aS4qnYa6ZawFFdt3GG/ulTmtI=",
       "dependencies": [
         "argonaut-core",
         "arrays",
@@ -1515,9 +1515,9 @@
       ]
     },
     "hylograph-components": {
-      "type": "git",
-      "url": "https://github.com/afcondon/purescript-hylograph-components.git",
-      "rev": "db83407be7ae225b6b12f740f0d71dde956605c7",
+      "type": "registry",
+      "version": "0.1.5",
+      "integrity": "sha256-7vYzxJhIm9l4PEi3SC1axw6ZRnVLXVFdYy5AklntewU=",
       "dependencies": [
         "aff",
         "arrays",
@@ -1579,13 +1579,15 @@
       ]
     },
     "hylograph-selection": {
-      "type": "git",
-      "url": "https://github.com/afcondon/purescript-hylograph-selection.git",
-      "rev": "a3ec8bcb8dc8d42cc8983071fea69d12be5877b4",
+      "type": "registry",
+      "version": "2.0.0",
+      "integrity": "sha256-9BLNoHM3oxeDVODBZO/6mvmYqwkNaoCSYh+I0ZvPOY4=",
       "dependencies": [
+        "arraybuffer-types",
         "arrays",
         "colors",
         "contravariant",
+        "control",
         "datetime",
         "effect",
         "either",
@@ -1595,7 +1597,9 @@
         "hylograph-graph",
         "hylograph-transitions",
         "integers",
+        "lazy",
         "lists",
+        "matryoshka",
         "maybe",
         "newtype",
         "nullable",
@@ -1611,7 +1615,6 @@
         "unsafe-coerce",
         "web-dom",
         "web-html",
-        "web-pointerevents",
         "web-uievents"
       ]
     },
@@ -1731,6 +1734,27 @@
         "tailrec",
         "tuples",
         "unfoldable"
+      ]
+    },
+    "matryoshka": {
+      "type": "registry",
+      "version": "1.0.0",
+      "integrity": "sha256-vnLqowk7gEb2vMvxMmeIinID47JuEBqp6wsKyYBvIGY=",
+      "dependencies": [
+        "bifunctors",
+        "control",
+        "distributive",
+        "either",
+        "fixed-points",
+        "foldable-traversable",
+        "free",
+        "identity",
+        "lists",
+        "newtype",
+        "prelude",
+        "profunctor",
+        "transformers",
+        "tuples"
       ]
     },
     "maybe": {
